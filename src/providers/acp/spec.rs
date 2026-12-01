@@ -18,6 +18,8 @@ pub enum AgentKind {
     Grok,
     /// `gemini --experimental-acp`: the Gemini CLI.
     Gemini,
+    /// `agent acp` — the Cursor CLI (`cursor-agent` is the same binary).
+    Cursor,
 }
 
 impl AgentKind {
@@ -28,6 +30,7 @@ impl AgentKind {
             Self::Opencode => "opencode",
             Self::Grok => "grok",
             Self::Gemini => "gemini",
+            Self::Cursor => "cursor",
         }
     }
 
@@ -38,6 +41,7 @@ impl AgentKind {
             Self::Opencode => "OpenCode",
             Self::Grok => "Grok Code",
             Self::Gemini => "Gemini CLI",
+            Self::Cursor => "Cursor CLI",
         }
     }
 
@@ -48,13 +52,14 @@ impl AgentKind {
             Self::Opencode => "opencode",
             Self::Grok => "grok",
             Self::Gemini => "gemini",
+            Self::Cursor => "agent",
         }
     }
 
     /// Arguments after the binary that start the ACP stdio server.
     pub fn acp_args(self) -> &'static [&'static str] {
         match self {
-            Self::Devin | Self::Opencode => &["acp"],
+            Self::Devin | Self::Opencode | Self::Cursor => &["acp"],
             Self::Grok => &["agent", "stdio"],
             Self::Gemini => &["--experimental-acp"],
         }
@@ -93,12 +98,13 @@ impl AgentKind {
 
     /// JSON manifest URL whose top-level `version` field names the latest
     /// published release. Grok has no manifest; its update check goes
-    /// through `<bin> update --check --json` instead.
+    /// through `<bin> update --check --json` instead. Cursor reports both
+    /// the installed and latest versions from `<bin> about`.
     pub fn version_manifest_url(self) -> Option<&'static str> {
         match self {
             Self::Devin => Some("https://static.devin.ai/cli/current/manifest.json"),
             Self::Opencode => Some("https://registry.npmjs.org/opencode-ai/latest"),
-            Self::Grok => None,
+            Self::Grok | Self::Cursor => None,
             Self::Gemini => Some("https://registry.npmjs.org/@google%2Fgemini-cli/latest"),
         }
     }
@@ -110,11 +116,12 @@ impl AgentKind {
     /// option selects its agent (`build`/`plan`), which is the same idea.
     /// Grok advertises no such option; the prompt prefix carries the mode.
     /// Gemini's modes are its approval modes, so the interaction mode is
-    /// carried by `session/set_mode` plus the prompt prefix.
+    /// carried by `session/set_mode` plus the prompt prefix. Cursor's
+    /// `mode` select is `agent` / `plan` / `ask`.
     pub fn interaction_mode_option(self) -> Option<&'static str> {
         match self {
             Self::Devin => Some("interaction_mode"),
-            Self::Opencode => Some("mode"),
+            Self::Opencode | Self::Cursor => Some("mode"),
             Self::Grok | Self::Gemini => None,
         }
     }
@@ -128,10 +135,12 @@ impl AgentKind {
     /// Grok exposes no permission config option either; its own permission
     /// rules and `session/request_permission` decide when approval is asked.
     /// Gemini maps its approval modes onto `session/set_mode` instead.
+    /// Cursor asks through `session/request_permission`; it has no
+    /// permission select (its `mode` option is the interaction mode).
     pub fn permission_mode_option(self) -> Option<&'static str> {
         match self {
             Self::Devin => Some("mode"),
-            Self::Opencode | Self::Grok | Self::Gemini => None,
+            Self::Opencode | Self::Grok | Self::Gemini | Self::Cursor => None,
         }
     }
 
@@ -171,6 +180,16 @@ impl AgentKind {
                 };
                 Some(SessionModeId::new(id))
             }
+            // Cursor accepts `agent`, `plan`, and `ask` (`code` is its
+            // own alias for `agent`). Anything else is the full agent.
+            Self::Cursor => {
+                let id = match interaction_mode.trim().to_lowercase().as_str() {
+                    "ask" | "chat" => "ask",
+                    "plan" | "architect" => "plan",
+                    _ => "agent",
+                };
+                Some(SessionModeId::new(id))
+            }
             Self::Opencode | Self::Grok => None,
         }
     }
@@ -203,6 +222,20 @@ impl AgentKind {
                 .find(|v| *v == "build")
                 .cloned()
                 .or_else(|| choices.first().cloned()),
+            // Composer "code" is Cursor's agent mode. `plan` and `ask`
+            // match the advertised ids; anything else stays on agent.
+            Self::Cursor => {
+                let mapped = match requested {
+                    "plan" | "architect" => "plan",
+                    "ask" | "chat" => "ask",
+                    _ => "agent",
+                };
+                choices
+                    .iter()
+                    .find(|v| v.as_str() == mapped)
+                    .cloned()
+                    .or_else(|| choices.first().cloned())
+            }
             // Grok and Gemini advertise no interaction mode option, so this
             // is only reachable if a future version adds one; take the default.
             Self::Grok | Self::Gemini => choices.first().cloned(),

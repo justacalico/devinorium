@@ -26,11 +26,12 @@ Devinorium lets you use coding agents from a browser. The Rust backend handles a
 - [Codex CLI](https://github.com/openai/codex)
 - [Grok Code](https://grok.com)
 - [Gemini CLI](https://github.com/google-gemini/gemini-cli)
+- [Cursor CLI](https://cursor.com/docs/cli/overview)
 
 ## Quick start
 
 Prerequisites: Rust, the CLI for your chosen provider on PATH, and the Flutter SDK.
-For the Devin provider, authenticate with `devin login`; for OpenCode, authenticate with `opencode auth login`; for Codex, authenticate with `codex login`; for Grok Code, authenticate with `grok login`; for Gemini CLI, run `gemini` once to sign in with Google or set `GEMINI_API_KEY`.
+For the Devin provider, authenticate with `devin login`; for OpenCode, authenticate with `opencode auth login`; for Codex, authenticate with `codex login`; for Grok Code, authenticate with `grok login`; for Gemini CLI, run `gemini` once to sign in with Google or set `GEMINI_API_KEY`; for Cursor CLI, authenticate with `agent login` (or `cursor-agent login`).
 
 ```bash
 git clone https://gitlab.com/HttpAnimations/devinorium.git

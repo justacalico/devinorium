@@ -48,6 +48,7 @@ String defaultProviderCommand(String providerId) => switch (providerId) {
   'codex' => 'codex',
   'grok' => 'grok',
   'gemini' => 'gemini',
+  'cursor' => 'agent',
   _ => 'devin',
 };
 

@@ -22,15 +22,60 @@ impl AcpProvider {
     /// version. Both are best effort: a missing binary or an unreachable
     /// manifest leaves the field empty rather than failing.
     pub async fn check_version(&self) -> ProviderVersion {
-        if self.kind == AgentKind::Grok {
+        match self.kind {
             // Grok has no published manifest; `grok update --check --json`
             // reports the latest release for the configured channel.
-            let (installed, latest) =
-                tokio::join!(self.installed_version(), self.grok_latest_version());
-            return ProviderVersion { installed, latest };
+            AgentKind::Grok => {
+                let (installed, latest) =
+                    tokio::join!(self.installed_version(), self.grok_latest_version());
+                ProviderVersion { installed, latest }
+            }
+            // `agent about` prints both the installed build and the latest
+            // published one. `--version` is the fallback for the installed side.
+            AgentKind::Cursor => self.cursor_about_version().await,
+            _ => {
+                self.check_version_at(self.kind.version_manifest_url())
+                    .await
+            }
         }
-        self.check_version_at(self.kind.version_manifest_url())
-            .await
+    }
+
+    async fn cursor_about_version(&self) -> ProviderVersion {
+        let output = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            Command::new(&self.bin)
+                .arg("about")
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .ok()
+        .and_then(Result::ok);
+
+        if let Some(output) = output.filter(|o| o.status.success()) {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let text = if stdout.trim().is_empty() {
+                String::from_utf8_lossy(&output.stderr).into_owned()
+            } else {
+                stdout.into_owned()
+            };
+            let (installed, latest) = parse_cursor_about(&text);
+            if installed.is_some() || latest.is_some() {
+                if let Some(ref v) = installed {
+                    INSTALLED_CACHE.insert(self.bin.clone(), v.clone());
+                }
+                let installed = match installed {
+                    Some(v) => Some(v),
+                    None => self.installed_version().await,
+                };
+                return ProviderVersion { installed, latest };
+            }
+        }
+
+        ProviderVersion {
+            installed: self.installed_version().await,
+            latest: None,
+        }
     }
 
     async fn grok_latest_version(&self) -> Option<String> {
@@ -120,6 +165,21 @@ impl AcpProvider {
         }
         version
     }
+}
+
+/// Read the `CLI Version` and `Latest` rows from `agent about`.
+pub fn parse_cursor_about(output: &str) -> (Option<String>, Option<String>) {
+    let mut installed = None;
+    let mut latest = None;
+    for line in output.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("CLI Version") {
+            installed = parse_version_output(rest);
+        } else if let Some(rest) = line.strip_prefix("Latest") {
+            latest = parse_version_output(rest);
+        }
+    }
+    (installed, latest)
 }
 
 #[cfg(test)]
@@ -264,6 +324,48 @@ mod tests {
         let info = provider.check_version().await;
         assert_eq!(info.installed.as_deref(), Some("1.0.0"));
         assert_eq!(info.latest, None);
+    }
+
+    #[test]
+    fn parse_cursor_about_reads_installed_and_latest() {
+        let (installed, latest) = parse_cursor_about(
+            "About Cursor CLI\n\n\
+CLI Version         2026.01.01-aaaa\n\
+Latest              2026.02.02-bbbb (update available)\n\
+Model               Auto\n",
+        );
+        assert_eq!(installed.as_deref(), Some("2026.01.01-aaaa"));
+        assert_eq!(latest.as_deref(), Some("2026.02.02-bbbb"));
+        assert!(crate::providers::version::is_newer(
+            latest.as_deref().unwrap(),
+            installed.as_deref().unwrap(),
+        ));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn cursor_check_version_reads_about() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fake-agent");
+        fs::write(
+            &path,
+            "#!/bin/sh\nif [ \"$1\" = about ]; then\n\
+             echo 'CLI Version         2026.01.01-aaaa'\n\
+             echo 'Latest              2026.02.02-bbbb'\n\
+             else\n echo '2026.01.01-aaaa'\nfi\n",
+        )
+        .unwrap();
+        fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let provider = AcpProvider::new(
+            AgentKind::Cursor,
+            path.to_string_lossy().to_string(),
+            "auto".into(),
+        );
+        let info = provider.check_version().await;
+        assert_eq!(info.installed.as_deref(), Some("2026.01.01-aaaa"));
+        assert_eq!(info.latest.as_deref(), Some("2026.02.02-bbbb"));
+        assert!(info.update_available());
     }
 
     #[tokio::test]

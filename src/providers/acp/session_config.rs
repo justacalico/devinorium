@@ -109,6 +109,44 @@ pub(crate) async fn apply_session_config(
         }
     }
 
+    // Cursor's parameterized model picker exposes thinking as its own
+    // select (`thinking`, `effort`, …) rather than `reasoning_effort`.
+    // Set it only when the requested level is one of that option's choices.
+    if kind == AgentKind::Cursor {
+        if let Some(requested) = options
+            .reasoning_effort
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if let Some(opt) = config_options.iter().find(|o| {
+                is_cursor_thought_option(o) && select_values(o).iter().any(|v| v == requested)
+            }) {
+                tracing::info!(
+                    session_id = %session_id,
+                    option = %opt.id.0,
+                    effort = %requested,
+                    "setting cursor thought level"
+                );
+                if let Err(e) = connection
+                    .send_request(SetSessionConfigOptionRequest::new(
+                        session_id.clone(),
+                        opt.id.clone(),
+                        SessionConfigOptionValue::value_id(requested.to_string()),
+                    ))
+                    .block_task()
+                    .await
+                {
+                    tracing::warn!(
+                        session_id = %session_id,
+                        error = %e,
+                        "failed to set cursor thought level"
+                    );
+                }
+            }
+        }
+    }
+
     // An agent that advertises a select option for the output cap gets the
     // thread's override applied verbatim. ACP has no free-form number input,
     // so the cap is only sent when the requested value is one of the
@@ -268,6 +306,15 @@ pub(crate) async fn apply_session_config(
     Ok(())
 }
 
+/// Cursor parameter ids that carry a thinking / effort level.
+fn is_cursor_thought_option(opt: &SessionConfigOption) -> bool {
+    let id = opt.id.0.as_ref().to_ascii_lowercase();
+    matches!(
+        id.as_str(),
+        "thinking" | "reasoning" | "effort" | "thought_level"
+    )
+}
+
 /// Session-config option ids an agent might use for an output token cap.
 const OUTPUT_TOKEN_OPTION_IDS: &[&str] = &[
     "max_output_tokens",
@@ -365,6 +412,58 @@ mod tests {
         assert!(AgentKind::Grok.permission_mode_option().is_none());
         assert!(AgentKind::Grok.session_mode_id("plan", "normal").is_none());
         assert!(AgentKind::Grok.version_manifest_url().is_none());
+    }
+
+    #[test]
+    fn cursor_maps_composer_modes_onto_agent_plan_ask() {
+        assert_eq!(AgentKind::Cursor.id(), "cursor");
+        assert_eq!(AgentKind::Cursor.name(), "Cursor CLI");
+        assert_eq!(AgentKind::Cursor.default_command(), "agent");
+        assert_eq!(AgentKind::Cursor.acp_args(), &["acp"]);
+        assert_eq!(AgentKind::Cursor.interaction_mode_option(), Some("mode"));
+        assert!(AgentKind::Cursor.permission_mode_option().is_none());
+        assert!(AgentKind::Cursor.version_manifest_url().is_none());
+        assert_eq!(
+            AgentKind::Cursor
+                .session_mode_id("code", "normal")
+                .unwrap()
+                .0
+                .as_ref(),
+            "agent"
+        );
+        assert_eq!(
+            AgentKind::Cursor
+                .session_mode_id("plan", "bypass")
+                .unwrap()
+                .0
+                .as_ref(),
+            "plan"
+        );
+        assert_eq!(
+            AgentKind::Cursor
+                .session_mode_id("ask", "normal")
+                .unwrap()
+                .0
+                .as_ref(),
+            "ask"
+        );
+        let choices = vec!["agent".into(), "plan".into(), "ask".into()];
+        assert_eq!(
+            AgentKind::Cursor.interaction_mode_value("code", &choices),
+            Some("agent".into())
+        );
+        assert_eq!(
+            AgentKind::Cursor.interaction_mode_value("plan", &choices),
+            Some("plan".into())
+        );
+        assert_eq!(
+            AgentKind::Cursor.interaction_mode_value("ask", &choices),
+            Some("ask".into())
+        );
+        assert_eq!(
+            AgentKind::Cursor.interaction_mode_value("bogus", &choices),
+            Some("agent".into())
+        );
     }
 
     #[test]

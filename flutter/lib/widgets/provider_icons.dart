@@ -62,6 +62,12 @@ class ProviderIcon extends StatelessWidget {
           width: size,
           height: size,
         ),
+      'cursor' => SvgPicture.asset(
+          'assets/providers/cursor.svg',
+          width: size,
+          height: size,
+          colorFilter: ColorFilter.mode(effectiveColor, BlendMode.srcIn),
+        ),
       _ => Icon(
           Icons.smart_toy_outlined,
           size: size,
@@ -86,5 +92,6 @@ String providerName(String providerId) => switch (providerId) {
   'codex' => 'Codex CLI',
   'grok' => 'Grok Code',
   'gemini' => 'Gemini CLI',
+  'cursor' => 'Cursor CLI',
   _ => providerId,
 };

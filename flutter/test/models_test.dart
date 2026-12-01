@@ -1904,6 +1904,7 @@ void main() {
       );
       expect(defaultProviderCommand('opencode'), 'opencode');
       expect(defaultProviderCommand('grok'), 'grok');
+      expect(defaultProviderCommand('cursor'), 'agent');
       expect(defaultProviderCommand('devin-cli'), 'devin');
     });
   });

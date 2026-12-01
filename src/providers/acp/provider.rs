@@ -123,13 +123,14 @@ impl AcpProvider {
             anyhow::bail!("provider command not found: {}", self.bin);
         }
 
+        let kind = self.kind;
         let health = Client.builder().name("devinorium").connect_with(
             AcpAgent::from_args(self.agent_args())?,
             async move |connection: ConnectionTo<Agent>| {
                 let _ = connection
                     .send_request(
                         InitializeRequest::new(ProtocolVersionEnum::V1)
-                            .client_capabilities(client_capabilities()),
+                            .client_capabilities(client_capabilities(kind)),
                     )
                     .block_task()
                     .await?;
@@ -260,7 +261,7 @@ impl AcpProvider {
                     let init_response = connection
                         .send_request(
                             InitializeRequest::new(ProtocolVersionEnum::V1)
-                                .client_capabilities(client_capabilities()),
+                                .client_capabilities(client_capabilities(self.kind)),
                         )
                         .block_task()
                         .await?;
@@ -533,6 +534,7 @@ impl AcpProvider {
             // Gemini only reports its catalog inside an authenticated
             // session response, so the static list is the catalog.
             AgentKind::Gemini => Ok(models::static_models(AgentKind::Gemini)),
+            AgentKind::Cursor => models::fetch_cursor_models(&self.bin).await,
         }
     }
 
@@ -678,9 +680,22 @@ impl Drop for StagedAttachments {
     }
 }
 
-pub(crate) fn client_capabilities() -> ClientCapabilities {
-    ClientCapabilities::new()
-        .elicitation(ElicitationCapabilities::new().form(ElicitationFormCapabilities::new()))
+pub(crate) fn client_capabilities(kind: AgentKind) -> ClientCapabilities {
+    let caps = ClientCapabilities::new()
+        .elicitation(ElicitationCapabilities::new().form(ElicitationFormCapabilities::new()));
+    // Cursor uses base model ids (the same ones `agent --list-models`
+    // prints) only when the client advertises this. Without it, the model
+    // select is an exploded variant list whose ids do not match.
+    if kind == AgentKind::Cursor {
+        let mut meta = serde_json::Map::new();
+        meta.insert(
+            "parameterizedModelPicker".into(),
+            serde_json::Value::Bool(true),
+        );
+        caps.meta(meta)
+    } else {
+        caps
+    }
 }
 
 async fn new_session(

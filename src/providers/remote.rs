@@ -296,6 +296,7 @@ impl Provider for RemoteProvider {
             "codex" => "codex",
             "grok" => "grok",
             "gemini" => "gemini",
+            "cursor" => "cursor",
             _ => "remote",
         }
     }

@@ -184,6 +184,7 @@ fn provider_name_looks_up_display_name() {
     assert_eq!(providers::provider_name("devin-cli"), Some("Devin CLI"));
     assert_eq!(providers::provider_name("grok"), Some("Grok Code"));
     assert_eq!(providers::provider_name("gemini"), Some("Gemini CLI"));
+    assert_eq!(providers::provider_name("cursor"), Some("Cursor CLI"));
     assert_eq!(providers::provider_name("nope"), None);
 }
 
@@ -199,6 +200,82 @@ fn registry_knows_gemini() {
         default_model: "auto".to_string(),
     })
     .expect("build gemini provider");
+}
+
+#[test]
+fn registry_knows_cursor() {
+    let providers = providers::available_providers();
+    let cursor = providers.iter().find(|p| p.id == "cursor").unwrap();
+    assert_eq!(cursor.name, "Cursor CLI");
+    assert_eq!(providers::default_command("cursor"), "agent");
+    providers::build_provider(providers::ProviderConfig {
+        id: "cursor".to_string(),
+        command: "agent".to_string(),
+        default_model: "auto".to_string(),
+    })
+    .expect("build cursor provider");
+}
+
+/// Live check that `agent acp` answers `initialize`. Does not create a
+/// session, so it works before `agent login`. Skipped when this host's
+/// `agent` binary is not the Cursor CLI.
+#[tokio::test]
+async fn provider_cursor_acp_initialize() {
+    let about = std::process::Command::new("agent").arg("about").output();
+    let Ok(about) = about else {
+        eprintln!("skipping: agent not on PATH");
+        return;
+    };
+    let text = String::from_utf8_lossy(&about.stdout);
+    if !about.status.success() || !text.contains("Cursor CLI") {
+        eprintln!("skipping: agent is not the Cursor CLI");
+        return;
+    }
+    let p = AcpProvider::new(AgentKind::Cursor, "agent".to_string(), "auto".to_string());
+    p.health_check().await.expect("cursor acp initialize");
+    let version = p.version_info().await;
+    assert!(
+        version.installed.is_some(),
+        "agent about should report an installed version"
+    );
+}
+
+/// Live check that `agent acp` answers a prompt. Ignored by default; run
+/// with `cargo test --test provider provider_cursor_start -- --ignored`
+/// on a host where `agent login` has already succeeded.
+#[tokio::test]
+#[ignore = "requires cursor CLI + agent login"]
+async fn provider_cursor_start() {
+    let p = AcpProvider::new(AgentKind::Cursor, "agent".to_string(), "auto".to_string());
+    let start = p
+        .start(StartRequest {
+            prompt: "Reply with exactly: CURSOR_OK".to_string(),
+            options: SendOptions {
+                model: "auto".to_string(),
+                reasoning_effort: None,
+                permissions: None,
+                permission_callback: None,
+                ask_callback: None,
+                part_callback: None,
+                session_callback: None,
+                working_dir: tmp_workdir(),
+                permission_mode: "normal".to_string(),
+                interaction_mode: "ask".into(),
+                cancel_signal: None,
+                max_output_tokens: None,
+                mcp_servers: Vec::new(),
+                attachments: vec![],
+                browser_feed_token: None,
+            },
+        })
+        .await
+        .expect("cursor start");
+    assert!(!start.session_id.is_empty());
+    assert!(
+        start.reply.to_ascii_uppercase().contains("CURSOR_OK"),
+        "reply: {}",
+        start.reply
+    );
 }
 
 #[test]

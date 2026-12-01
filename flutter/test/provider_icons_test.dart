@@ -22,6 +22,7 @@ void main() {
       'assets/providers/codex.svg',
       'assets/providers/grok.svg',
       'assets/providers/gemini.svg',
+      'assets/providers/cursor.svg',
     ]) {
       test('$path is bundled and non-empty', () async {
         final data = await rootBundle.load(path);
@@ -118,6 +119,7 @@ void main() {
     expect(providerName('codex'), 'Codex CLI');
     expect(providerName('grok'), 'Grok Code');
     expect(providerName('gemini'), 'Gemini CLI');
+    expect(providerName('cursor'), 'Cursor CLI');
     expect(providerName('unknown'), 'unknown');
   });
 }

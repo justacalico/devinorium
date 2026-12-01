@@ -3,7 +3,8 @@
 //! Devinorium talks to AI backends through a single [`Provider`] trait. The
 //! built-in providers drive CLIs through the Agent Client Protocol ([`acp`]):
 //! the Devin CLI (`devin acp`), OpenCode (`opencode acp`), Grok Code
-//! (`grok agent stdio`), and the Gemini CLI (`gemini --experimental-acp`).
+//! (`grok agent stdio`), the Gemini CLI (`gemini --experimental-acp`), and
+//! the Cursor CLI (`agent acp`).
 //! Adding a new provider is a two-step change:
 //!
 //! 1. **Create one new file** `src/providers/<name>.rs` implementing [`Provider`]
@@ -464,6 +465,10 @@ pub fn available_providers() -> Vec<ProviderInfo> {
             id: acp::AgentKind::Gemini.id(),
             name: "Gemini CLI",
         },
+        ProviderInfo {
+            id: acp::AgentKind::Cursor.id(),
+            name: "Cursor CLI",
+        },
     ]
 }
 
@@ -474,6 +479,7 @@ pub fn default_command(provider_id: &str) -> &'static str {
         codex::PROVIDER_ID => "codex",
         "grok" => acp::AgentKind::Grok.default_command(),
         "gemini" => acp::AgentKind::Gemini.default_command(),
+        "cursor" => acp::AgentKind::Cursor.default_command(),
         _ => acp::AgentKind::Devin.default_command(),
     }
 }
@@ -501,6 +507,7 @@ pub fn build_provider(cfg: ProviderConfig) -> anyhow::Result<Box<dyn Provider>> 
         "opencode" => acp::AgentKind::Opencode,
         "grok" => acp::AgentKind::Grok,
         "gemini" => acp::AgentKind::Gemini,
+        "cursor" => acp::AgentKind::Cursor,
         other => anyhow::bail!("unknown provider: {other}"),
     };
     Ok(Box::new(acp::AcpProvider::new(

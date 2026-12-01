@@ -82,6 +82,24 @@ pub fn static_models(kind: AgentKind) -> Vec<ModelInfo> {
             gemini_model("gemini-2.5-flash", "Gemini 2.5 Flash", false),
             gemini_model("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite", false),
         ],
+        // Replaced by `agent --list-models` when the CLI is signed in.
+        AgentKind::Cursor => vec![cursor_model("auto", "Auto")],
+    }
+}
+
+fn cursor_model(id: &str, label: &str) -> ModelInfo {
+    ModelInfo {
+        id: id.into(),
+        label: label.into(),
+        cost_tier: String::new(),
+        family: "cursor".into(),
+        cost_summary: String::new(),
+        max_context_tokens: 0,
+        max_output_tokens: 0,
+        is_new: false,
+        is_beta: false,
+        default_reasoning_effort: None,
+        supported_reasoning_efforts: vec![],
     }
 }
 
@@ -181,7 +199,7 @@ pub async fn fetch_grok_models(bin: &str) -> anyhow::Result<Vec<ModelInfo>> {
             connection
                 .send_request(
                     InitializeRequest::new(ProtocolVersionEnum::V1)
-                        .client_capabilities(client_capabilities()),
+                        .client_capabilities(client_capabilities(AgentKind::Grok)),
                 )
                 .block_task()
                 .await
@@ -191,6 +209,89 @@ pub async fn fetch_grok_models(bin: &str) -> anyhow::Result<Vec<ModelInfo>> {
         .await
         .map_err(|_| anyhow::anyhow!("grok model list timed out"))??;
     Ok(parse_grok_models(response.meta.as_ref()))
+}
+
+/// List the models `agent --list-models` prints. Cursor writes one model
+/// per line as `<id> - <name>`, with optional `(current, default)` markers
+/// and ANSI color. A non-zero exit (not signed in) is an error so the
+/// caller can fall back to [`static_models`].
+pub async fn fetch_cursor_models(bin: &str) -> anyhow::Result<Vec<ModelInfo>> {
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        Command::new(bin)
+            .arg("--list-models")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| anyhow::anyhow!("cursor model list timed out"))??;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let detail = if stderr.trim().is_empty() {
+            stdout
+        } else {
+            stderr
+        };
+        anyhow::bail!("cursor --list-models failed: {}", detail.trim());
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let models = parse_cursor_models(&stdout);
+    if models.is_empty() {
+        anyhow::bail!("cursor --list-models returned no models");
+    }
+    Ok(models)
+}
+
+/// Parse `agent --list-models` text into catalog entries.
+pub fn parse_cursor_models(output: &str) -> Vec<ModelInfo> {
+    let plain = strip_ansi(output);
+    let mut models = Vec::new();
+    for line in plain.lines() {
+        let line = line.trim();
+        if line.is_empty()
+            || line.eq_ignore_ascii_case("available models")
+            || line.to_ascii_lowercase().starts_with("tip:")
+            || line.to_ascii_lowercase().starts_with("error:")
+        {
+            continue;
+        }
+        // Drop a trailing "(current, default)" marker before splitting.
+        let line = line.split(" (").next().unwrap_or(line).trim();
+        let Some((id, label)) = line.split_once(" - ") else {
+            continue;
+        };
+        let id = id.trim();
+        let label = label.trim();
+        if id.is_empty() || id.contains(' ') || label.is_empty() {
+            continue;
+        }
+        if models.iter().any(|m: &ModelInfo| m.id == id) {
+            continue;
+        }
+        models.push(cursor_model(id, label));
+    }
+    models
+}
+
+fn strip_ansi(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for n in chars.by_ref() {
+                if n.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
 }
 
 #[derive(Deserialize)]
@@ -428,6 +529,40 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn static_models_cursor_falls_back_to_auto() {
+        let models = static_models(AgentKind::Cursor);
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].id, "auto");
+        assert_eq!(models[0].label, "Auto");
+    }
+
+    #[test]
+    fn parse_cursor_models_reads_list_models_lines() {
+        let raw = "\u{1b}[2mAvailable models\u{1b}[0m\n\n\
+auto - Auto (current, default)\n\
+\u{1b}[36mcomposer-2.5\u{1b}[0m - Composer 2.5\n\
+claude-opus-4-8 - Opus 4.8 (default)\n\
+\n\
+Tip: use --model <id> to switch.\n\
+Error: ignored even if it appears\n";
+        let models = parse_cursor_models(raw);
+        assert_eq!(
+            models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            vec!["auto", "composer-2.5", "claude-opus-4-8"]
+        );
+        assert_eq!(models[0].label, "Auto");
+        assert_eq!(models[1].label, "Composer 2.5");
+        assert_eq!(models[2].label, "Opus 4.8");
+    }
+
+    #[test]
+    fn parse_cursor_models_ignores_auth_errors() {
+        let models =
+            parse_cursor_models("Error: Authentication required. Run 'agent login' first.\n");
+        assert!(models.is_empty());
+    }
+
     fn static_models_grok_lists_reasoning_efforts() {
         let models = static_models(AgentKind::Grok);
         assert_eq!(models.len(), 1);

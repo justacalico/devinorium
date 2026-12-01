@@ -59,6 +59,7 @@ pub fn build_provider(cfg: ProviderConfig) -> anyhow::Result<Box<dyn Provider>> 
         "opencode" => acp::AgentKind::Opencode,
         "grok" => acp::AgentKind::Grok,
         "gemini" => acp::AgentKind::Gemini,
+        "cursor" => acp::AgentKind::Cursor,
         other => anyhow::bail!("unknown provider: {other}"),
     };
     Ok(Box::new(acp::AcpProvider::new(kind, cfg.command, cfg.default_model)))
@@ -82,7 +83,13 @@ config option it advertises). The Gemini CLI speaks ACP over
 onto `session/set_mode` (with the plan interaction mode selecting `plan`),
 and because it advertises no `model` session config option the requested
 model goes on the command line as `--model <id>`; its model list comes from
-the static catalog in `acp/models.rs`. Codex CLI has no `acp` subcommand, so
+the static catalog in `acp/models.rs`. The Cursor CLI speaks ACP over
+`agent acp` (the `cursor-agent` binary is the same program). Sign in with
+`agent login` before starting a thread — Cursor keeps that login on the
+machine and does not open a browser from a thread. Its session modes are
+`agent` / `plan` / `ask` (composer code/plan/ask), the model catalog comes
+from `agent --list-models`, and `agent about` reports the installed and
+latest CLI versions. Codex CLI has no `acp` subcommand, so
 `src/providers/codex/` drives `codex app-server --stdio` — the JSON-RPC
 transport built into the Codex CLI — for threads, turns, streaming items,
 approvals, and `model/list`.
