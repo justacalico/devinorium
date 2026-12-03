@@ -59,8 +59,16 @@ pub fn supports_auto_retry(provider_id: &str) -> bool {
 /// Whether the error text looks like a rate limit rather than a generic
 /// failure. A bare `"retryable": true` marker counts too: Devin only emits
 /// it on errors it wants the client to re-run.
+///
+/// A drained Pro plan ("0% remaining", "weekly usage quota has been
+/// exhausted") is not one of those. Devin marks that error retryable even
+/// when the reset is days away, and free models such as SWE-2.1 are not on
+/// that meter. Retrying it just parks the run.
 pub fn is_rate_limit_error(error: &str) -> bool {
     let lower = error.to_lowercase();
+    if is_plan_quota_error(&lower) {
+        return false;
+    }
     if lower.contains("rate limit")
         || lower.contains("rate_limit")
         || lower.contains("ratelimit")
@@ -75,6 +83,14 @@ pub fn is_rate_limit_error(error: &str) -> bool {
     // The key arrives namespaced ("cognition.ai/retryable"), so match on the
     // `":true` tail instead of an anchored key name.
     squashed.contains("retryable\":true")
+}
+
+/// The paid plan's usage meter, as opposed to a short model rate limit.
+fn is_plan_quota_error(lower: &str) -> bool {
+    lower.contains("usage quota")
+        || lower.contains("% remaining")
+        || lower.contains("on-demand usage")
+        || lower.contains("auto-reload")
 }
 
 /// How long to wait before retrying the failed provider call, or `None` when
@@ -264,6 +280,25 @@ mod tests {
         assert!(is_rate_limit_error("RATE LIMIT exceeded"));
         assert!(is_rate_limit_error("Rate_Limit hit"));
         assert!(!is_rate_limit_error("limited rate of progress"));
+    }
+
+    #[test]
+    fn pro_plan_quota_is_not_a_rate_limit() {
+        // Live Devin error when Pro is at 0% remaining. `retryable: true`
+        // and `resource_exhausted` would otherwise start the retry loop,
+        // including on a free model that is not billed against this meter.
+        let weekly = "acp connection failed: Your weekly usage quota has been \
+             exhausted. Visit https://app.devin.ai/settings/usage to purchase \
+             on-demand usage or turn on auto-reload.: {\n\
+             \"cognition.ai/errorKind\": \"resource_exhausted\",\n\
+             \"cognition.ai/retryable\": true\n}";
+        assert!(!is_rate_limit_error(weekly));
+        assert_eq!(retry_delay(weekly, at(0, 0, 0)), None);
+
+        let banner = "Pro · 0% remaining (resets in 3d 5h): {\n\
+             \"cognition.ai/retryable\": true\n}";
+        assert!(!is_rate_limit_error(banner));
+        assert_eq!(retry_delay(banner, at(0, 0, 0)), None);
     }
 
     #[test]

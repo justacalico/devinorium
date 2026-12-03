@@ -42,36 +42,61 @@ pub(crate) async fn apply_session_config(
     if let Some(model_opt) = config_options.iter().find(|o| o.id.0.as_ref() == "model") {
         let choices = select_values(model_opt);
         let requested = options.model.trim();
-        let model = if !requested.is_empty() && choices.iter().any(|v| v == requested) {
-            requested.to_string()
-        } else if !default_model.is_empty() && choices.iter().any(|v| v == default_model) {
-            default_model.to_string()
-        } else if let Some(first) = choices.first() {
-            first.clone()
+        // Devin's ACP model list is one entry per family (`swe-2-1-medium`),
+        // while `devin models list` ids are variants (`swe-2.1`, `swe-2-1-max`).
+        // An exact miss used to fall through to the first choice, which is the
+        // paid Adaptive model, and that then dies on an empty Pro quota.
+        let devin_pick = if kind == AgentKind::Devin && !requested.is_empty() {
+            let thought_choices = config_options
+                .iter()
+                .find(|o| o.id.0.as_ref() == "thought_level")
+                .map(select_values)
+                .unwrap_or_default();
+            let speed_choices = config_options
+                .iter()
+                .find(|o| o.id.0.as_ref() == "speed")
+                .map(select_values)
+                .unwrap_or_default();
+            resolve_devin_model(requested, &choices, &thought_choices, &speed_choices)
         } else {
-            return Ok(());
+            None
         };
 
-        if !requested.is_empty() && requested != model {
+        if let Some(pick) = devin_pick {
+            set_select_option(connection, &session_id, "model", &pick.model).await;
+            if let Some(thought) = pick.thought {
+                set_select_option(connection, &session_id, "thought_level", &thought).await;
+            }
+            if let Some(speed) = pick.speed {
+                set_select_option(connection, &session_id, "speed", &speed).await;
+            }
+        } else if kind == AgentKind::Devin && !requested.is_empty() {
             tracing::warn!(
                 session_id = %session_id,
                 requested = %requested,
-                model = %model,
-                "requested model not in ACP choices, using fallback"
+                "requested devin model did not match an ACP model, leaving the current one"
             );
-        }
+        } else {
+            let model = if !requested.is_empty() && choices.iter().any(|v| v == requested) {
+                requested.to_string()
+            } else if !default_model.is_empty() && choices.iter().any(|v| v == default_model) {
+                default_model.to_string()
+            } else if let Some(first) = choices.first() {
+                first.clone()
+            } else {
+                return Ok(());
+            };
 
-        tracing::info!(session_id = %session_id, model = %model, "setting acp model");
-        if let Err(e) = connection
-            .send_request(SetSessionConfigOptionRequest::new(
-                session_id.clone(),
-                SessionConfigId::new("model"),
-                SessionConfigOptionValue::value_id(model),
-            ))
-            .block_task()
-            .await
-        {
-            tracing::warn!(session_id = %session_id, error = %e, "failed to set acp model");
+            if !requested.is_empty() && requested != model {
+                tracing::warn!(
+                    session_id = %session_id,
+                    requested = %requested,
+                    model = %model,
+                    "requested model not in ACP choices, using fallback"
+                );
+            }
+
+            set_select_option(connection, &session_id, "model", &model).await;
         }
     }
 
@@ -287,6 +312,145 @@ fn output_token_option(
     config_options.iter().find(|o| {
         OUTPUT_TOKEN_OPTION_IDS.contains(&o.id.0.as_ref()) && select_values(o).contains(&want)
     })
+}
+
+async fn set_select_option(
+    connection: &ConnectionTo<Agent>,
+    session_id: &SessionId,
+    config_id: &str,
+    value: &str,
+) {
+    tracing::info!(session_id = %session_id, config_id, value, "setting acp config option");
+    if let Err(e) = connection
+        .send_request(SetSessionConfigOptionRequest::new(
+            session_id.clone(),
+            SessionConfigId::new(config_id),
+            SessionConfigOptionValue::value_id(value.to_string()),
+        ))
+        .block_task()
+        .await
+    {
+        tracing::warn!(
+            session_id = %session_id,
+            config_id,
+            error = %e,
+            "failed to set acp config option"
+        );
+    }
+}
+
+struct DevinModelPick {
+    model: String,
+    thought: Option<String>,
+    speed: Option<String>,
+}
+
+/// Map a `devin models list` uid onto the ACP family select plus thought and
+/// speed. Exact ACP ids only set the model and force standard speed, so a
+/// previous Ultrafast choice cannot keep a free model on the paid meter.
+fn resolve_devin_model(
+    requested: &str,
+    model_choices: &[String],
+    thought_choices: &[String],
+    speed_choices: &[String],
+) -> Option<DevinModelPick> {
+    let requested = requested.trim();
+    if requested.is_empty() {
+        return None;
+    }
+    if let Some(exact) = model_choices.iter().find(|v| v.as_str() == requested) {
+        return Some(DevinModelPick {
+            model: exact.clone(),
+            thought: None,
+            speed: map_speed(false, speed_choices),
+        });
+    }
+
+    let normalized = normalize_model_id(requested);
+    let (family, effort, fast) = split_devin_variant(&normalized);
+    if family.is_empty() {
+        return None;
+    }
+    let model = pick_family_choice(&family, model_choices)?;
+    Some(DevinModelPick {
+        model: model.clone(),
+        thought: effort.and_then(|e| map_thought(&e, thought_choices)),
+        speed: map_speed(fast, speed_choices),
+    })
+}
+
+fn normalize_model_id(id: &str) -> String {
+    id.trim().to_ascii_lowercase().replace('.', "-")
+}
+
+fn split_devin_variant(id: &str) -> (String, Option<String>, bool) {
+    let mut rest = id.to_string();
+    let mut fast = false;
+    for suffix in ["-lightning", "-priority", "-ultrafast"] {
+        if let Some(stripped) = rest.strip_suffix(suffix) {
+            if !stripped.is_empty() {
+                rest = stripped.to_string();
+                fast = true;
+                break;
+            }
+        }
+    }
+    for effort in ["xhigh", "medium", "high", "low", "max", "none"] {
+        let suffix = format!("-{effort}");
+        if let Some(stripped) = rest.strip_suffix(&suffix) {
+            if !stripped.is_empty() {
+                return (stripped.to_string(), Some(effort.to_string()), fast);
+            }
+        }
+    }
+    (rest, None, fast)
+}
+
+fn pick_family_choice<'a>(family: &str, choices: &'a [String]) -> Option<&'a String> {
+    let matches: Vec<&String> = choices
+        .iter()
+        .filter(|choice| split_devin_variant(choice).0 == family)
+        .collect();
+    if matches.is_empty() {
+        return None;
+    }
+    for prefer in [
+        format!("{family}-medium"),
+        format!("{family}-high"),
+        format!("{family}-max"),
+        family.to_string(),
+    ] {
+        if let Some(choice) = matches.iter().find(|choice| choice.as_str() == prefer) {
+            return Some(*choice);
+        }
+    }
+    matches.into_iter().next()
+}
+
+fn map_thought(effort: &str, choices: &[String]) -> Option<String> {
+    let want: &[&str] = match effort {
+        "max" => &["max"],
+        "xhigh" => &["max", "xhigh", "high"],
+        "high" => &["high"],
+        "medium" => &["medium"],
+        "low" => &["low", "medium"],
+        "none" => &["none"],
+        _ => return None,
+    };
+    want.iter().find_map(|name| {
+        choices
+            .iter()
+            .find(|choice| choice.as_str() == *name)
+            .cloned()
+    })
+}
+
+fn map_speed(fast: bool, choices: &[String]) -> Option<String> {
+    let want = if fast { "ultrafast" } else { "standard" };
+    choices
+        .iter()
+        .find(|choice| choice.as_str() == want)
+        .cloned()
 }
 
 pub(crate) fn select_values(opt: &SessionConfigOption) -> Vec<String> {
@@ -513,5 +677,83 @@ mod tests {
         // it would stop the agent from resolving the command name.
         let out = AcpProvider::apply_interaction_mode_prefix("/review src".into(), "plan");
         assert_eq!(out, "/review src");
+    }
+
+    fn devin_choices() -> (Vec<String>, Vec<String>, Vec<String>) {
+        (
+            vec![
+                "adaptive".into(),
+                "swe-2-1-medium".into(),
+                "swe-2-high".into(),
+                "swe-2-flash-medium".into(),
+                "glm-5-2".into(),
+                "kimi-k3-1-pro-max".into(),
+            ],
+            vec!["medium".into(), "high".into(), "max".into()],
+            vec!["standard".into(), "ultrafast".into()],
+        )
+    }
+
+    #[test]
+    fn devin_family_slug_maps_to_free_model_not_adaptive() {
+        let (models, thought, speed) = devin_choices();
+        for requested in ["swe-2.1", "swe-2-1", "SWE-2.1"] {
+            let pick = resolve_devin_model(requested, &models, &thought, &speed).unwrap();
+            assert_eq!(pick.model, "swe-2-1-medium", "{requested}");
+            assert_eq!(pick.thought, None, "{requested}");
+            assert_eq!(pick.speed.as_deref(), Some("standard"), "{requested}");
+        }
+    }
+
+    #[test]
+    fn devin_variant_sets_thought_and_keeps_standard_speed() {
+        let (models, thought, speed) = devin_choices();
+        let max = resolve_devin_model("swe-2-flash-max", &models, &thought, &speed).unwrap();
+        assert_eq!(max.model, "swe-2-flash-medium");
+        assert_eq!(max.thought.as_deref(), Some("max"));
+        assert_eq!(max.speed.as_deref(), Some("standard"));
+
+        let high = resolve_devin_model("swe-2-1-high", &models, &thought, &speed).unwrap();
+        assert_eq!(high.model, "swe-2-1-medium");
+        assert_eq!(high.thought.as_deref(), Some("high"));
+
+        let xhigh = resolve_devin_model("swe-2-1-xhigh", &models, &thought, &speed).unwrap();
+        assert_eq!(xhigh.thought.as_deref(), Some("max"));
+
+        let low = resolve_devin_model("swe-2-1-low", &models, &thought, &speed).unwrap();
+        assert_eq!(low.thought.as_deref(), Some("medium"));
+
+        let swe2 = resolve_devin_model("swe-2-max", &models, &thought, &speed).unwrap();
+        assert_eq!(swe2.model, "swe-2-high");
+        assert_eq!(swe2.thought.as_deref(), Some("max"));
+    }
+
+    #[test]
+    fn devin_lightning_variant_selects_ultrafast() {
+        let (models, thought, speed) = devin_choices();
+        let pick = resolve_devin_model("swe-2-1-max-lightning", &models, &thought, &speed).unwrap();
+        assert_eq!(pick.model, "swe-2-1-medium");
+        assert_eq!(pick.thought.as_deref(), Some("max"));
+        assert_eq!(pick.speed.as_deref(), Some("ultrafast"));
+    }
+
+    #[test]
+    fn devin_exact_acp_id_does_not_rewrite_thought() {
+        let (models, thought, speed) = devin_choices();
+        let pick = resolve_devin_model("swe-2-high", &models, &thought, &speed).unwrap();
+        assert_eq!(pick.model, "swe-2-high");
+        assert_eq!(pick.thought, None);
+        assert_eq!(pick.speed.as_deref(), Some("standard"));
+
+        let kimi = resolve_devin_model("kimi-k3-1-pro-max", &models, &thought, &speed).unwrap();
+        assert_eq!(kimi.model, "kimi-k3-1-pro-max");
+        assert_eq!(kimi.thought, None);
+    }
+
+    #[test]
+    fn devin_unknown_model_is_not_remapped_to_adaptive() {
+        let (models, thought, speed) = devin_choices();
+        assert!(resolve_devin_model("not-a-model", &models, &thought, &speed).is_none());
+        assert!(resolve_devin_model("  ", &models, &thought, &speed).is_none());
     }
 }
