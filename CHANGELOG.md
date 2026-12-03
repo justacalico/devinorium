@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.116.3 - 2026-12-03
+#### Bug Fixes
+- 使用 Gradle 初始化脚本标准后缀 - (9453d6e) - HttpAnimations
+- 修复 Android CI 的 Maven Central 限流 - (351ff69) - HttpAnimations
+
+- - -
+
 ## v0.116.2 - 2026-12-03
 #### Bug Fixes
 - 修复 Grok token 用量统计 - (c715436) - HttpAnimations
