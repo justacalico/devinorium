@@ -615,9 +615,9 @@ pub(crate) async fn run_thread(
     Ok(())
 }
 
-/// Persist the usage snapshot from a completed provider call. The snapshot is
-/// cumulative per session, so the db layer diffs it against the stored
-/// baseline. Recording failure is logged, never fatal to the run.
+/// Persist the usage snapshot from a completed provider call. Cumulative
+/// snapshots are diffed against the stored baseline; turn-scoped snapshots
+/// are recorded directly. Recording failure is logged, never fatal to the run.
 async fn record_run_usage(
     state: &AppState,
     user_id: i64,

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use devinorium::providers::{
     self,
     acp::{AcpProvider, AgentKind},
-    Provider, SendOptions, StartRequest,
+    Provider, SendOptions, SendRequest, StartRequest,
 };
 
 fn devin_available() -> bool {
@@ -236,31 +236,49 @@ async fn provider_grok_start() {
         "grok".to_string(),
         "grok-4.6".to_string(),
     );
+    let options = SendOptions {
+        model: "grok-4.6".to_string(),
+        reasoning_effort: Some("low".to_string()),
+        permissions: None,
+        permission_callback: None,
+        ask_callback: None,
+        part_callback: None,
+        session_callback: None,
+        working_dir: tmp_workdir(),
+        permission_mode: "normal".to_string(),
+        interaction_mode: "code".into(),
+        cancel_signal: None,
+        max_output_tokens: None,
+        mcp_servers: Vec::new(),
+        browser_feed_token: None,
+        attachments: vec![],
+    };
     let start = p
         .start(StartRequest {
             prompt: "Reply with exactly: GROK_OK".to_string(),
-            options: SendOptions {
-                model: "grok-4.6".to_string(),
-                reasoning_effort: Some("low".to_string()),
-                permissions: None,
-                permission_callback: None,
-                ask_callback: None,
-                part_callback: None,
-                session_callback: None,
-                working_dir: tmp_workdir(),
-                permission_mode: "normal".to_string(),
-                interaction_mode: "code".into(),
-                cancel_signal: None,
-                max_output_tokens: None,
-                mcp_servers: Vec::new(),
-                browser_feed_token: None,
-                attachments: vec![],
-            },
+            options: options.clone(),
         })
         .await
         .expect("grok start");
     assert!(!start.session_id.is_empty());
     assert!(!start.reply.is_empty());
+    let usage = start.usage.expect("grok usage");
+    assert!(usage.per_turn);
+    assert!(usage.input_tokens > 0);
+    assert!(usage.output_tokens > 0);
+
+    let follow_up = p
+        .send(SendRequest {
+            session_id: start.session_id,
+            prompt: "Reply with exactly: GROK_OK_AGAIN".to_string(),
+            options,
+        })
+        .await
+        .expect("grok send");
+    let usage = follow_up.usage.expect("grok follow-up usage");
+    assert!(usage.per_turn);
+    assert!(usage.input_tokens > 0);
+    assert!(usage.output_tokens > 0);
 }
 
 /// Live check that `gemini --experimental-acp` answers a prompt through the

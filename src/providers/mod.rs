@@ -192,9 +192,10 @@ pub struct StartRequest {
 
 /// Token and cost usage reported by a provider.
 ///
-/// Values are cumulative session totals as reported by the agent (matching
-/// ACP `session/prompt` semantics), not per-turn counts. The per-turn delta
-/// is computed against the previous snapshot when the turn is recorded.
+/// Most agents report cumulative session totals and the per-turn delta is
+/// computed against the previous snapshot when the turn is recorded. Agents
+/// that only report turn-scoped counters set `per_turn`, in which case the
+/// values are recorded directly.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UsageSnapshot {
     pub input_tokens: u64,
@@ -204,10 +205,12 @@ pub struct UsageSnapshot {
     pub cached_read_tokens: u64,
     pub cached_write_tokens: u64,
     pub total_tokens: u64,
-    /// Cumulative session cost, when the agent reports it.
+    /// Cost matching the token counters, when the agent reports it.
     pub cost_amount: Option<f64>,
     /// ISO 4217 currency code for `cost_amount`.
     pub cost_currency: Option<String>,
+    #[serde(default)]
+    pub per_turn: bool,
 }
 
 /// Response from starting a conversation.
@@ -223,7 +226,7 @@ pub struct StartResponse {
     pub parts: Vec<MessagePart>,
     /// A suggested title for the thread (e.g. derived from the first prompt).
     pub title: String,
-    /// Cumulative usage snapshot after the first turn, if reported.
+    /// Usage snapshot after the first turn, if reported.
     pub usage: Option<UsageSnapshot>,
 }
 
@@ -242,7 +245,7 @@ pub struct SendResponse {
     pub reply: String,
     pub thinking: String,
     pub parts: Vec<MessagePart>,
-    /// Cumulative usage snapshot after this turn, if reported.
+    /// Usage snapshot after this turn, if reported.
     pub usage: Option<UsageSnapshot>,
 }
 
@@ -512,7 +515,27 @@ pub fn build_provider(cfg: ProviderConfig) -> anyhow::Result<Box<dyn Provider>> 
 
 #[cfg(test)]
 mod tests {
-    use super::title_from_prompt;
+    use super::{title_from_prompt, UsageSnapshot};
+
+    #[test]
+    fn usage_snapshot_scope_survives_serde_and_old_wire_defaults_cumulative() {
+        let snap = UsageSnapshot {
+            input_tokens: 10,
+            output_tokens: 4,
+            total_tokens: 14,
+            per_turn: true,
+            ..UsageSnapshot::default()
+        };
+        let roundtrip: UsageSnapshot =
+            serde_json::from_value(serde_json::to_value(&snap).unwrap()).unwrap();
+        assert!(roundtrip.per_turn);
+
+        let value = serde_json::to_value(&snap).unwrap();
+        let mut old_wire = value;
+        old_wire.as_object_mut().unwrap().remove("per_turn");
+        let old: UsageSnapshot = serde_json::from_value(old_wire).unwrap();
+        assert!(!old.per_turn);
+    }
 
     #[test]
     fn title_from_prompt_uses_first_line() {

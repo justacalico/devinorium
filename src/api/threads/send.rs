@@ -432,7 +432,7 @@ pub(crate) struct ProviderOutcome {
     pub new_session_id: Option<String>,
     pub new_title: Option<String>,
     pub parts: Vec<MessagePart>,
-    /// Cumulative usage reported by the provider, if any.
+    /// Usage reported by the provider, if any.
     pub usage: Option<UsageSnapshot>,
 }
 
