@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.116.2 - 2026-12-03
+#### Bug Fixes
+- 修复 Grok token 用量统计 - (c715436) - HttpAnimations
+- 修复免费模型被 Pro 配额误判为限流 - (3cfe73f) - HttpAnimations
+
+- - -
+
 ## v0.116.1 - 2026-11-16
 #### Bug Fixes
 - 修复弱网下编辑器加载卡死且无法恢复 - (5ce72cc) - HttpAnimations
