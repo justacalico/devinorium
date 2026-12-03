@@ -235,7 +235,7 @@ jobs:
         if: matrix.target == 'android'
         run: |
           mkdir -p "$HOME/.gradle/init.d"
-          cp .github/gradle/maven-central-mirror.gradle "$HOME/.gradle/init.d/"
+          cp .github/gradle/maven-central-mirror.init.gradle "$HOME/.gradle/init.d/"
 
       - name: Setup Android signing
         id: signing
