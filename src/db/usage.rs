@@ -1,12 +1,12 @@
 //! Provider usage data access.
 //!
-//! Agents report cumulative session counters (ACP `session/prompt` usage and
-//! `usage_update` cost), so each recorded event stores the delta against the
-//! last snapshot kept in `usage_sessions`. For a brand-new session the first
-//! snapshot is counted in full; for a resumed session with no snapshot on
-//! file the counters are adopted as a baseline without recording an event,
-//! so history from before usage tracking existed is not dumped into a single
-//! day.
+//! Most agents report cumulative session counters, so each recorded event
+//! stores the delta against the last snapshot kept in `usage_sessions`.
+//! Turn-scoped reports are recorded directly. For a brand-new session the
+//! first cumulative snapshot is counted in full; for a resumed session with
+//! no snapshot on file the counters are adopted as a baseline without
+//! recording an event, so history from before usage tracking existed is not
+//! dumped into a single day.
 
 use serde::Serialize;
 use sqlx::{Row, SqliteConnection};
@@ -146,7 +146,8 @@ async fn record_locked(conn: &mut SqliteConnection, event: &NewUsageEvent) -> an
 
     // A resumed session we have never seen contributes its history as a
     // baseline only; counting it would attribute old usage to today.
-    let baseline_only = prev.is_none() && event.session_id.is_some() && !event.is_new_session;
+    let baseline_only =
+        !snap.per_turn && prev.is_none() && event.session_id.is_some() && !event.is_new_session;
 
     // Cost can only be diffed within one currency; when the currency changes
     // (or first appears), keep the reported amount instead of subtracting a
@@ -156,7 +157,9 @@ async fn record_locked(conn: &mut SqliteConnection, event: &NewUsageEvent) -> an
         .map(|p| p.cost_currency == snap.cost_currency)
         .unwrap_or(false);
 
-    let tokens = if baseline_only {
+    let tokens = if snap.per_turn {
+        snap.clone()
+    } else if baseline_only {
         UsageSnapshot::default()
     } else {
         UsageSnapshot {
@@ -194,10 +197,11 @@ async fn record_locked(conn: &mut SqliteConnection, event: &NewUsageEvent) -> an
             } else {
                 None
             },
+            per_turn: false,
         }
     };
 
-    if let Some(sid) = event.session_id.as_deref() {
+    if let Some(sid) = event.session_id.as_deref().filter(|_| !snap.per_turn) {
         sqlx::query(
             "INSERT INTO usage_sessions
                 (user_id, provider_id, session_id, input_tokens, output_tokens, thought_tokens,
@@ -428,6 +432,13 @@ mod tests {
         }
     }
 
+    fn turn_snap(input: u64, output: u64) -> UsageSnapshot {
+        UsageSnapshot {
+            per_turn: true,
+            ..snap(input, output)
+        }
+    }
+
     #[tokio::test]
     async fn first_turn_of_new_session_counts_in_full() {
         let (db, uid) = test_db().await;
@@ -487,6 +498,48 @@ mod tests {
             .unwrap();
         let (_, totals) = db.usage_summary(uid, "1970-01-01", 0).await.unwrap();
         assert_eq!(totals.input_tokens, 580);
+    }
+
+    #[tokio::test]
+    async fn turn_scoped_counters_record_each_turn_in_full() {
+        let (db, uid) = test_db().await;
+        db.record_turn_usage(event(uid, "s1", true, turn_snap(100, 50)))
+            .await
+            .unwrap();
+        db.record_turn_usage(event(uid, "s1", false, turn_snap(150, 20)))
+            .await
+            .unwrap();
+        let (_, totals) = db.usage_summary(uid, "1970-01-01", 0).await.unwrap();
+        assert_eq!(totals.input_tokens, 250);
+        assert_eq!(totals.output_tokens, 70);
+        assert_eq!(totals.total_tokens, 320);
+    }
+
+    #[tokio::test]
+    async fn turn_scoped_resumed_session_still_counts_current_turn() {
+        let (db, uid) = test_db().await;
+        db.record_turn_usage(event(uid, "old-session", false, turn_snap(100, 50)))
+            .await
+            .unwrap();
+        let (_, totals) = db.usage_summary(uid, "1970-01-01", 0).await.unwrap();
+        assert_eq!(totals.input_tokens, 100);
+        assert_eq!(totals.output_tokens, 50);
+        assert_eq!(totals.records, 1);
+    }
+
+    #[tokio::test]
+    async fn turn_scoped_costs_are_not_diffed() {
+        let (db, uid) = test_db().await;
+        for cost in [0.01, 0.02] {
+            let mut snap = turn_snap(10, 5);
+            snap.cost_amount = Some(cost);
+            snap.cost_currency = Some("USD".into());
+            db.record_turn_usage(event(uid, "s1", false, snap))
+                .await
+                .unwrap();
+        }
+        let (_, totals) = db.usage_summary(uid, "1970-01-01", 0).await.unwrap();
+        assert!((totals.costs[0].amount - 0.03).abs() < 1e-9);
     }
 
     #[tokio::test]

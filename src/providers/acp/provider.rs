@@ -33,7 +33,7 @@ use agent_client_protocol::{
 use super::{
     content::sanitize, elicitation::handle_ask_request, models,
     permissions::handle_permission_request, session_config::apply_session_config, spec::AgentKind,
-    tool_calls::apply_notification,
+    tool_calls::apply_notification, usage::usage_from_prompt_response,
 };
 use crate::providers::{
     collect_text, collect_thinking, title_from_prompt, Attachment, MessagePart, ModelInfo,
@@ -432,16 +432,15 @@ impl AcpProvider {
                     let usage = prompt_result
                         .as_ref()
                         .ok()
-                        .and_then(|resp| resp.usage.as_ref())
-                        .map(usage_from_acp);
+                        .and_then(|resp| usage_from_prompt_response(self.kind, resp));
                     let cost = turn_cost.lock().await.clone();
                     let usage = match (usage, cost) {
-                        (Some(mut u), Some((amount, currency))) => {
+                        (Some(mut u), Some((amount, currency))) if !u.per_turn => {
                             u.cost_amount = Some(amount);
                             u.cost_currency = Some(currency);
                             Some(u)
                         }
-                        (Some(u), None) => Some(u),
+                        (Some(u), _) => Some(u),
                         (None, Some((amount, currency))) => Some(UsageSnapshot {
                             cost_amount: Some(amount),
                             cost_currency: Some(currency),
@@ -612,22 +611,6 @@ impl AcpProvider {
         }
 
         Ok(models)
-    }
-}
-
-/// Map the cumulative token totals on an ACP `session/prompt` response onto
-/// our snapshot type. Agents may omit the field entirely, in which case the
-/// caller keeps any cost data captured from `usage_update` notifications.
-fn usage_from_acp(usage: &agent_client_protocol::schema::v1::Usage) -> UsageSnapshot {
-    UsageSnapshot {
-        input_tokens: usage.input_tokens,
-        output_tokens: usage.output_tokens,
-        thought_tokens: usage.thought_tokens.unwrap_or(0),
-        cached_read_tokens: usage.cached_read_tokens.unwrap_or(0),
-        cached_write_tokens: usage.cached_write_tokens.unwrap_or(0),
-        total_tokens: usage.total_tokens,
-        cost_amount: None,
-        cost_currency: None,
     }
 }
 

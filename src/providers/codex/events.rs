@@ -82,6 +82,7 @@ impl TurnTranslator {
                     total_tokens: usage.total.total_tokens,
                     cost_amount: None,
                     cost_currency: None,
+                    per_turn: false,
                 });
                 None
             }

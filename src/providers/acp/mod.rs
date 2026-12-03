@@ -20,6 +20,7 @@ pub mod provider;
 pub mod session_config;
 pub mod spec;
 pub mod tool_calls;
+pub mod usage;
 pub mod version;
 
 pub use provider::AcpProvider;
