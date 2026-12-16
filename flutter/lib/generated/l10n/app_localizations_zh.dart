@@ -902,6 +902,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get defaultPermissionLevelHint => '应用于新会话';
 
   @override
+  String get newThreadWorkspace => '新会话工作区';
+
+  @override
+  String get newThreadWorkspaceHint => '本地直接使用项目目录，工作树使用隔离副本';
+
+  @override
   String get preview => '预览';
 
   @override

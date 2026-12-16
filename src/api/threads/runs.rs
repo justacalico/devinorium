@@ -300,6 +300,7 @@ pub(crate) async fn run_thread(
     mut thread: ThreadRow,
     mut input: SendInput,
     user_msg: MessageRow,
+    env_mode_downgraded: bool,
 ) -> anyhow::Result<()> {
     // The thread may have been deleted between the send being accepted and
     // this task starting; bail before the provider can touch the worktree.
@@ -330,11 +331,14 @@ pub(crate) async fn run_thread(
     }
 
     // Sync the thread's git/worktree metadata so the toolbar reflects the
-    // actual worktree the agent runs in. Without this the UI keeps showing the
-    // main worktree when one was auto-created on send, until the thread detail
-    // is reloaded. Skip the event when the thread is still on the main
-    // worktree (no branch/worktree_path, local mode) to avoid no-op traffic.
-    if thread.worktree_path.is_some() || thread.branch.is_some() || thread.env_mode != "local" {
+    // actual worktree the agent runs in. Skip the event when the thread was
+    // already on the main worktree, but not when setup just downgraded it:
+    // that transition is visible to the client.
+    if env_mode_downgraded
+        || thread.worktree_path.is_some()
+        || thread.branch.is_some()
+        || thread.env_mode != "local"
+    {
         if let Ok(json) = serde_json::to_string(&thread_git_update_payload(&thread)) {
             run.emit("thread_update", &json);
         }

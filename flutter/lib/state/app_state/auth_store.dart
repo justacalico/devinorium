@@ -745,6 +745,28 @@ mixin AuthStore on AppStateBase {
     notifyListeners();
   }
 
+  @override
+  Future<void> setDefaultThreadEnvMode(String mode) async {
+    if (mode != 'local' && mode != 'worktree') return;
+    final user = _user;
+    if (user == null ||
+        !user.supportsDefaultThreadEnvMode ||
+        user.defaultThreadEnvMode == mode) {
+      return;
+    }
+    final gen = _serverSeq;
+    try {
+      final updated = await api.updateMe(defaultThreadEnvMode: mode);
+      if (gen != _serverSeq) return;
+      _user = updated;
+      _globalError = '';
+    } catch (e) {
+      if (gen != _serverSeq) return;
+      _globalError = '$e';
+    }
+    notifyListeners();
+  }
+
   /// Refetch the provider list so availability flags follow the last probe —
   /// e.g. after a command edit or a successful health check.
   Future<void> _refreshProviders() async {

@@ -506,6 +506,13 @@ impl ThreadRunner {
         self.runs.lock().await.get(thread_id).cloned()
     }
 
+    pub async fn is_running(&self, thread_id: &str) -> bool {
+        match self.get(thread_id).await {
+            Some(run) => *run.status.read().await == RunStatus::Running,
+            None => false,
+        }
+    }
+
     pub async fn subscribe(&self, thread_id: &str) -> Option<broadcast::Receiver<RunEvent>> {
         self.runs.lock().await.get(thread_id)?.subscribe()
     }
@@ -1098,11 +1105,13 @@ mod tests {
 
         let ids = runner.running_ids().await;
         assert_eq!(ids, vec!["t1"]);
+        assert!(runner.is_running("t1").await);
 
         runner.stop("t1").await;
 
         let ids = runner.running_ids().await;
         assert!(ids.is_empty());
+        assert!(!runner.is_running("t1").await);
     }
 
     #[tokio::test]

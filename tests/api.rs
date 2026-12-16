@@ -3039,12 +3039,12 @@ async fn send_and_wait(app: &Router, cookie: &str, tid: &str, prompt: &str) -> S
 }
 
 /// POST arbitrary form fields to the send stream endpoint.
-async fn send_fields_and_wait(
+async fn send_fields(
     app: &Router,
     cookie: &str,
     tid: &str,
     fields: &[(&str, &str)],
-) -> String {
+) -> axum::response::Response {
     let boundary = "----sendwaitboundary";
     let mut body = String::new();
     for (name, value) in fields {
@@ -3053,8 +3053,7 @@ async fn send_fields_and_wait(
         ));
     }
     body.push_str(&format!("--{boundary}--\r\n"));
-    let resp = app
-        .clone()
+    app.clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -3070,7 +3069,16 @@ async fn send_fields_and_wait(
                 .unwrap(),
         )
         .await
-        .unwrap();
+        .unwrap()
+}
+
+async fn send_fields_and_wait(
+    app: &Router,
+    cookie: &str,
+    tid: &str,
+    fields: &[(&str, &str)],
+) -> String {
+    let resp = send_fields(app, cookie, tid, fields).await;
     assert_eq!(resp.status(), StatusCode::OK);
     body_str(resp.into_body()).await
 }
@@ -8222,6 +8230,75 @@ async fn update_provider_persists_and_validates() {
 }
 
 #[tokio::test]
+async fn default_thread_env_mode_round_trip_through_me() {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/auth/me", &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["default_thread_env_mode"], "worktree");
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/auth/me",
+            &cookie,
+            r#"{"default_thread_env_mode":"local"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["default_thread_env_mode"], "local");
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/auth/me", &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["default_thread_env_mode"], "local");
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/auth/me",
+            &cookie,
+            r#"{"default_thread_env_mode":"cloud"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/auth/me",
+            &cookie,
+            r#"{"provider_id":"opencode","default_thread_env_mode":"worktree"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["provider_id"], "opencode");
+    assert_eq!(v["default_thread_env_mode"], "worktree");
+}
+
+#[tokio::test]
 async fn provider_commands_are_owner_only() {
     let (app, db) = make_app().await;
     let owner_cookie = login(&app).await;
@@ -8665,7 +8742,7 @@ async fn thread_create_with_git_context() {
 }
 
 #[tokio::test]
-async fn thread_create_defaults_env_mode_to_local() {
+async fn thread_create_defaults_env_mode_to_worktree() {
     let (app, _db) = make_app().await;
     let cookie = login(&app).await;
     let pid = create_project(&app, &cookie).await;
@@ -8677,6 +8754,176 @@ async fn thread_create_defaults_env_mode_to_local() {
             "/api/threads",
             &cookie,
             &format!(r#"{{"project_id":{pid},"title":"default"}}"#),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["env_mode"], "worktree");
+}
+
+#[tokio::test]
+async fn worktree_mode_downgrades_to_local_for_non_git_project_on_send() {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+    let pid = create_project(&app, &cookie).await;
+    let tid = make_thread(&app, &cookie, pid, "default-non-git").await;
+
+    let events = send_prompt(&app, &cookie, &tid, "hello").await;
+    assert!(events.contains(r#""env_mode":"local""#), "body: {events}");
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", &format!("/api/threads/{tid}"), &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["thread"]["env_mode"], "local");
+    assert!(v["thread"]["worktree_path"].is_null());
+}
+
+#[tokio::test]
+async fn rejected_send_does_not_prepare_worktree() {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    init_git_repo(&repo);
+    let pid = create_git_project(&app, &cookie, &repo).await;
+    let tid = make_thread(&app, &cookie, pid, "invalid-send").await;
+
+    let resp = send_fields(&app, &cookie, &tid, &[("prompt", "")]).await;
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", &format!("/api/threads/{tid}"), &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["thread"]["env_mode"], "worktree");
+    assert!(v["thread"]["worktree_path"].is_null());
+}
+
+#[tokio::test]
+async fn worktree_mode_downgrades_to_local_for_non_git_project_on_resend() {
+    let (app, db) = make_app().await;
+    let cookie = login(&app).await;
+    let pid = create_project(&app, &cookie).await;
+    let tid = make_thread(&app, &cookie, pid, "resend-non-git").await;
+
+    let resp = resend_message(&app, &cookie, &tid, 999999, &[]).await;
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", &format!("/api/threads/{tid}"), &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["thread"]["env_mode"], "worktree");
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            &format!("/api/threads/{tid}"),
+            &cookie,
+            r#"{"env_mode":"local"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    send_prompt(&app, &cookie, &tid, "hello").await;
+    let msgs = db.list_messages(&tid).await.unwrap();
+    let user_id = msgs.iter().find(|m| m.role == "user").unwrap().id;
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            &format!("/api/threads/{tid}"),
+            &cookie,
+            r#"{"env_mode":"worktree"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = resend_message(&app, &cookie, &tid, user_id, &[]).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let events = body_str(resp.into_body()).await;
+    assert!(events.contains(r#""env_mode":"local""#), "body: {events}");
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", &format!("/api/threads/{tid}"), &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["thread"]["env_mode"], "local");
+}
+
+#[tokio::test]
+async fn worktree_mode_downgrades_to_local_for_thread_without_project_on_send() {
+    let (app, db) = make_app().await;
+    let cookie = login(&app).await;
+    let pid = create_project(&app, &cookie).await;
+    let tid = make_thread(&app, &cookie, pid, "default-no-project").await;
+    sqlx::query("UPDATE threads SET project_id = NULL WHERE id = ?")
+        .bind(&tid)
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+    let events = send_prompt(&app, &cookie, &tid, "hello").await;
+    assert!(events.contains(r#""env_mode":"local""#), "body: {events}");
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", &format!("/api/threads/{tid}"), &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["thread"]["env_mode"], "local");
+}
+
+#[tokio::test]
+async fn thread_create_uses_configured_default_env_mode() {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+    let pid = create_project(&app, &cookie).await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/auth/me",
+            &cookie,
+            r#"{"default_thread_env_mode":"local"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/threads",
+            &cookie,
+            &format!(r#"{{"project_id":{pid},"title":"default-local"}}"#),
         ))
         .await
         .unwrap();
@@ -9233,9 +9480,9 @@ async fn project_delete_leaves_non_managed_worktree() {
 
 #[tokio::test]
 async fn thread_create_sweeps_empty_worktree_thread() {
-    // The worktree is created before the first message is persisted, so a
-    // failed send leaves an empty thread still pointing at one. The next
-    // create sweeps empty threads and must clean the worktree up too.
+    // An empty thread can still point at a managed worktree through its
+    // writable git metadata. The next create sweeps empty threads and must
+    // clean the worktree up too.
     let (app, _db) = make_app().await;
     let cookie = login(&app).await;
     let tmp = tempfile::tempdir().unwrap();
@@ -9260,39 +9507,41 @@ async fn thread_create_sweeps_empty_worktree_thread() {
         .unwrap()
         .to_string();
 
-    // A send with no prompt fails after the worktree has been created.
-    let boundary = "----emptysweep";
-    let body = format!(
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"mode\"\r\n\r\ncode\r\n--{boundary}--\r\n"
-    );
+    let worktree_path = tmp.path().join("empty-wt-checkout");
+    let add = std::process::Command::new("git")
+        .args([
+            "worktree",
+            "add",
+            "-b",
+            "devinorium/deadbeef",
+            worktree_path.to_str().unwrap(),
+            "HEAD",
+        ])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(add.status.success());
+
     let resp = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri(format!("/api/threads/{tid}/send/stream"))
-                .header(header::HOST, "localhost")
-                .header(header::ORIGIN, "http://localhost")
-                .header("cookie", &cookie)
-                .header(
-                    "content-type",
-                    format!("multipart/form-data; boundary={boundary}"),
-                )
-                .body(Body::from(body))
-                .unwrap(),
-        )
+        .oneshot(authed(
+            "PATCH",
+            &format!("/api/threads/{tid}"),
+            &cookie,
+            &format!(
+                r#"{{"branch":"devinorium/deadbeef","worktree_path":"{}"}}"#,
+                worktree_path.display()
+            ),
+        ))
         .await
         .unwrap();
-    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
-
-    let thread = get_thread_json(&app, &cookie, &tid).await;
-    let worktree_path = thread["worktree_path"].as_str().unwrap().to_string();
-    assert!(std::path::Path::new(&worktree_path).exists());
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(worktree_path.exists());
 
     // Creating a new thread sweeps the empty one.
     let _ = make_thread(&app, &cookie, pid, "next").await;
 
-    assert!(!std::path::Path::new(&worktree_path).exists());
+    assert!(!worktree_path.exists());
     assert_eq!(worktree_count(&repo), 1);
     assert!(devinorium_branches(&repo).trim().is_empty());
 }
@@ -15154,7 +15403,7 @@ impl Provider for UsageStubProvider {
     }
 }
 
-async fn send_prompt(app: &Router, cookie: &str, tid: &str, prompt: &str) {
+async fn send_prompt(app: &Router, cookie: &str, tid: &str, prompt: &str) -> String {
     let boundary = "----testboundary";
     let body = format!(
         "--{boundary}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n{prompt}\r\n--{boundary}--\r\n"
@@ -15181,6 +15430,7 @@ async fn send_prompt(app: &Router, cookie: &str, tid: &str, prompt: &str) {
     // Drain the SSE stream so the run has finished when this returns.
     let body = body_str(resp.into_body()).await;
     assert!(body.contains("event: done"), "body: {body}");
+    body
 }
 
 #[tokio::test]

@@ -1883,6 +1883,30 @@ void main() {
       expect(user.providerCommands['opencode'], '/opt/oc');
     });
 
+    test('User parses default thread env mode and defaults to worktree', () {
+      final local = User.fromJson({
+        'id': 1,
+        'username': 'o',
+        'role': 'user',
+        'totp_enabled': false,
+        'default_thread_env_mode': 'local',
+      });
+      expect(local.defaultThreadEnvMode, 'local');
+
+      final missing = User.fromJson({
+        'id': 1,
+        'username': 'o',
+        'role': 'user',
+        'totp_enabled': false,
+      });
+      expect(missing.defaultThreadEnvMode, 'worktree');
+      expect(missing.supportsDefaultThreadEnvMode, isFalse);
+      final copied = missing.copyWith(defaultThreadEnvMode: 'local');
+      expect(copied.defaultThreadEnvMode, 'local');
+      expect(copied.supportsDefaultThreadEnvMode, isFalse);
+      expect(local.supportsDefaultThreadEnvMode, isTrue);
+    });
+
     test('providerCommandFor prefers override then legacy then default', () {
       final user = User(
         id: 1,

@@ -48,14 +48,6 @@ pub(super) async fn resend(
         Err(e) => return map_err_internal(e).into_response(),
     };
 
-    if let Err(e) = ensure_thread_worktree(&state, &user, &mut thread).await {
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError::new(format!("worktree setup failed: {e}"))),
-        )
-            .into_response();
-    }
-
     let anchor = match state.db.get_message_full(&id, message_id).await {
         Ok(Some(m)) => m,
         Ok(None) => {
@@ -123,6 +115,23 @@ pub(super) async fn resend(
             Err(e) => return map_err_internal(e).into_response(),
         }
     };
+    if state.thread_runner.is_running(&id).await {
+        return (
+            StatusCode::CONFLICT,
+            Json(ApiError::new("thread is already running")),
+        )
+            .into_response();
+    }
+    let env_mode_downgraded = match ensure_thread_worktree(&state, &user, &mut thread).await {
+        Ok(v) => v,
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiError::new(format!("worktree setup failed: {e}"))),
+            )
+                .into_response();
+        }
+    };
     resolve_context_refs(&state, &user, &thread, &mut input).await;
     resolve_thread_refs(&state, user.id, &thread, &mut input).await;
     if let Err(resp) = resolve_machine_refs(&state, &user, &mut input).await {
@@ -162,11 +171,20 @@ pub(super) async fn resend(
                         return Err(e);
                     }
                     emit_truncated(&run, &id);
-                    run_thread(state, run, user, thread, input, user_msg).await
+                    run_thread(
+                        state,
+                        run,
+                        user,
+                        thread,
+                        input,
+                        user_msg,
+                        env_mode_downgraded,
+                    )
+                    .await
                 } else {
                     state.db.delete_messages_after(&id, anchor.id).await?;
                     emit_truncated(&run, &id);
-                    run_thread(state, run, user, thread, input, anchor).await
+                    run_thread(state, run, user, thread, input, anchor, env_mode_downgraded).await
                 }
             }
         })

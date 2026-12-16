@@ -10,6 +10,9 @@ class User {
   final String createdAt;
   final String providerId;
   final String providerCommand;
+  final String defaultThreadEnvMode;
+  final bool supportsDefaultThreadEnvMode;
+
   /// CLI command configured per provider id.
   final Map<String, String> providerCommands;
 
@@ -23,6 +26,8 @@ class User {
     this.createdAt = '',
     required this.providerId,
     required this.providerCommand,
+    this.defaultThreadEnvMode = 'worktree',
+    this.supportsDefaultThreadEnvMode = true,
     this.providerCommands = const {},
   });
 
@@ -38,6 +43,8 @@ class User {
     providerCommand: (j['provider_command'] as String? ?? '').trim().isEmpty
         ? defaultProviderCommand(j['provider_id'] as String? ?? 'devin-cli')
         : j['provider_command'] as String,
+    defaultThreadEnvMode: j['default_thread_env_mode'] as String? ?? 'worktree',
+    supportsDefaultThreadEnvMode: j.containsKey('default_thread_env_mode'),
     providerCommands:
         (j['provider_commands'] as Map<String, dynamic>?)?.map(
           (k, v) => MapEntry(k, v as String),
@@ -48,6 +55,8 @@ class User {
   User copyWith({
     String? providerId,
     String? providerCommand,
+    String? defaultThreadEnvMode,
+    bool? supportsDefaultThreadEnvMode,
     Map<String, String>? providerCommands,
     bool? isOwner,
     bool? disabled,
@@ -62,6 +71,9 @@ class User {
     createdAt: createdAt ?? this.createdAt,
     providerId: providerId ?? this.providerId,
     providerCommand: providerCommand ?? this.providerCommand,
+    defaultThreadEnvMode: defaultThreadEnvMode ?? this.defaultThreadEnvMode,
+    supportsDefaultThreadEnvMode:
+        supportsDefaultThreadEnvMode ?? this.supportsDefaultThreadEnvMode,
     providerCommands: providerCommands ?? this.providerCommands,
   );
 }

@@ -19,6 +19,7 @@ class _ProviderApi extends ApiService {
   String? lastCreateModel;
   String? lastCreatePermission;
   String? lastCreateReasoning;
+  String? lastCreateEnvMode;
   String? lastSettingsProvider;
   String? lastSettingsReasoning;
   final modelsProviders = <String?>[];
@@ -58,6 +59,7 @@ class _ProviderApi extends ApiService {
     lastCreateModel = model;
     lastCreatePermission = permissionMode;
     lastCreateReasoning = reasoningEffort;
+    lastCreateEnvMode = envMode;
     return Future.value(_thread());
   }
 
@@ -162,6 +164,31 @@ void main() {
 
     expect(api.lastCreateProvider, 'opencode');
     expect(state.selectedProvider, 'opencode');
+  });
+
+  test('createNewThread leaves the workspace default to the server', () async {
+    final api = _ProviderApi();
+    final state = AppState.test(
+      api: api,
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+        defaultThreadEnvMode: 'local',
+      ),
+      projects: [
+        Project(id: 1, name: 'p', path: '/tmp/p', createdAt: '', updatedAt: ''),
+      ],
+      activeProjectId: 1,
+    );
+    addTearDown(state.dispose);
+
+    await state.createNewThread();
+
+    expect(api.lastCreateEnvMode, isNull);
   });
 
   test('createNewThread passes the selected model and permission', () async {

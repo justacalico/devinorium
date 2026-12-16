@@ -41,6 +41,7 @@ class _FakeApiService extends ApiService {
   int getProjectRootCalls = 0;
   int setProjectRootCalls = 0;
   String? savedProviderCommand;
+  String? savedDefaultThreadEnvMode;
   String? testedCommand;
   String? savedCloneRoot;
   String? cloneRootToReturn;
@@ -88,20 +89,23 @@ class _FakeApiService extends ApiService {
 
   @override
   Future<User> updateMe({
-    required String providerId,
+    String? providerId,
     String? providerCommand,
     Map<String, String>? providerCommands,
+    String? defaultThreadEnvMode,
   }) async {
     updateMeCalls++;
     savedProviderCommand = providerCommand;
+    savedDefaultThreadEnvMode = defaultThreadEnvMode;
     return User(
       id: 1,
       username: 'owner',
       role: 'user',
       totpEnabled: false,
       isOwner: true,
-      providerId: providerId,
+      providerId: providerId ?? 'devin-cli',
       providerCommand: providerCommand ?? '',
+      defaultThreadEnvMode: defaultThreadEnvMode ?? 'worktree',
       providerCommands: providerCommands ?? const {},
     );
   }
@@ -350,6 +354,65 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Provider'), findsNWidgets(2));
+  });
+
+  testWidgets('New thread workspace setting saves the selected mode', (
+    tester,
+  ) async {
+    final fake = _FakeApiService();
+    final state = AppState.test(
+      api: fake,
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+
+    state.setSettingsTopicIndex(2);
+    await tester.pumpAndSettle();
+
+    expect(find.text('New thread workspace'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('default_thread_env_mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Local').last);
+    await tester.pumpAndSettle();
+
+    expect(fake.savedDefaultThreadEnvMode, 'local');
+    expect(state.user?.defaultThreadEnvMode, 'local');
+  });
+
+  testWidgets('New thread workspace setting is hidden on older servers', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+        supportsDefaultThreadEnvMode: false,
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+
+    state.setSettingsTopicIndex(2);
+    await tester.pumpAndSettle();
+
+    expect(find.text('New thread workspace'), findsNothing);
   });
 
   testWidgets('Provider command field saves on submit', (tester) async {

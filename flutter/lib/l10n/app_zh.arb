@@ -563,6 +563,14 @@
   "@defaultPermissionLevelHint": {
     "description": "Hint under the default permission level setting clarifying it does not change the open thread"
   },
+  "newThreadWorkspace": "新会话工作区",
+  "@newThreadWorkspace": {
+    "description": "Label for the settings dropdown picking where new threads run"
+  },
+  "newThreadWorkspaceHint": "本地直接使用项目目录，工作树使用隔离副本",
+  "@newThreadWorkspaceHint": {
+    "description": "Hint under the new thread workspace setting"
+  },
   "preview": "预览",
   "output": "输出",
   "changed": "已更改",
