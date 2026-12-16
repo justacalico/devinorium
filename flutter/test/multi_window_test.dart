@@ -254,6 +254,7 @@ void main() {
       final tile = find.widgetWithText(SwitchListTile, 'Multiple windows');
       expect(tile, findsOneWidget);
 
+      await tester.ensureVisible(tile);
       await tester.tap(tile);
       await tester.pumpAndSettle();
       expect(fake.sets, [true]);

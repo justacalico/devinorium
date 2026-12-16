@@ -849,11 +849,13 @@ class ApiService {
   }
 
   Future<User> updateMe({
-    required String providerId,
+    String? providerId,
     String? providerCommand,
     Map<String, String>? providerCommands,
+    String? defaultThreadEnvMode,
   }) async {
-    final body = <String, dynamic>{'provider_id': providerId};
+    final body = <String, dynamic>{};
+    if (providerId != null) body['provider_id'] = providerId;
     // Provider command fields are owner-only; non-owners must omit them or
     // the server rejects the whole update.
     if (providerCommand != null) {
@@ -861,6 +863,9 @@ class ApiService {
     }
     if (providerCommands != null) {
       body['provider_commands'] = providerCommands;
+    }
+    if (defaultThreadEnvMode != null) {
+      body['default_thread_env_mode'] = defaultThreadEnvMode;
     }
     final j = await _client.patch('/api/auth/me', body);
     return User.fromJson(j);

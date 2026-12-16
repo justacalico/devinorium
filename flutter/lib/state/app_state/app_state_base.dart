@@ -720,6 +720,7 @@ abstract class AppStateBase extends ChangeNotifier {
     Map<String, String>? providerCommands,
   });
   Future<void> saveProviderCommand(String providerId, String command);
+  Future<void> setDefaultThreadEnvMode(String mode);
   Future<void> testProvider({
     required String providerId,
     required String command,

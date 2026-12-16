@@ -174,6 +174,7 @@ pub struct MeResponse {
     pub totp_enabled: bool,
     pub provider_id: String,
     pub provider_command: String,
+    pub default_thread_env_mode: String,
     /// CLI command configured per provider id. Providers absent from the map
     /// use their built-in default command.
     pub provider_commands: std::collections::HashMap<String, String>,
@@ -189,6 +190,7 @@ fn me_response(user: crate::db::UserRow) -> MeResponse {
         totp_enabled: user.totp_enabled,
         provider_id: user.provider_id,
         provider_command: user.provider_command,
+        default_thread_env_mode: user.default_thread_env_mode,
         provider_commands,
     }
 }
@@ -207,6 +209,8 @@ pub struct UpdateMeRequest {
     /// map. An empty command removes the override.
     #[serde(default)]
     pub provider_commands: Option<std::collections::HashMap<String, String>>,
+    #[serde(default)]
+    pub default_thread_env_mode: Option<String>,
 }
 
 pub async fn update_me(
@@ -259,6 +263,21 @@ pub async fn update_me(
         )
             .into_response();
     }
+
+    let default_thread_env_mode = match req.default_thread_env_mode.as_deref() {
+        Some(raw) => {
+            let mode = raw.trim();
+            if !matches!(mode, "local" | "worktree") {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(auth_json_err("invalid default_thread_env_mode")),
+                )
+                    .into_response();
+            }
+            Some(mode.to_string())
+        }
+        None => None,
+    };
 
     // The provider the command applies to: the requested one, or the current
     // default when only a command update was sent.
@@ -334,10 +353,20 @@ pub async fn update_me(
         }
     }
 
-    if provider_id.is_some() || provider_command.is_some() || !patch.is_empty() {
+    if provider_id.is_some()
+        || provider_command.is_some()
+        || !patch.is_empty()
+        || default_thread_env_mode.is_some()
+    {
         if let Err(e) = state
             .db
-            .update_provider_settings(user.id, provider_id, provider_command.as_deref(), &patch)
+            .update_user_settings(
+                user.id,
+                provider_id,
+                provider_command.as_deref(),
+                &patch,
+                default_thread_env_mode.as_deref(),
+            )
             .await
         {
             return crate::api::map_err_internal(e).into_response();

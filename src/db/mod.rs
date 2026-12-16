@@ -219,6 +219,7 @@ pub struct UserRow {
     pub project_root: String,
     pub provider_id: String,
     pub provider_command: String,
+    pub default_thread_env_mode: String,
     /// JSON object mapping provider id -> CLI command, e.g.
     /// `{"devin-cli": "devin", "opencode": "opencode"}`.
     pub provider_commands: String,

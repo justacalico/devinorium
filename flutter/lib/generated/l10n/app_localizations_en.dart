@@ -955,6 +955,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get defaultPermissionLevelHint => 'Applied to new threads';
 
   @override
+  String get newThreadWorkspace => 'New thread workspace';
+
+  @override
+  String get newThreadWorkspaceHint =>
+      'Local uses the project folder. Worktree uses an isolated copy.';
+
+  @override
   String get preview => 'Preview';
 
   @override

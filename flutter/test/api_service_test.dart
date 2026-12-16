@@ -125,6 +125,7 @@ void main() {
         expect(body['provider_id'], 'devin-cli');
         expect(body['provider_command'], 'devin-cli');
         expect(body['provider_commands'], {'opencode': '/opt/oc'});
+        expect(body['default_thread_env_mode'], 'local');
         return _json(200, {
           'id': 1,
           'username': 'owner',
@@ -133,6 +134,7 @@ void main() {
           'provider_id': 'devin-cli',
           'provider_command': 'devin-cli',
           'provider_commands': {'opencode': '/opt/oc'},
+          'default_thread_env_mode': 'local',
         });
       });
       final service = _serviceFor(mock);
@@ -140,9 +142,31 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin-cli',
         providerCommands: {'opencode': '/opt/oc'},
+        defaultThreadEnvMode: 'local',
       );
       expect(user.providerCommand, 'devin-cli');
       expect(user.providerCommands['opencode'], '/opt/oc');
+      expect(user.defaultThreadEnvMode, 'local');
+    });
+
+    test('updateMe can send only the new thread workspace', () async {
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('PATCH', '/api/auth/me'));
+        final body = jsonDecode(_readBody(req)!);
+        expect(body, {'default_thread_env_mode': 'worktree'});
+        return _json(200, {
+          'id': 1,
+          'username': 'owner',
+          'role': 'user',
+          'totp_enabled': false,
+          'provider_id': 'devin-cli',
+          'provider_command': 'devin',
+          'default_thread_env_mode': 'worktree',
+        });
+      });
+      final service = _serviceFor(mock);
+      final user = await service.updateMe(defaultThreadEnvMode: 'worktree');
+      expect(user.defaultThreadEnvMode, 'worktree');
     });
 
     test('testProvider posts health', () async {

@@ -130,7 +130,7 @@ pub(super) async fn create(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("local")
+        .unwrap_or(&user.default_thread_env_mode)
         .to_string();
     if !is_valid_env_mode(&env_mode) {
         return (

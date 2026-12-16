@@ -1736,6 +1736,18 @@ abstract class AppLocalizations {
   /// **'Applied to new threads'**
   String get defaultPermissionLevelHint;
 
+  /// Label for the settings dropdown picking where new threads run
+  ///
+  /// In en, this message translates to:
+  /// **'New thread workspace'**
+  String get newThreadWorkspace;
+
+  /// Hint under the new thread workspace setting
+  ///
+  /// In en, this message translates to:
+  /// **'Local uses the project folder. Worktree uses an isolated copy.'**
+  String get newThreadWorkspaceHint;
+
   /// No description provided for @preview.
   ///
   /// In en, this message translates to:

@@ -41,17 +41,26 @@ pub(super) async fn send_stream(
         Err(e) => return map_err_internal(e).into_response(),
     };
 
-    if let Err(e) = ensure_thread_worktree(&state, &user, &mut thread).await {
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError::new(format!("worktree setup failed: {e}"))),
-        )
-            .into_response();
-    }
-
     let mut input = match parse_send_multipart(multipart).await {
         Ok(parsed) => parsed,
         Err(resp) => return *resp,
+    };
+    if state.thread_runner.is_running(&id).await {
+        return (
+            StatusCode::CONFLICT,
+            Json(ApiError::new("thread is already running")),
+        )
+            .into_response();
+    }
+    let env_mode_downgraded = match ensure_thread_worktree(&state, &user, &mut thread).await {
+        Ok(v) => v,
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiError::new(format!("worktree setup failed: {e}"))),
+            )
+                .into_response();
+        }
     };
     resolve_context_refs(&state, &user, &thread, &mut input).await;
     resolve_thread_refs(&state, user.id, &thread, &mut input).await;
@@ -89,7 +98,17 @@ pub(super) async fn send_stream(
         .thread_runner
         .start(id.clone(), user.id, {
             let state = state.clone();
-            move |run| run_thread(state, run, user, thread, input, user_msg)
+            move |run| {
+                run_thread(
+                    state,
+                    run,
+                    user,
+                    thread,
+                    input,
+                    user_msg,
+                    env_mode_downgraded,
+                )
+            }
         })
         .await
     {

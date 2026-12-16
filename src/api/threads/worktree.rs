@@ -137,24 +137,34 @@ async fn worktree_root(
     settings::worktree_root(state, user_id).await
 }
 
+async fn downgrade_thread_to_local(state: &AppState, user: &UserRow, thread: &mut ThreadRow) {
+    thread.env_mode = "local".into();
+    if let Err(e) = state
+        .db
+        .update_thread_env_mode(&thread.id, user.id, "local")
+        .await
+    {
+        tracing::warn!(error = %e, thread = %thread.id, "failed to persist local env mode");
+    }
+}
+
 /// If the thread is in worktree mode and has no worktree yet, create one
 /// under the project's managed worktree directory and persist it to the
 /// thread row.
 ///
-/// Returns `Ok(())` and leaves the thread unchanged when no worktree is
-/// needed, the project is not a git repo, or the repo has no current branch.
-/// Returns an error when a worktree is needed but cannot be created.
+/// Returns `Ok(true)` when worktree mode changed back to local before or
+/// during setup. Returns an error when a worktree is needed but cannot be created.
 pub(crate) async fn ensure_thread_worktree(
     state: &AppState,
     user: &UserRow,
     thread: &mut ThreadRow,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<bool> {
     if thread.env_mode != "worktree" {
-        return Ok(());
+        return Ok(false);
     }
     if let Some(path) = &thread.worktree_path {
         if !path.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
     }
 
@@ -165,27 +175,43 @@ pub(crate) async fn ensure_thread_worktree(
 
     // Another request may have won the race while we waited; refresh from DB.
     if let Some(fresh) = state.db.get_thread(&thread.id, user.id).await? {
+        if fresh.env_mode != "worktree" {
+            *thread = fresh;
+            return Ok(true);
+        }
         if let Some(path) = &fresh.worktree_path {
             if !path.is_empty() {
                 *thread = fresh;
-                return Ok(());
+                return Ok(false);
             }
         }
     }
 
     let Some(project_id) = thread.project_id else {
-        anyhow::bail!("worktree mode requires a project");
+        downgrade_thread_to_local(state, user, thread).await;
+        return Ok(true);
     };
     let project = match state.db.get_project(project_id, user.id).await? {
         Some(p) => p,
-        None => anyhow::bail!("project not found"),
+        None => {
+            downgrade_thread_to_local(state, user, thread).await;
+            return Ok(true);
+        }
     };
     let target = target_for(state, &project).await?;
     let project_path = std::path::PathBuf::from(&project.path);
 
     let status = match target.git.repo_status(&project_path, true).await {
         Ok(s) if s.is_repo => s,
-        _ => return Ok(()),
+        Ok(_) => {
+            downgrade_thread_to_local(state, user, thread).await;
+            return Ok(true);
+        }
+        Err(GitError::NotEnabled) => {
+            downgrade_thread_to_local(state, user, thread).await;
+            return Ok(true);
+        }
+        Err(e) => return Err(e.into()),
     };
 
     let base = if status.branch.is_empty() {
@@ -275,7 +301,7 @@ pub(crate) async fn ensure_thread_worktree(
 
     thread.branch = Some(branch);
     thread.worktree_path = Some(worktree_path);
-    Ok(())
+    Ok(false)
 }
 
 /// Snapshot the set of worktree paths for a thread's project repo, so a later
