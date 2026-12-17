@@ -1,0 +1,178 @@
+use std::fs;
+
+fn ci_contents() -> String {
+    let workflow =
+        fs::read_to_string(".github/workflows/build.yml").expect("failed to read workflow");
+    let apple =
+        fs::read_to_string("scripts/build-apple-ci.sh").expect("failed to read Apple build script");
+    format!("{workflow}\n{apple}")
+}
+
+#[test]
+fn apple_targets_are_consolidated_on_pinned_macos_runner() {
+    let workflow = ci_contents();
+    assert!(workflow.contains(r#"{"target":"apple","os":"macos-15","flutter_arch":"arm64"}"#));
+    assert!(!workflow.contains(r#"{"target":"server-macos""#));
+    assert!(!workflow.contains(r#"{"target":"macos""#));
+    assert!(!workflow.contains(r#"{"target":"ios""#));
+    assert!(!workflow.contains("macos-latest"));
+    assert!(workflow.contains("run: bash scripts/build-apple-ci.sh"));
+}
+
+#[test]
+fn builds_start_immediately_but_releases_still_require_verification() {
+    let workflow = ci_contents();
+    assert!(workflow.contains("needs: [setup]"));
+    assert_eq!(
+        workflow
+            .matches("needs: [setup, build, verify-backend, verify-frontend]")
+            .count(),
+        2
+    );
+    assert!(workflow.contains("needs['verify-backend'].result == 'success'"));
+    assert!(workflow.contains("needs['verify-frontend'].result == 'success'"));
+}
+
+#[test]
+fn apple_job_outputs_every_apple_artifact() {
+    let workflow = ci_contents();
+    for artifact in [
+        "devinorium-server-macos-arm64",
+        "devinorium-macos-arm64.zip",
+        "devinorium-macos-arm64.dmg",
+        "devinorium-ios-arm64-unsigned.ipa",
+    ] {
+        assert!(workflow.contains(artifact), "missing {artifact}");
+    }
+    assert!(workflow.contains("Expected Apple artifact"));
+}
+
+#[cfg(unix)]
+#[test]
+fn apple_script_produces_all_artifacts_with_mocked_tools() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("project");
+    let fakebin = temp.path().join("fakebin");
+    fs::create_dir_all(project.join("scripts")).unwrap();
+    fs::create_dir_all(project.join("flutter")).unwrap();
+    fs::create_dir_all(project.join("frontend/dist")).unwrap();
+    fs::create_dir_all(&fakebin).unwrap();
+    fs::write(
+        project.join("frontend/dist/index.html"),
+        "<html>placeholder</html>",
+    )
+    .unwrap();
+    for script in ["build-apple-ci.sh", "build-flutter.sh", "bundle-server.sh"] {
+        fs::copy(
+            format!("scripts/{script}"),
+            project.join("scripts").join(script),
+        )
+        .unwrap();
+    }
+
+    let write_tool = |name: &str, contents: &str| {
+        let path = fakebin.join(name);
+        fs::write(&path, contents).unwrap();
+        let mut permissions = fs::metadata(&path).unwrap().permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(&path, permissions).unwrap();
+    };
+    write_tool(
+        "flutter",
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+case "${1:-}" in
+  config|pub|clean) exit 0 ;;
+  build)
+    case "${2:-}" in
+      web)
+        rm -rf build/web
+        mkdir -p build/web/icons
+        echo '<html>web</html>' > build/web/index.html
+        echo '{}' > build/web/manifest.json
+        ;;
+      ios)
+        mkdir -p build/ios/iphoneos/Runner.app
+        touch build/ios/iphoneos/Runner.app/Runner
+        ;;
+      macos)
+        mkdir -p build/macos/Build/Products/Release/Devinorium.app/Contents/MacOS
+        touch build/macos/Build/Products/Release/Devinorium.app/Contents/MacOS/devinorium_frontend
+        ;;
+    esac
+    ;;
+esac
+"#,
+    );
+    write_tool(
+        "cargo",
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+case "${1:-}" in
+  build)
+    mkdir -p target/release
+    cp frontend/dist/index.html target/release/devinorium
+    chmod +x target/release/devinorium
+    ;;
+  clean)
+    rm -rf target/release
+    ;;
+esac
+"#,
+    );
+    write_tool(
+        "git",
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+if [ "${1:-}" = "checkout" ]; then
+  mkdir -p frontend/dist
+  echo '<html>placeholder</html>' > frontend/dist/index.html
+fi
+"#,
+    );
+    write_tool("codesign", "#!/usr/bin/env bash\nexit 0\n");
+    write_tool(
+        "hdiutil",
+        "#!/usr/bin/env bash\nset -euo pipefail\ntouch \"${!#}\"\n",
+    );
+
+    let path = format!(
+        "{}:{}",
+        fakebin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let output = Command::new("bash")
+        .arg(project.join("scripts/build-apple-ci.sh"))
+        .current_dir(&project)
+        .env("VERSION", "1.0.0")
+        .env("BUILD_NUMBER", "1")
+        .env("PATH", path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    for artifact in [
+        "artifacts/devinorium-server-macos-arm64",
+        "artifacts/devinorium-macos-arm64.zip",
+        "artifacts/devinorium-macos-arm64.dmg",
+        "artifacts/devinorium-ios-arm64-unsigned.ipa",
+    ] {
+        assert!(project.join(artifact).exists(), "missing {artifact}");
+    }
+    let standalone =
+        fs::read_to_string(project.join("artifacts/devinorium-server-macos-arm64")).unwrap();
+    assert!(standalone.contains("<html>web</html>"));
+    let bundled = fs::read_to_string(
+        project.join(".apple-ci/macos/build/macos/Build/Products/Release/Devinorium.app/Contents/MacOS/server/devinorium"),
+    )
+    .unwrap();
+    assert!(bundled.contains("<html>placeholder</html>"));
+}
