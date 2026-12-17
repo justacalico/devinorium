@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.117.0 - 2026-12-16
+#### Features
+- 将新线程默认工作区设为 worktree - (b24da82) - HttpAnimations
+
+- - -
+
 ## v0.116.3 - 2026-12-03
 #### Bug Fixes
 - 使用 Gradle 初始化脚本标准后缀 - (9453d6e) - HttpAnimations
