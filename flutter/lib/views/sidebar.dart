@@ -27,6 +27,7 @@ import 'settings/topics.dart';
 import 'window_controls.dart';
 
 part 'sidebar/project_thread_list.dart';
+part 'sidebar/drill_slide.dart';
 part 'sidebar/group_filter.dart';
 part 'sidebar/project_icon.dart';
 part 'sidebar/project_expandable_tile.dart';
@@ -319,23 +320,15 @@ class _SidebarState extends State<Sidebar> {
               User? user,
               bool hasServer,
               bool localActive,
-              bool groupsUnsupported,
               String? activeThreadId,
               int? browsingProjectId,
-              String? browsingProjectName,
             })
           >(
             selector: (_, state) {
               final browsingProjectId = _resolveBrowse(state);
-              String? browsingProjectName;
-              if (browsingProjectId != null) {
-                for (final project in state.projects) {
-                  if (project.id == browsingProjectId) {
-                    browsingProjectName = project.name;
-                    break;
-                  }
-                }
-              }
+              final projectExists =
+                  browsingProjectId != null &&
+                  state.projects.any((p) => p.id == browsingProjectId);
               return (
                 page: state.page,
                 filesPanelOpen: state.filesPanelOpen,
@@ -345,12 +338,8 @@ class _SidebarState extends State<Sidebar> {
                 hasServer: state.multiServerState.hasAnyServer,
                 localActive:
                     state.multiServerState.activeProfile?.isLocal ?? false,
-                groupsUnsupported: state.projectGroupsUnsupported,
                 activeThreadId: state.activeThreadId,
-                browsingProjectId: browsingProjectName == null
-                    ? null
-                    : browsingProjectId,
-                browsingProjectName: browsingProjectName,
+                browsingProjectId: projectExists ? browsingProjectId : null,
               );
             },
             builder: (context, model, _) {
@@ -393,59 +382,11 @@ class _SidebarState extends State<Sidebar> {
                   if (isSettings) const _SettingsHeader(),
                   if (!isSettings && !inProject) const _ModeSwitch(),
                   if (!inProject) const _ServerSwitcher(),
-                  if (!isSettings && !filesOpen && !gitOpen && !reviewOpen) ...[
+                  if (!isSettings && !filesOpen && !gitOpen && !reviewOpen)
                     _SearchField(
                       controller: _searchController,
                       focusNode: _searchFocus,
                     ),
-                    if (!inProject) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        child: Row(
-                          children: [
-                            if (!model.groupsUnsupported) ...[
-                              const Expanded(child: _GroupFilter()),
-                              const SizedBox(width: 8),
-                            ],
-                            Expanded(
-                              child: _StatusFilter(
-                                value: _statusFilter,
-                                onChanged: (f) =>
-                                    setState(() => _statusFilter = f),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _ProjectsHeader(),
-                    ] else
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: _ProjectBackButton(
-                                projectName: model.browsingProjectName!,
-                                onPressed: _backToMain,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _StatusFilter(
-                                value: _statusFilter,
-                                onChanged: (f) =>
-                                    setState(() => _statusFilter = f),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (inProject)
-                      _ThreadsHeader(
-                        projectId: model.browsingProjectId!,
-                        projectName: model.browsingProjectName!,
-                      ),
-                  ],
                   Expanded(
                     child: isSettings
                         ? const _SettingsNav()
@@ -458,8 +399,11 @@ class _SidebarState extends State<Sidebar> {
                         : _ProjectThreadList(
                             searchQuery: _searchController.text,
                             statusFilter: _statusFilter,
+                            onStatusFilterChanged: (f) =>
+                                setState(() => _statusFilter = f),
                             openProjectId: model.browsingProjectId,
                             onOpenProject: _openProject,
+                            onBack: _backToMain,
                           ),
                   ),
                   if (model.hasServer)
@@ -940,49 +884,37 @@ class _ThreadsHeader extends StatelessWidget {
 }
 
 class _ProjectBackButton extends StatelessWidget {
-  final String projectName;
   final VoidCallback onPressed;
 
-  const _ProjectBackButton({
-    required this.projectName,
-    required this.onPressed,
-  });
+  const _ProjectBackButton({required this.onPressed});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l = l10n(context);
 
-    return Tooltip(
-      message: l.back,
-      child: Material(
-        color: theme.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(8),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: const Key('sidebar_back'),
-          onTap: onPressed,
-          child: SizedBox(
-            height: 36,
-            child: Row(
-              children: [
-                const SizedBox(width: 10),
-                Icon(
-                  Icons.arrow_back,
-                  size: 18,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    projectName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-              ],
-            ),
+    return Material(
+      color: theme.colorScheme.surfaceContainer,
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const Key('sidebar_back'),
+        onTap: onPressed,
+        child: SizedBox(
+          height: 36,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(width: 10),
+              Icon(
+                Icons.arrow_back,
+                size: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Text(l.back, style: theme.textTheme.bodyMedium),
+              const SizedBox(width: 12),
+            ],
           ),
         ),
       ),

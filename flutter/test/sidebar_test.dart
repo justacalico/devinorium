@@ -869,40 +869,39 @@ void main() {
     expect(find.byIcon(Icons.build), findsNothing);
   });
 
-  testWidgets(
-    'Project without an app icon keeps the type icon',
-    (tester) async {
-      final state = AppState.test(
-        api: _FakeApiService(),
-        user: User(
+  testWidgets('Project without an app icon keeps the type icon', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(
           id: 1,
-          username: 'owner',
-          role: 'user',
-          totpEnabled: false,
-          isOwner: true,
-          providerId: 'devin-cli',
-          providerCommand: 'devin',
+          name: 'p',
+          path: '/x',
+          projectType: 'rust',
+          createdAt: '',
+          updatedAt: '',
         ),
-        projects: [
-          Project(
-            id: 1,
-            name: 'p',
-            path: '/x',
-            projectType: 'rust',
-            createdAt: '',
-            updatedAt: '',
-          ),
-        ],
-      );
+      ],
+    );
 
-      await tester.pumpWidget(_buildWithState(state));
-      await _openDrawer(tester);
-      await tester.pump();
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+    await tester.pump();
 
-      expect(find.byType(ProjectIconImage), findsNothing);
-      expect(find.byIcon(Icons.build), findsOneWidget);
-    },
-  );
+    expect(find.byType(ProjectIconImage), findsNothing);
+    expect(find.byIcon(Icons.build), findsOneWidget);
+  });
 
   testWidgets('Active thread is highlighted instead of project card', (
     tester,
@@ -1225,6 +1224,153 @@ void main() {
     expect(find.text('Agents'), findsNothing);
     expect(find.text('My thread'), findsOneWidget);
     expect(find.byKey(const Key('sidebar_back')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('sidebar_back')),
+        matching: find.text('Back'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.chevron_right), findsNothing);
+  });
+
+  testWidgets('Project back button always says Back', (tester) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(
+          id: 1,
+          name: 'alpha-project',
+          path: '/x',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ],
+      threads: [
+        Thread(
+          id: 'a',
+          title: 'My thread',
+          projectId: 1,
+          model: '',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ],
+      activeProjectId: 1,
+      activeThreadId: 'a',
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('sidebar_back')),
+        matching: find.text('Back'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('sidebar_back')),
+        matching: find.text('alpha-project'),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('Project tiles do not show a chevron', (tester) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+      ],
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+
+    expect(find.text('p'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right), findsNothing);
+  });
+
+  testWidgets('Opening a project slides the thread list over the projects', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+      ],
+      threads: [
+        Thread(
+          id: 'a',
+          title: 'My thread',
+          projectId: 1,
+          model: '',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+
+    expect(find.text('PROJECTS'), findsOneWidget);
+    expect(find.text('THREADS'), findsNothing);
+
+    await tester.tap(find.text('p'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+
+    expect(find.text('PROJECTS'), findsOneWidget);
+    expect(find.text('THREADS'), findsOneWidget);
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('PROJECTS'), findsNothing);
+    expect(find.text('THREADS'), findsOneWidget);
+    expect(find.text('My thread'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('sidebar_back')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+
+    expect(find.text('PROJECTS'), findsOneWidget);
+    expect(find.text('THREADS'), findsOneWidget);
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('PROJECTS'), findsOneWidget);
+    expect(find.text('THREADS'), findsNothing);
+    expect(find.text('p'), findsOneWidget);
   });
 
   testWidgets('Sidebar shows project git branch', (tester) async {
@@ -1776,9 +1922,9 @@ void main() {
 
     expect(find.text('Pin'), findsOneWidget);
     final pinIcon = tester.widget<Icon>(find.byIcon(Icons.push_pin).first);
-    final primary = Theme.of(
-      tester.element(find.byType(Scaffold)),
-    ).colorScheme.primary;
+    final primary = Theme.of(tester.element(find.byType(Scaffold)))
+        .colorScheme
+        .primary;
     expect(pinIcon.color, primary);
 
     await tester.tap(find.text('Pin'));
@@ -1995,9 +2141,9 @@ void main() {
 
     expect(find.text('Pin'), findsOneWidget);
     final pinIcon = tester.widget<Icon>(find.byIcon(Icons.push_pin).first);
-    final primary = Theme.of(
-      tester.element(find.byType(Scaffold)),
-    ).colorScheme.primary;
+    final primary = Theme.of(tester.element(find.byType(Scaffold)))
+        .colorScheme
+        .primary;
     expect(pinIcon.color, primary);
 
     await tester.tap(find.text('Pin'));
@@ -2072,9 +2218,9 @@ void main() {
 
     expect(find.text('Pin'), findsOneWidget);
     final pinIcon = tester.widget<Icon>(find.byIcon(Icons.push_pin).first);
-    final primary = Theme.of(
-      tester.element(find.byType(Scaffold)),
-    ).colorScheme.primary;
+    final primary = Theme.of(tester.element(find.byType(Scaffold)))
+        .colorScheme
+        .primary;
     expect(pinIcon.color, primary);
 
     await tester.tap(find.text('Pin'));
@@ -2338,8 +2484,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await _openDrawer(tester);
 
-    // Expand the project to see the thread.
-    await tester.tap(find.text('MyProject'));
+    await tester.tap(find.byKey(const Key('sidebar_back')));
     await tester.pumpAndSettle();
 
     final projectTile = find
@@ -4006,8 +4151,7 @@ void main() {
     expect(find.text('Active thread'), findsOneWidget);
     expect(find.text('Other thread'), findsNothing);
 
-    // Collapse the active project manually.
-    await tester.tap(find.text('p1'));
+    await tester.tap(find.byKey(const Key('sidebar_back')));
     await tester.pumpAndSettle();
 
     expect(find.text('Active thread'), findsNothing);
@@ -4068,7 +4212,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await _openDrawer(tester);
 
-    await tester.tap(find.text('p1'));
+    await tester.tap(find.byKey(const Key('sidebar_back')));
     await tester.pumpAndSettle();
 
     expect(find.text('Active thread'), findsNothing);
