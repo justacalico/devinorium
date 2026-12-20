@@ -22,4 +22,10 @@ void main() {
       contains('cp $workflowScriptPath "\$HOME/.gradle/init.d/"'),
     );
   });
+
+  test('Android CI preinstalls Flutter NDK 28.2', () {
+    final workflow = File('../.github/workflows/build.yml').readAsStringSync();
+    expect(workflow, contains('ndk;28.2.13676358'));
+    expect(workflow, isNot(contains('ndk;26.1.10909125')));
+  });
 }
