@@ -181,6 +181,10 @@
   "personalization": "个性化",
   "manage": "管理",
   "projects": "项目",
+  "threads": "会话",
+  "@threads": {
+    "description": "侧边栏中当前项目的会话列表标题"
+  },
   "groups": "分组",
   "@groups": {
     "description": "项目分组功能标签"

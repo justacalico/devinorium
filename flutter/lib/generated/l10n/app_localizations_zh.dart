@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -273,6 +274,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get projects => '项目';
+
+  @override
+  String get threads => '会话';
 
   @override
   String get groups => '分组';

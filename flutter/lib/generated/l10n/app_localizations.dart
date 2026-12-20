@@ -602,6 +602,12 @@ abstract class AppLocalizations {
   /// **'Projects'**
   String get projects;
 
+  /// Sidebar section title for the open project's threads
+  ///
+  /// In en, this message translates to:
+  /// **'Threads'**
+  String get threads;
+
   /// Project groups feature label
   ///
   /// In en, this message translates to:

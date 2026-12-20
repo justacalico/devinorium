@@ -181,6 +181,10 @@
   "personalization": "Personalization",
   "manage": "Manage",
   "projects": "Projects",
+  "threads": "Threads",
+  "@threads": {
+    "description": "Sidebar section title for the open project's threads"
+  },
   "groups": "Groups",
   "@groups": {
     "description": "Project groups feature label"
