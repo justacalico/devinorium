@@ -826,19 +826,7 @@ void main() {
       expect(find.widgetWithText(TextField, 'Branch name'), findsOneWidget);
     });
 
-    testWidgets('does not show the worktree picker', (tester) async {
-      final api = _FakeApiService();
-      final state = _testState(api);
-
-      await tester.pumpWidget(_buildWithState(state));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('branch_toolbar_worktree')), findsNothing);
-      expect(find.byKey(const Key('branch_toolbar_branch')), findsOneWidget);
-      expect(find.byKey(const Key('branch_toolbar_env_mode')), findsOneWidget);
-    });
-
-    testWidgets('env mode menu switches between local and worktree', (
+    testWidgets('does not show the worktree picker or env mode menu', (
       tester,
     ) async {
       final api = _FakeApiService();
@@ -847,13 +835,9 @@ void main() {
       await tester.pumpWidget(_buildWithState(state));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('branch_toolbar_env_mode')));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Worktree'), warnIfMissed: false);
-      await tester.pumpAndSettle();
-
-      expect(api.calls, contains('updateThreadSettings:t1:worktree'));
+      expect(find.byKey(const Key('branch_toolbar_worktree')), findsNothing);
+      expect(find.byKey(const Key('branch_toolbar_env_mode')), findsNothing);
+      expect(find.byKey(const Key('branch_toolbar_branch')), findsOneWidget);
     });
 
     testWidgets('long labels shrink instead of overflowing', (tester) async {
@@ -917,7 +901,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(
-        tester.getRect(find.byKey(const Key('branch_toolbar_env_mode'))).right,
+        tester.getRect(find.byKey(const Key('branch_toolbar_branch'))).right,
         lessThanOrEqualTo(430),
       );
     });

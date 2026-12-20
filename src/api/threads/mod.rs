@@ -248,6 +248,7 @@ pub struct CreateThread {
     pub permissions: Option<String>,
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
+    /// Accepted for older clients. The server derives env mode from the project.
     pub env_mode: Option<String>,
 }
 
@@ -341,6 +342,7 @@ pub struct UpdateThread {
     pub branch: Option<Option<String>>,
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub worktree_path: Option<Option<String>>,
+    /// Accepted for older clients. The server derives env mode from the project.
     pub env_mode: Option<String>,
     /// Distinguish between absent, null (clear), and a string (set URL).
     #[serde(default, deserialize_with = "deserialize_optional_string")]

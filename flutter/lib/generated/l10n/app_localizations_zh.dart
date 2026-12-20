@@ -902,12 +902,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get defaultPermissionLevelHint => '应用于新会话';
 
   @override
-  String get newThreadWorkspace => '新会话工作区';
-
-  @override
-  String get newThreadWorkspaceHint => '本地直接使用项目目录，工作树使用隔离副本';
-
-  @override
   String get preview => '预览';
 
   @override
@@ -1122,22 +1116,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get baseBranchOptional => '基础分支（可选）';
 
   @override
-  String get worktreeBranchLocked => '将运行模式切换回本地以更改分支';
-
-  @override
-  String get envModeTooltip => '运行模式';
-
-  @override
-  String get localMode => '本地';
-
-  @override
-  String get localModeShort => '本地';
-
-  @override
-  String get worktreeMode => '工作树';
-
-  @override
-  String get worktreeModeShort => '工作树';
+  String get worktreeBranchLocked => '此会话在工作树上，无法切换主检出分支';
 
   @override
   String get git => 'Git';

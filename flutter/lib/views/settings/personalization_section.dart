@@ -94,49 +94,6 @@ class _PersonalizationSection extends StatelessWidget {
             ),
           ],
         ),
-        Selector<AppState, ({bool supported, String mode})>(
-          selector: (_, s) => (
-            supported: s.user?.supportsDefaultThreadEnvMode ?? true,
-            mode: s.user?.defaultThreadEnvMode ?? 'worktree',
-          ),
-          builder: (context, workspace, _) {
-            if (!workspace.supported) return const SizedBox.shrink();
-            return Column(
-              children: [
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l.newThreadWorkspace,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            l.newThreadWorkspaceHint,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    _DefaultThreadEnvModeDropdown(
-                      value: workspace.mode,
-                      state: state,
-                    ),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
         const SizedBox(height: 24),
         Text(l.notifications, style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
@@ -188,37 +145,6 @@ class _PersonalizationSection extends StatelessWidget {
       case _ThemeMenuItem.oled:
         await themeProvider.selectBuiltIn(BuiltInThemes.oledId);
     }
-  }
-}
-
-class _DefaultThreadEnvModeDropdown extends StatelessWidget {
-  final String value;
-  final AppState state;
-
-  const _DefaultThreadEnvModeDropdown({
-    required this.value,
-    required this.state,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final l = l10n(context);
-    final items = [
-      DropdownMenuItem(value: 'local', child: Text(l.localMode)),
-      DropdownMenuItem(value: 'worktree', child: Text(l.worktreeMode)),
-      if (value != 'local' && value != 'worktree')
-        DropdownMenuItem(value: value, child: Text(value)),
-    ];
-
-    return DropdownButton<String>(
-      key: const Key('default_thread_env_mode'),
-      value: value,
-      underline: const SizedBox.shrink(),
-      items: items,
-      onChanged: (v) {
-        if (v != null) unawaited(state.setDefaultThreadEnvMode(v));
-      },
-    );
   }
 }
 

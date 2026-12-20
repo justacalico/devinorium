@@ -137,20 +137,37 @@ async fn worktree_root(
     settings::worktree_root(state, user_id).await
 }
 
-async fn downgrade_thread_to_local(state: &AppState, user: &UserRow, thread: &mut ThreadRow) {
-    thread.env_mode = "local".into();
-    if let Err(e) = state
-        .db
-        .update_thread_env_mode(&thread.id, user.id, "local")
-        .await
-    {
-        tracing::warn!(error = %e, thread = %thread.id, "failed to persist local env mode");
+/// Git repositories always run in a managed worktree. Folders without a
+/// `.git` directory stay on the project path.
+pub(crate) async fn env_mode_for_project(state: &AppState, project: &ProjectRow) -> String {
+    let path = PathBuf::from(&project.path);
+    let target = match target_for(state, project).await {
+        Ok(t) => t,
+        Err(_) => return "local".into(),
+    };
+    match target.git.repo_status(&path, true).await {
+        Ok(s) if s.is_repo => "worktree".into(),
+        _ => "local".into(),
     }
 }
 
-/// If the thread is in worktree mode and has no worktree yet, create one
+async fn persist_env_mode(state: &AppState, user: &UserRow, thread: &mut ThreadRow, mode: &str) {
+    if thread.env_mode == mode {
+        return;
+    }
+    thread.env_mode = mode.into();
+    if let Err(e) = state
+        .db
+        .update_thread_env_mode(&thread.id, user.id, mode)
+        .await
+    {
+        tracing::warn!(error = %e, thread = %thread.id, mode, "failed to persist env mode");
+    }
+}
+
+/// If the thread's project is a git repo and has no worktree yet, create one
 /// under the project's managed worktree directory and persist it to the
-/// thread row.
+/// thread row. Non-git projects stay in local mode.
 ///
 /// Returns `Ok(true)` when worktree mode changed back to local before or
 /// during setup. Returns an error when a worktree is needed but cannot be created.
@@ -159,9 +176,19 @@ pub(crate) async fn ensure_thread_worktree(
     user: &UserRow,
     thread: &mut ThreadRow,
 ) -> anyhow::Result<bool> {
-    if thread.env_mode != "worktree" {
-        return Ok(false);
+    let desired = match thread.project_id {
+        Some(pid) => match state.db.get_project(pid, user.id).await? {
+            Some(p) => env_mode_for_project(state, &p).await,
+            None => "local".into(),
+        },
+        None => "local".into(),
+    };
+    if desired == "local" {
+        let changed = thread.env_mode != "local";
+        persist_env_mode(state, user, thread, "local").await;
+        return Ok(changed);
     }
+    persist_env_mode(state, user, thread, "worktree").await;
     if let Some(path) = &thread.worktree_path {
         if !path.is_empty() {
             return Ok(false);
@@ -177,7 +204,7 @@ pub(crate) async fn ensure_thread_worktree(
     if let Some(fresh) = state.db.get_thread(&thread.id, user.id).await? {
         if fresh.env_mode != "worktree" {
             *thread = fresh;
-            return Ok(true);
+            return Ok(thread.env_mode == "local");
         }
         if let Some(path) = &fresh.worktree_path {
             if !path.is_empty() {
@@ -185,16 +212,18 @@ pub(crate) async fn ensure_thread_worktree(
                 return Ok(false);
             }
         }
+        *thread = fresh;
+        persist_env_mode(state, user, thread, "worktree").await;
     }
 
     let Some(project_id) = thread.project_id else {
-        downgrade_thread_to_local(state, user, thread).await;
+        persist_env_mode(state, user, thread, "local").await;
         return Ok(true);
     };
     let project = match state.db.get_project(project_id, user.id).await? {
         Some(p) => p,
         None => {
-            downgrade_thread_to_local(state, user, thread).await;
+            persist_env_mode(state, user, thread, "local").await;
             return Ok(true);
         }
     };
@@ -204,11 +233,11 @@ pub(crate) async fn ensure_thread_worktree(
     let status = match target.git.repo_status(&project_path, true).await {
         Ok(s) if s.is_repo => s,
         Ok(_) => {
-            downgrade_thread_to_local(state, user, thread).await;
+            persist_env_mode(state, user, thread, "local").await;
             return Ok(true);
         }
         Err(GitError::NotEnabled) => {
-            downgrade_thread_to_local(state, user, thread).await;
+            persist_env_mode(state, user, thread, "local").await;
             return Ok(true);
         }
         Err(e) => return Err(e.into()),

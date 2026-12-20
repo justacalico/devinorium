@@ -563,14 +563,6 @@
   "@defaultPermissionLevelHint": {
     "description": "Hint under the default permission level setting clarifying it does not change the open thread"
   },
-  "newThreadWorkspace": "新会话工作区",
-  "@newThreadWorkspace": {
-    "description": "Label for the settings dropdown picking where new threads run"
-  },
-  "newThreadWorkspaceHint": "本地直接使用项目目录，工作树使用隔离副本",
-  "@newThreadWorkspaceHint": {
-    "description": "Hint under the new thread workspace setting"
-  },
   "preview": "预览",
   "output": "输出",
   "changed": "已更改",
@@ -704,12 +696,7 @@
   "createBranch": "创建分支",
   "branchName": "分支名称",
   "baseBranchOptional": "基础分支（可选）",
-  "worktreeBranchLocked": "将运行模式切换回本地以更改分支",
-  "envModeTooltip": "运行模式",
-  "localMode": "本地",
-  "localModeShort": "本地",
-  "worktreeMode": "工作树",
-  "worktreeModeShort": "工作树",
+  "worktreeBranchLocked": "此会话在工作树上，无法切换主检出分支",
   "git": "Git",
   "gitConnections": "连接",
   "gitlab": "GitLab",

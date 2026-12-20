@@ -15,7 +15,7 @@ use crate::db::{NewThread, ThreadSettingsUpdate};
 use crate::AppState;
 
 use super::persistence::active_run_plan;
-use super::worktree::cleanup_thread_worktree;
+use super::worktree::{cleanup_thread_worktree, env_mode_for_project};
 use super::{
     CreateThread, GetThread, ListMessages, MessageOut, PinThread, ThreadOut, UpdateThread,
 };
@@ -38,9 +38,8 @@ pub(super) async fn create(
     CurrentUser(user): CurrentUser,
     Json(req): Json<CreateThread>,
 ) -> Response {
-    // Validate project ownership.
-    match state.db.get_project(req.project_id, user.id).await {
-        Ok(Some(_)) => {}
+    let project = match state.db.get_project(req.project_id, user.id).await {
+        Ok(Some(p)) => p,
         _ => {
             return (
                 StatusCode::BAD_REQUEST,
@@ -48,7 +47,7 @@ pub(super) async fn create(
             )
                 .into_response();
         }
-    }
+    };
 
     // Remove empty threads for this user+project before creating a new one,
     // cleaning up any managed worktrees they still reference.
@@ -125,20 +124,7 @@ pub(super) async fn create(
         .filter(|s| !s.is_empty())
         .unwrap_or("")
         .to_string();
-    let env_mode = req
-        .env_mode
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or(&user.default_thread_env_mode)
-        .to_string();
-    if !is_valid_env_mode(&env_mode) {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(crate::api::ApiError::new("invalid env_mode")),
-        )
-            .into_response();
-    }
+    let env_mode = env_mode_for_project(&state, &project).await;
     let title = req.title.unwrap_or_else(|| "New thread".into());
     let title_user_set = title != "New thread";
     let new = NewThread {
@@ -446,22 +432,6 @@ pub(super) async fn rename(
                 .into_response();
         }
     }
-    let env_mode = req
-        .env_mode
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
-    if let Some(env_mode) = &env_mode {
-        if !is_valid_env_mode(env_mode) {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(crate::api::ApiError::new("invalid env_mode")),
-            )
-                .into_response();
-        }
-    }
-
     if let Some(Some(cap)) = req.max_output_tokens {
         if !(1..=4_000_000).contains(&cap) {
             return (
@@ -513,7 +483,6 @@ pub(super) async fn rename(
         || req.permission_mode.is_some()
         || req.reasoning_effort.is_some()
         || req.permissions.is_some()
-        || env_mode.is_some()
         || linked_mr_json.is_some()
         || req.max_output_tokens.is_some()
     {
@@ -537,7 +506,7 @@ pub(super) async fn rename(
                 .map(str::trim)
                 .map(str::to_string),
             permissions: permissions.map(|opt| opt.map(str::to_string)),
-            env_mode,
+            env_mode: None,
             linked_mr: linked_mr_json,
             max_output_tokens: req.max_output_tokens,
         };
@@ -843,10 +812,6 @@ pub(super) async fn get_message_full(
 
 fn is_valid_permission_mode(mode: &str) -> bool {
     ["normal", "accept-edits", "smart", "bypass"].contains(&mode)
-}
-
-fn is_valid_env_mode(mode: &str) -> bool {
-    ["local", "worktree"].contains(&mode)
 }
 
 #[cfg(test)]
