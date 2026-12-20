@@ -21,10 +21,7 @@ void main() {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
-            body: CodeBlock(
-              code: 'print("hello")',
-              language: 'python',
-            ),
+            body: CodeBlock(code: 'print("hello")', language: 'python'),
           ),
         ),
       );
@@ -36,10 +33,7 @@ void main() {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
-            body: CodeBlock(
-              code: 'fn main() {}',
-              language: 'rust',
-            ),
+            body: CodeBlock(code: 'fn main() {}', language: 'rust'),
           ),
         ),
       );
@@ -50,11 +44,7 @@ void main() {
     testWidgets('shows text label when no language', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
-          home: Scaffold(
-            body: CodeBlock(
-              code: 'plain text',
-            ),
-          ),
+          home: Scaffold(body: CodeBlock(code: 'plain text')),
         ),
       );
 
@@ -65,10 +55,7 @@ void main() {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
-            body: CodeBlock(
-              code: 'x = 1',
-              language: 'python',
-            ),
+            body: CodeBlock(code: 'x = 1', language: 'python'),
           ),
         ),
       );
@@ -76,14 +63,13 @@ void main() {
       expect(find.byIcon(Icons.copy), findsOneWidget);
     });
 
-    testWidgets('copy button swaps label to Copied then reverts', (tester) async {
+    testWidgets('copy button swaps label to Copied then reverts', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
-            body: CodeBlock(
-              code: 'hello world',
-              language: 'text',
-            ),
+            body: CodeBlock(code: 'hello world', language: 'text'),
           ),
         ),
       );
@@ -237,38 +223,64 @@ void main() {
       expect(highlighter2.callCount, 1);
     });
 
-    testWidgets('re-highlights when highlighter is recreated on a theme change', (tester) async {
-      var callCount = 0;
-
-      Widget buildWithTheme(ThemeData theme) {
-        return MaterialApp(
-          theme: theme,
+    testWidgets('skips highlighting when highlight is false', (tester) async {
+      final theme = ThemeData.light();
+      final highlighter = _CountingHighlighter(theme);
+      await tester.pumpWidget(
+        MaterialApp(
           home: Scaffold(
             body: CodeBlock(
-              code: 'print("hello")',
-              language: 'python',
-              highlighter: _CountingHighlighter(theme)..callCount = callCount,
+              code: 'fn main() {}',
+              language: 'rust',
+              highlighter: highlighter,
+              highlight: false,
             ),
           ),
-        );
-      }
+        ),
+      );
 
-      final theme1 = ThemeData.light();
-      final theme2 = ThemeData.dark();
-
-      await tester.pumpWidget(buildWithTheme(theme1));
-
-      final highlighter = tester.widget<CodeBlock>(find.byType(CodeBlock)).highlighter
-          as _CountingHighlighter;
-      callCount = highlighter.callCount;
-      expect(callCount, 1);
-
-      await tester.pumpWidget(buildWithTheme(theme2));
-
-      final highlighter2 = tester.widget<CodeBlock>(find.byType(CodeBlock)).highlighter
-          as _CountingHighlighter;
-      expect(highlighter2, isNot(same(highlighter)));
-      expect(highlighter2.callCount, 2);
+      expect(find.text('fn main() {}'), findsOneWidget);
+      expect(find.text('rust'), findsOneWidget);
+      expect(highlighter.callCount, 0);
     });
+
+    testWidgets(
+      're-highlights when highlighter is recreated on a theme change',
+      (tester) async {
+        var callCount = 0;
+
+        Widget buildWithTheme(ThemeData theme) {
+          return MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: CodeBlock(
+                code: 'print("hello")',
+                language: 'python',
+                highlighter: _CountingHighlighter(theme)..callCount = callCount,
+              ),
+            ),
+          );
+        }
+
+        final theme1 = ThemeData.light();
+        final theme2 = ThemeData.dark();
+
+        await tester.pumpWidget(buildWithTheme(theme1));
+
+        final highlighter =
+            tester.widget<CodeBlock>(find.byType(CodeBlock)).highlighter
+                as _CountingHighlighter;
+        callCount = highlighter.callCount;
+        expect(callCount, 1);
+
+        await tester.pumpWidget(buildWithTheme(theme2));
+
+        final highlighter2 =
+            tester.widget<CodeBlock>(find.byType(CodeBlock)).highlighter
+                as _CountingHighlighter;
+        expect(highlighter2, isNot(same(highlighter)));
+        expect(highlighter2.callCount, 2);
+      },
+    );
   });
 }

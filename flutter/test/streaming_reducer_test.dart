@@ -845,7 +845,9 @@ void main() {
     test('done event resets digest to zero', () {
       final snapshot = runSnapshotFromJson({
         'status': 'running',
-        'parts': [{'type': 'text', 'content': 'x'}],
+        'parts': [
+          {'type': 'text', 'content': 'x'},
+        ],
       });
       expect(snapshot.digest, isNot(0));
       final res = reduceStreamingEvent(
@@ -866,12 +868,64 @@ void main() {
       final res2 = reduceStreamingEvent(
         detail: null,
         snapshot: res1.snapshot,
-        event: SseEvent('part', '{"type":"text","content":"b"}', id: '2'),
+        event: SseEvent('part', '{"type":"thinking","content":"b"}', id: '2'),
       );
       expect(res1.snapshot.parts, hasLength(1));
       expect(res2.snapshot.parts, hasLength(2));
       expect(identical(res1.snapshot.parts, res2.snapshot.parts), isFalse);
     });
+
+    test('folds consecutive text deltas into one part', () {
+      var snapshot = StreamingSnapshot.empty;
+      for (var i = 0; i < 10; i++) {
+        snapshot = reduceStreamingEvent(
+          detail: null,
+          snapshot: snapshot,
+          event: SseEvent(
+            'part',
+            '{"type":"text","content":"$i"}',
+            id: '${i + 1}',
+          ),
+        ).snapshot;
+      }
+      expect(snapshot.parts, hasLength(1));
+      expect(snapshot.parts.first.type, 'text');
+      expect(snapshot.parts.first.content, '0123456789');
+    });
+
+    test(
+      'folds consecutive thinking deltas and keeps a following text separate',
+      () {
+        var snapshot = StreamingSnapshot.empty;
+        snapshot = reduceStreamingEvent(
+          detail: null,
+          snapshot: snapshot,
+          event: SseEvent(
+            'part',
+            '{"type":"thinking","content":"hmm"}',
+            id: '1',
+          ),
+        ).snapshot;
+        snapshot = reduceStreamingEvent(
+          detail: null,
+          snapshot: snapshot,
+          event: SseEvent(
+            'part',
+            '{"type":"thinking","content":"mm"}',
+            id: '2',
+          ),
+        ).snapshot;
+        snapshot = reduceStreamingEvent(
+          detail: null,
+          snapshot: snapshot,
+          event: SseEvent('part', '{"type":"text","content":"hi"}', id: '3'),
+        ).snapshot;
+        expect(snapshot.parts, hasLength(2));
+        expect(snapshot.parts[0].type, 'thinking');
+        expect(snapshot.parts[0].content, 'hmmmm');
+        expect(snapshot.parts[1].content, 'hi');
+      },
+    );
 
     test('digest matches StreamingSnapshot.digestForParts', () {
       final res = reduceStreamingEvent(

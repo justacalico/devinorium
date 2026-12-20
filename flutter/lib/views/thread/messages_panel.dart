@@ -196,6 +196,7 @@ class _MessagesPanel extends StatelessWidget {
               username: username,
               thinkingActive: streamingThinkingActive,
               sending: true,
+              highlightCode: false,
             );
           }
           final offset = hasStreaming ? 1 : 0;

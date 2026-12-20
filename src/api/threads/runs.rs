@@ -758,21 +758,16 @@ mod tests {
 
     #[tokio::test]
     async fn lagged_client_gets_a_fresh_state_snapshot() {
-        let runner = ThreadRunner::new();
-        let run = runner
-            .start("t1".into(), 1, |_run| async move {
-                tokio::time::sleep(Duration::from_millis(200)).await;
-                Ok(())
-            })
-            .await
-            .unwrap();
+        let run = crate::thread_runner::RunState::test_running(256);
 
         let response = events_stream(run.clone()).await.into_response();
         // Flood past the 256-event broadcast capacity before the stream is
-        // polled so the first live read reports Lagged.
+        // polled so the first live read reports Lagged. Direct ingress
+        // writes the broadcast inline, matching the pre-coalesce path.
         for i in 0..300 {
             run.emit("tick", &i.to_string());
         }
+        run.close();
 
         let body = tokio::time::timeout(
             Duration::from_secs(1),

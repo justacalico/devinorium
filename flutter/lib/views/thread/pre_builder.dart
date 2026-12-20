@@ -4,8 +4,9 @@ part of '../thread_page.dart';
 /// syntax highlighting, language label, and copy button.
 class _PreBuilder extends MarkdownElementBuilder {
   final SyntaxHighlighter highlighter;
+  final bool highlight;
 
-  _PreBuilder({required this.highlighter});
+  _PreBuilder({required this.highlighter, this.highlight = true});
 
   @override
   bool isBlockElement() => true;
@@ -40,6 +41,11 @@ class _PreBuilder extends MarkdownElementBuilder {
         }
       }
     }
-    return CodeBlock(code: code, language: language, highlighter: highlighter);
+    return CodeBlock(
+      code: code,
+      language: language,
+      highlighter: highlighter,
+      highlight: highlight,
+    );
   }
 }

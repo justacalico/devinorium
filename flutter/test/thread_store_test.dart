@@ -642,9 +642,7 @@ void main() {
           threadId: 't1',
           projectId: 1,
           composerText: 'look',
-          attachments: [
-            (filename: 'shot.png', mime: 'image/png', bytes: png),
-          ],
+          attachments: [(filename: 'shot.png', mime: 'image/png', bytes: png)],
           detail: AsyncValue.ready(
             ThreadDetail(
               thread: Thread(
@@ -667,8 +665,7 @@ void main() {
         // Optimistic message shows the in-memory bytes immediately.
         var att = store.displayDetail!.messages.last.attachments!.single;
         expect(att.bytes, png);
-        final clientId =
-            store.displayDetail?.messages.last.clientMessageId;
+        final clientId = store.displayDetail?.messages.last.clientMessageId;
 
         // The server echo has metadata only; bytes must be merged in.
         api.controller.add(
@@ -739,46 +736,43 @@ void main() {
       },
     );
 
-    test(
-      'sendMessage restores thread references when send fails',
-      () async {
-        final api = _ControlledApiService();
-        final store = ThreadStore(
-          api: api,
-          threadId: 't1',
-          projectId: 1,
-          composerText: 'hello',
-          threadReferences: const [
-            ThreadReference(id: 'other', title: 'Other thread'),
-          ],
-          detail: AsyncValue.ready(
-            ThreadDetail(
-              thread: Thread(
-                id: 't1',
-                title: 'Test',
-                projectId: 1,
-                model: 'm1',
-                permissionMode: 'normal',
-                createdAt: '',
-                updatedAt: '',
-              ),
-              messages: const [],
+    test('sendMessage restores thread references when send fails', () async {
+      final api = _ControlledApiService();
+      final store = ThreadStore(
+        api: api,
+        threadId: 't1',
+        projectId: 1,
+        composerText: 'hello',
+        threadReferences: const [
+          ThreadReference(id: 'other', title: 'Other thread'),
+        ],
+        detail: AsyncValue.ready(
+          ThreadDetail(
+            thread: Thread(
+              id: 't1',
+              title: 'Test',
+              projectId: 1,
+              model: 'm1',
+              permissionMode: 'normal',
+              createdAt: '',
+              updatedAt: '',
             ),
+            messages: const [],
           ),
-        );
+        ),
+      );
 
-        store.onStateChanged = () {};
-        await store.sendMessage();
-        expect(store.threadReferences, isEmpty);
+      store.onStateChanged = () {};
+      await store.sendMessage();
+      expect(store.threadReferences, isEmpty);
 
-        await api.controller.close();
-        await Future.delayed(const Duration(milliseconds: 800));
+      await api.controller.close();
+      await Future.delayed(const Duration(milliseconds: 800));
 
-        expect(store.composerText, 'hello');
-        expect(store.threadReferences.single.id, 'other');
-        expect(store.displayDetail?.messages ?? [], isEmpty);
-      },
-    );
+      expect(store.composerText, 'hello');
+      expect(store.threadReferences.single.id, 'other');
+      expect(store.displayDetail?.messages ?? [], isEmpty);
+    });
 
     test('sendMessage restores composer on 409 conflict', () async {
       final api = _ControlledApiService();
@@ -868,55 +862,55 @@ void main() {
       },
     );
 
-    test('throttles rapid part events to avoid rebuilding every frame', () async {
-      final api = _ControlledApiService();
-      final store = ThreadStore(
-        api: api,
-        threadId: 't1',
-        projectId: 1,
-        composerText: 'hello',
-        detail: AsyncValue.ready(
-          ThreadDetail(
-            thread: Thread(
-              id: 't1',
-              title: 'Test',
-              projectId: 1,
-              model: 'm1',
-              permissionMode: 'normal',
-              createdAt: '',
-              updatedAt: '',
+    test(
+      'throttles rapid part events to avoid rebuilding every frame',
+      () async {
+        final api = _ControlledApiService();
+        final store = ThreadStore(
+          api: api,
+          threadId: 't1',
+          projectId: 1,
+          composerText: 'hello',
+          detail: AsyncValue.ready(
+            ThreadDetail(
+              thread: Thread(
+                id: 't1',
+                title: 'Test',
+                projectId: 1,
+                model: 'm1',
+                permissionMode: 'normal',
+                createdAt: '',
+                updatedAt: '',
+              ),
+              messages: const [],
             ),
-            messages: const [],
-          ),
-        ),
-      );
-
-      var emitCount = 0;
-      store.onStateChanged = () => emitCount++;
-      await store.sendMessage();
-
-      // sendMessage emits three times before the stream starts: the
-      // composer clear, the optimistic message, and the streaming flip.
-      expect(emitCount, 3);
-
-      for (var i = 0; i < 10; i++) {
-        api.controller.add(
-          SseEvent(
-            'part',
-            '{"type":"text","content":"$i"}',
-            id: '${i + 1}',
           ),
         );
-      }
 
-      // Let the first event emit immediately and the throttle timer fire once
-      // to flush the remaining nine events.
-      await Future.delayed(const Duration(milliseconds: 60));
+        var emitCount = 0;
+        store.onStateChanged = () => emitCount++;
+        await store.sendMessage();
 
-      expect(emitCount, lessThanOrEqualTo(5));
-      expect(store.streamingParts, hasLength(10));
-      expect(store.streamingDigest, isNot(0));
-    });
+        // sendMessage emits three times before the stream starts: the
+        // composer clear, the optimistic message, and the streaming flip.
+        expect(emitCount, 3);
+
+        for (var i = 0; i < 10; i++) {
+          api.controller.add(
+            SseEvent('part', '{"type":"text","content":"$i"}', id: '${i + 1}'),
+          );
+        }
+
+        // Let the first event emit immediately and the throttle timer fire once
+        // to flush the remaining nine events.
+        await Future.delayed(const Duration(milliseconds: 60));
+
+        expect(emitCount, lessThanOrEqualTo(5));
+        expect(store.streamingParts, hasLength(1));
+        expect(store.streamingParts.first.content, '0123456789');
+        expect(store.streamingDigest, isNot(0));
+      },
+    );
 
     test(
       'permission request flushes throttled part events immediately',
@@ -951,11 +945,7 @@ void main() {
 
         for (var i = 0; i < 5; i++) {
           api.controller.add(
-            SseEvent(
-              'part',
-              '{"type":"text","content":"$i"}',
-              id: '${i + 1}',
-            ),
+            SseEvent('part', '{"type":"text","content":"$i"}', id: '${i + 1}'),
           );
         }
 
@@ -1672,11 +1662,7 @@ void main() {
 
     test('does nothing when detail is null', () async {
       final api = _TestApiService();
-      final store = ThreadStore(
-        api: api,
-        threadId: 't1',
-        projectId: 1,
-      );
+      final store = ThreadStore(api: api, threadId: 't1', projectId: 1);
 
       await store.ensureInitialMessagesLoaded();
 
@@ -2099,8 +2085,7 @@ void main() {
       expect(api.lastResendMessageId, 3);
       expect(api.lastEditedPrompt, 'two edited');
       // The edited prompt shows up optimistically right away.
-      final clientId =
-          store.displayDetail?.messages.last.clientMessageId;
+      final clientId = store.displayDetail?.messages.last.clientMessageId;
       expect(clientId, isNotNull);
 
       api.resendController.add(
@@ -2335,44 +2320,41 @@ void main() {
       },
     );
 
-    test(
-      'terminal state snapshot followed by close still finalizes',
-      () async {
-        final api = _RecoverableApiService();
-        api.runResponse = {'status': 'running', 'parts': []};
-        final store = storeFor(api);
-        store.onStateChanged = () {};
-        final finished = <bool>[];
-        store.onRunFinished = finished.add;
-        await store.sendMessage();
-        await ackSend(api, store);
+    test('terminal state snapshot followed by close still finalizes', () async {
+      final api = _RecoverableApiService();
+      api.runResponse = {'status': 'running', 'parts': []};
+      final store = storeFor(api);
+      store.onStateChanged = () {};
+      final finished = <bool>[];
+      store.onRunFinished = finished.add;
+      await store.sendMessage();
+      await ackSend(api, store);
 
-        // The socket drops; the probe reports the run still alive so the
-        // store resubscribes.
-        await api.sendController.close();
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        expect(api.watchCalls, 1);
+      // The socket drops; the probe reports the run still alive so the
+      // store resubscribes.
+      await api.sendController.close();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(api.watchCalls, 1);
 
-        // The run finishes in the gap: the new stream opens with a terminal
-        // snapshot and immediately closes.
-        api.runResponse = {'status': 'completed', 'parts': []};
-        api.tailMessages = [
-          Message(id: 2, role: 'user', content: 'hello'),
-          Message(id: 3, role: 'assistant', content: 'late reply'),
-        ];
-        api.eventsController.add(
-          SseEvent('state', '{"status":"completed","parts":[]}'),
-        );
-        await api.eventsController.close();
-        await Future<void>.delayed(const Duration(milliseconds: 100));
+      // The run finishes in the gap: the new stream opens with a terminal
+      // snapshot and immediately closes.
+      api.runResponse = {'status': 'completed', 'parts': []};
+      api.tailMessages = [
+        Message(id: 2, role: 'user', content: 'hello'),
+        Message(id: 3, role: 'assistant', content: 'late reply'),
+      ];
+      api.eventsController.add(
+        SseEvent('state', '{"status":"completed","parts":[]}'),
+      );
+      await api.eventsController.close();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
 
-        expect(store.streaming.phase, StreamPhase.completed);
-        // Finalization must still pull the persisted reply and report the
-        // finished run — a bare stream close must not swallow them.
-        expect(store.displayDetail?.messages.map((m) => m.id), [2, 3]);
-        expect(finished, [false]);
-      },
-    );
+      expect(store.streaming.phase, StreamPhase.completed);
+      // Finalization must still pull the persisted reply and report the
+      // finished run — a bare stream close must not swallow them.
+      expect(store.displayDetail?.messages.map((m) => m.id), [2, 3]);
+      expect(finished, [false]);
+    });
 
     test('stream drop adopts the real failed status from the server', () async {
       final api = _RecoverableApiService();
@@ -2416,25 +2398,21 @@ void main() {
       },
     );
 
-    test(
-      'unreachable server falls back to failed after retries',
-      () async {
-        final api = _RecoverableApiService();
-        api.runError = Exception('offline');
-        final store = storeFor(api);
-        store.onStateChanged = () {};
-        await store.sendMessage();
-        await ackSend(api, store);
+    test('unreachable server falls back to failed after retries', () async {
+      final api = _RecoverableApiService();
+      api.runError = Exception('offline');
+      final store = storeFor(api);
+      store.onStateChanged = () {};
+      await store.sendMessage();
+      await ackSend(api, store);
 
-        api.sendController.addError(ApiException('connection reset', 0));
-        // Probes retry at ~500ms, 1s and 2s before giving up.
-        await Future<void>.delayed(const Duration(milliseconds: 4500));
+      api.sendController.addError(ApiException('connection reset', 0));
+      // Probes retry at ~500ms, 1s and 2s before giving up.
+      await Future<void>.delayed(const Duration(milliseconds: 4500));
 
-        expect(store.streaming.phase, StreamPhase.failed);
-        expect(api.getThreadRunCalls, 4);
-      },
-      timeout: const Timeout(Duration(seconds: 15)),
-    );
+      expect(store.streaming.phase, StreamPhase.failed);
+      expect(api.getThreadRunCalls, 4);
+    }, timeout: const Timeout(Duration(seconds: 15)));
   });
 }
 
@@ -2553,11 +2531,7 @@ class _EmptyPageApiService extends ApiService {
   }) {
     getThreadMessagesCalls++;
     return Future.value(
-      const MessagePage(
-        messages: [],
-        total: 0,
-        hasMore: false,
-      ),
+      const MessagePage(messages: [], total: 0, hasMore: false),
     );
   }
 }
