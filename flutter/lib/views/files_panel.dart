@@ -266,10 +266,13 @@ class _FilesPanelBodyState extends State<_FilesPanelBody> {
     if (row.kind == FileTreeRowKind.loading) {
       return Padding(
         padding: EdgeInsets.fromLTRB(leftPadding, 12, 12, 12),
-        child: const SizedBox(
-          width: 18,
-          height: 18,
-          child: CircularProgressIndicator(strokeWidth: 2),
+        child: const Align(
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
         ),
       );
     }
@@ -300,10 +303,13 @@ class _FilesPanelBodyState extends State<_FilesPanelBody> {
       return Padding(
         padding: EdgeInsets.fromLTRB(leftPadding, 4, 12, 12),
         child: row.node.isLoadingMore
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+            ? const Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
               )
             : TextButton(
                 onPressed: () => state.loadMoreFiles(node: row.node),
@@ -324,30 +330,33 @@ class _FilesPanelBodyState extends State<_FilesPanelBody> {
         ? gitStatusColor(node.entry.gitStatus!, theme)
         : null;
 
-    final tile = ListTile(
-      contentPadding: EdgeInsets.only(left: leftPadding, right: 12),
-      leading: Icon(icon, size: 22, color: color),
-      title: Text(
-        node.entry.name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: titleColor != null ? TextStyle(color: titleColor) : null,
+    final tile = Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        contentPadding: EdgeInsets.only(left: leftPadding, right: 12),
+        leading: Icon(icon, size: 22, color: color),
+        title: Text(
+          node.entry.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: titleColor != null ? TextStyle(color: titleColor) : null,
+        ),
+        trailing: isDir
+            ? _deleteButton(context, state, node)
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    formatFileSize(node.entry.size, l10n(context)),
+                    style: theme.textTheme.labelSmall,
+                  ),
+                  _deleteButton(context, state, node),
+                ],
+              ),
+        onTap: isDir
+            ? () => state.toggleFilesFolder(node)
+            : () => _openFile(context, state, node),
       ),
-      trailing: isDir
-          ? _deleteButton(context, state, node)
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  formatFileSize(node.entry.size, l10n(context)),
-                  style: theme.textTheme.labelSmall,
-                ),
-                _deleteButton(context, state, node),
-              ],
-            ),
-      onTap: isDir
-          ? () => state.toggleFilesFolder(node)
-          : () => _openFile(context, state, node),
     );
 
     return Listener(
