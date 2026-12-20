@@ -74,7 +74,6 @@ class PlanOverlay extends StatelessWidget {
                             ).planProgress(completed, total, percent),
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
-                              fontFamilyFallback: _cjkFallback,
                             ),
                           ),
                         ],
@@ -168,7 +167,6 @@ class _StepRow extends StatelessWidget {
                 color: step.isCompleted
                     ? theme.colorScheme.onSurfaceVariant
                     : theme.colorScheme.onSurface,
-                fontFamilyFallback: _cjkFallback,
               ),
             ),
           ),
@@ -178,17 +176,5 @@ class _StepRow extends StatelessWidget {
   }
 }
 
-const _cjkFallback = [
-  'Noto Sans CJK SC',
-  'Noto Sans SC',
-  'Noto Sans CJK TC',
-  'Noto Sans TC',
-  'WenQuanYi Micro Hei',
-  'Microsoft YaHei',
-  'PingFang SC',
-  'Hiragino Sans GB',
-  'sans-serif',
-];
-
-TextStyle? _emphasisStyle(ThemeData theme) => theme.textTheme.bodyMedium
-    ?.copyWith(fontWeight: FontWeight.w500, fontFamilyFallback: _cjkFallback);
+TextStyle? _emphasisStyle(ThemeData theme) =>
+    theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500);

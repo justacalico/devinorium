@@ -18,3 +18,17 @@ fn maven_mirror_init_script_is_discoverable_and_wired() {
         "Android workflow does not install the Maven mirror init script"
     );
 }
+
+#[test]
+fn android_ci_preinstalls_flutter_ndk_28_2() {
+    let workflow = fs::read_to_string(".github/workflows/build.yml")
+        .unwrap_or_else(|e| panic!("failed to read workflow: {e}"));
+    assert!(
+        workflow.contains("ndk;28.2.13676358"),
+        "Android workflow must preinstall Flutter ndkVersion 28.2.13676358"
+    );
+    assert!(
+        !workflow.contains("ndk;26.1.10909125"),
+        "Android workflow still installs unused NDK 26.1"
+    );
+}

@@ -1,5 +1,6 @@
 import 'package:devinorium_frontend/terminal/terminal_session.dart';
 import 'package:devinorium_frontend/terminal/terminal_view.dart';
+import 'package:devinorium_frontend/theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -127,6 +128,18 @@ void main() {
       final view = tester.widget<TerminalView>(find.byType(TerminalView));
       expect(view.deleteDetection, isTrue);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('falls back to the bundled CJK font', (tester) async {
+      await tester.pumpWidget(buildTerminal());
+      await tester.pumpAndSettle();
+
+      final view = tester.widget<TerminalView>(find.byType(TerminalView));
+      expect(view.textStyle.fontFamilyFallback, contains(AppFonts.cjkFamily));
+      expect(
+        view.textStyle.fontFamilyFallback.indexOf(AppFonts.cjkFamily),
+        lessThan(view.textStyle.fontFamilyFallback.indexOf('sans-serif')),
+      );
+    });
 
     testWidgets('disables delete detection on desktop', (tester) async {
       await tester.pumpWidget(buildTerminal());
