@@ -20,6 +20,7 @@ class TerminalPanel extends StatelessWidget {
     required this.store,
     this.onClose,
     this.allowRemote = true,
+    this.fitted = false,
   });
 
   final TerminalStore store;
@@ -31,6 +32,7 @@ class TerminalPanel extends StatelessWidget {
   /// active server is bundled inside the app — a remote PTY there is the
   /// same machine as a local one, only slower.
   final bool allowRemote;
+  final bool fitted;
 
   static const _maxHeightRatio = 0.75;
 
@@ -155,6 +157,36 @@ class TerminalPanel extends StatelessWidget {
       listenable: store,
       builder: (context, _) {
         if (!store.open) return const SizedBox.shrink();
+        if (fitted) {
+          return Column(
+            children: [
+              _Header(
+                title: l10n(context).terminal,
+                local: _canUseLocalTerminal,
+                remote: allowRemote,
+                busy: store.busy,
+                onAddLocal: _canUseLocalTerminal
+                    ? () => _addSession(context, local: true)
+                    : null,
+                onAddRemote: allowRemote
+                    ? () => _addSession(context, local: false)
+                    : null,
+                onAddTab: store.addTab,
+                onClose: onClose ?? () => store.setOpen(false),
+              ),
+              Expanded(
+                child: TerminalTabs(
+                  tabs: store.tabs,
+                  activeTabIndex: store.activeTabIndex,
+                  onTabChanged: store.setActiveTab,
+                  onCloseSession: (s) => _confirmCloseSession(context, s),
+                  onCloseTab: (t) => _confirmCloseTab(context, t),
+                  onRenameTab: (t) => _renameTab(context, t),
+                ),
+              ),
+            ],
+          );
+        }
 
         return LayoutBuilder(
           builder: (context, constraints) {

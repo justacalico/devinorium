@@ -125,6 +125,7 @@ class _PersonalizationSection extends StatelessWidget {
               ),
             ),
           ),
+        const _PanelLayoutBlock(),
       ],
     );
   }
@@ -145,6 +146,61 @@ class _PersonalizationSection extends StatelessWidget {
       case _ThemeMenuItem.oled:
         await themeProvider.selectBuiltIn(BuiltInThemes.oledId);
     }
+  }
+}
+
+class _PanelLayoutBlock extends StatelessWidget {
+  const _PanelLayoutBlock();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LayoutStore?>();
+    if (store == null) return const SizedBox.shrink();
+    final l = l10n(context);
+    final state = context.read<AppState>();
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l.panelLayout, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Text(
+            l.panelLayoutHint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () {
+              final workspace = state.appMode == AppMode.editor
+                  ? DockWorkspace.editor
+                  : DockWorkspace.agents;
+              showPanelLayoutDialog(
+                context: context,
+                store: store,
+                workspace: workspace,
+                onReset: () => resetWorkspace(
+                  state: state,
+                  store: store,
+                  workspace: workspace,
+                ),
+                setOpen: (panel, open) => applyPanelOpen(
+                  state: state,
+                  store: store,
+                  workspace: workspace,
+                  panel: panel,
+                  open: open,
+                ),
+              );
+            },
+            child: Text(l.panelLayout),
+          ),
+        ],
+      ),
+    );
   }
 }
 

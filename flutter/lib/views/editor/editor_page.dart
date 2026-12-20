@@ -30,6 +30,26 @@ class _EditorPageState extends State<EditorPage> {
   }
 }
 
+class EditorSurface extends StatelessWidget {
+  const EditorSurface({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<AppState, bool>(
+      selector: (_, s) => s.activeEditorTab?.saving == true,
+      builder: (context, saving, _) {
+        return Column(
+          children: [
+            const EditorTabBar(),
+            const Expanded(child: FileEditor()),
+            if (saving) const LinearProgressIndicator(minHeight: 2),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _WideEditor extends StatelessWidget {
   const _WideEditor();
 
@@ -39,7 +59,6 @@ class _WideEditor extends StatelessWidget {
 
     return Selector<AppState, _EditorLayoutModel>(
       selector: (_, s) => (
-        tabSaving: s.activeEditorTab?.saving == true,
         agentPanelOpen: s.agentPanelOpen,
         agentPanelUserSet: s.agentPanelUserSet,
         agentPanelWidth: s.editorAgentPanelWidth,
@@ -50,16 +69,7 @@ class _WideEditor extends StatelessWidget {
             : true;
         return Row(
           children: [
-            Expanded(
-              child: Column(
-                children: [
-                  const EditorTabBar(),
-                  const Expanded(child: FileEditor()),
-                  if (model.tabSaving)
-                    const LinearProgressIndicator(minHeight: 2),
-                ],
-              ),
-            ),
+            const Expanded(child: EditorSurface()),
             if (agentPanelOpen) ...[
               _ResizeHandle(
                 onDrag: (delta) => state.setEditorAgentPanelWidth(
@@ -76,7 +86,6 @@ class _WideEditor extends StatelessWidget {
 }
 
 typedef _EditorLayoutModel = ({
-  bool tabSaving,
   bool agentPanelOpen,
   bool agentPanelUserSet,
   double agentPanelWidth,
@@ -93,7 +102,6 @@ class _NarrowEditor extends StatelessWidget {
 
     return Selector<AppState, _EditorLayoutModel>(
       selector: (_, s) => (
-        tabSaving: s.activeEditorTab?.saving == true,
         agentPanelOpen: s.agentPanelOpen,
         agentPanelUserSet: s.agentPanelUserSet,
         agentPanelWidth: s.editorAgentPanelWidth,
@@ -106,14 +114,7 @@ class _NarrowEditor extends StatelessWidget {
             : false;
         return Stack(
           children: [
-            Column(
-              children: [
-                const EditorTabBar(),
-                const Expanded(child: FileEditor()),
-                if (model.tabSaving)
-                  const LinearProgressIndicator(minHeight: 2),
-              ],
-            ),
+            const EditorSurface(),
             if (agentPanelOpen)
               Positioned.fill(
                 child: GestureDetector(

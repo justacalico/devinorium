@@ -9,6 +9,10 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
+import '../layout/dock_layout.dart';
+import '../layout/layout_menu.dart';
+import '../layout/layout_store.dart';
+import '../layout/panel_actions.dart';
 import '../models/models.dart';
 import '../servers/server_profile.dart';
 import '../services/version_checker.dart';

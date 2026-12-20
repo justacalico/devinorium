@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:devinorium_frontend/api/api_client.dart';
 import 'package:devinorium_frontend/api/api_service.dart';
+import 'package:devinorium_frontend/layout/dock_layout.dart';
+import 'package:devinorium_frontend/layout/layout_store.dart';
 import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/servers/multi_server_state.dart';
 import 'package:devinorium_frontend/servers/server_profile.dart';
@@ -17,12 +19,13 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 http.Response _json(int status, Object body) => http.Response(
-      jsonEncode(body),
-      status,
-      headers: {'content-type': 'application/json'},
-    );
+  jsonEncode(body),
+  status,
+  headers: {'content-type': 'application/json'},
+);
 
 ApiClient _clientFor(List<http.Response> responses) {
   var index = 0;
@@ -54,33 +57,33 @@ Widget _buildWithState(
 }
 
 AppState _baseState({ApiClient? api}) => AppState.test(
-      api: api != null ? ApiService(client: api) : null,
-      user: User(
-        id: 1,
-        username: 'owner',
-        role: 'user',
-        totpEnabled: false,
-        isOwner: true,
-        providerId: 'devin-cli',
-        providerCommand: 'devin',
-      ),
-      projects: [
-        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
-      ],
-      threads: [
-        Thread(
-          id: 'a',
-          title: 'My thread',
-          projectId: 1,
-          model: '',
-          permissionMode: 'normal',
-          createdAt: '',
-          updatedAt: '',
-        ),
-      ],
-      activeProjectId: 1,
-      activeThreadId: 'a',
-    );
+  api: api != null ? ApiService(client: api) : null,
+  user: User(
+    id: 1,
+    username: 'owner',
+    role: 'user',
+    totpEnabled: false,
+    isOwner: true,
+    providerId: 'devin-cli',
+    providerCommand: 'devin',
+  ),
+  projects: [
+    Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+  ],
+  threads: [
+    Thread(
+      id: 'a',
+      title: 'My thread',
+      projectId: 1,
+      model: '',
+      permissionMode: 'normal',
+      createdAt: '',
+      updatedAt: '',
+    ),
+  ],
+  activeProjectId: 1,
+  activeThreadId: 'a',
+);
 
 void main() {
   setUpAll(() {
@@ -94,15 +97,18 @@ void main() {
   });
 
   group('AppShell files view on narrow screens', () {
-    testWidgets('openFilesPanel opens the sidebar drawer on narrow screens',
-        (tester) async {
+    testWidgets('openFilesPanel opens the sidebar drawer on narrow screens', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(600, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
       final state = _baseState(api: _clientFor([_json(200, [])]));
       addTearDown(state.dispose);
-      await tester.pumpWidget(_buildWithState(state, size: const Size(600, 800)));
+      await tester.pumpWidget(
+        _buildWithState(state, size: const Size(600, 800)),
+      );
       await tester.pumpAndSettle();
 
       // No files panel visible initially.
@@ -115,15 +121,18 @@ void main() {
       expect(find.byType(FilesPanel), findsOneWidget);
     });
 
-    testWidgets('closing the drawer switches the sidebar back to threads',
-        (tester) async {
+    testWidgets('closing the drawer switches the sidebar back to threads', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(600, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
       final state = _baseState(api: _clientFor([_json(200, [])]));
       addTearDown(state.dispose);
-      await tester.pumpWidget(_buildWithState(state, size: const Size(600, 800)));
+      await tester.pumpWidget(
+        _buildWithState(state, size: const Size(600, 800)),
+      );
       await tester.pumpAndSettle();
 
       await state.openFilesPanel();
@@ -138,38 +147,43 @@ void main() {
       expect(state.filesPanelOpen, isFalse);
     });
 
-    testWidgets('files view shows inside the sidebar on wide screens',
-        (tester) async {
+    testWidgets('files view is its own panel on wide screens', (tester) async {
       final state = _baseState(api: _clientFor([_json(200, [])]));
       addTearDown(state.dispose);
-      await tester.pumpWidget(_buildWithState(state, size: const Size(1200, 800)));
+      await tester.pumpWidget(
+        _buildWithState(state, size: const Size(1200, 800)),
+      );
       await tester.pumpAndSettle();
 
-      // The files view lives inside the sidebar, not as a separate panel.
       await state.openFilesPanel();
       await tester.pumpAndSettle();
 
+      expect(find.byType(FilesPanel), findsOneWidget);
       expect(
         find.descendant(
           of: find.byType(Sidebar),
           matching: find.byType(FilesPanel),
         ),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.text('My thread'), findsWidgets);
       expect(find.byType(Drawer), findsNothing);
     });
   });
 
   group('AppShell sidebar overlay on narrow screens', () {
-    testWidgets('menu state opens and closes the slide-over sidebar',
-        (tester) async {
+    testWidgets('menu state opens and closes the slide-over sidebar', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(600, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
       final state = _baseState(api: _clientFor([_json(200, [])]));
       addTearDown(state.dispose);
-      await tester.pumpWidget(_buildWithState(state, size: const Size(600, 800)));
+      await tester.pumpWidget(
+        _buildWithState(state, size: const Size(600, 800)),
+      );
       await tester.pumpAndSettle();
 
       expect(state.sidebarOpen, isFalse);
@@ -186,90 +200,93 @@ void main() {
     });
 
     testWidgets(
-        'thread dragged out of the sidebar overlay reaches the composer',
-        (tester) async {
-      tester.view.physicalSize = const Size(600, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+      'thread dragged out of the sidebar overlay reaches the composer',
+      (tester) async {
+        tester.view.physicalSize = const Size(600, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
 
-      final state = AppState.test(
-        api: ApiService(client: _clientFor([_json(200, [])])),
-        user: User(
-          id: 1,
-          username: 'owner',
-          role: 'user',
-          totpEnabled: false,
-          isOwner: true,
-          providerId: 'devin-cli',
-          providerCommand: 'devin',
-        ),
-        projects: [
-          Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
-        ],
-        threads: [
-          Thread(
-            id: 'a',
-            title: 'Active thread',
-            projectId: 1,
-            model: '',
-            permissionMode: 'normal',
-            createdAt: '',
-            updatedAt: '',
+        final state = AppState.test(
+          api: ApiService(client: _clientFor([_json(200, [])])),
+          user: User(
+            id: 1,
+            username: 'owner',
+            role: 'user',
+            totpEnabled: false,
+            isOwner: true,
+            providerId: 'devin-cli',
+            providerCommand: 'devin',
           ),
-          Thread(
-            id: 'b',
-            title: 'Other thread',
-            projectId: 1,
-            model: '',
-            permissionMode: 'normal',
-            createdAt: '',
-            updatedAt: '',
-          ),
-        ],
-        activeProjectId: 1,
-        activeThreadId: 'a',
-      );
-      addTearDown(state.dispose);
-      await tester.pumpWidget(_buildWithState(state, size: const Size(600, 800)));
-      await tester.pumpAndSettle();
+          projects: [
+            Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+          ],
+          threads: [
+            Thread(
+              id: 'a',
+              title: 'Active thread',
+              projectId: 1,
+              model: '',
+              permissionMode: 'normal',
+              createdAt: '',
+              updatedAt: '',
+            ),
+            Thread(
+              id: 'b',
+              title: 'Other thread',
+              projectId: 1,
+              model: '',
+              permissionMode: 'normal',
+              createdAt: '',
+              updatedAt: '',
+            ),
+          ],
+          activeProjectId: 1,
+          activeThreadId: 'a',
+        );
+        addTearDown(state.dispose);
+        await tester.pumpWidget(
+          _buildWithState(state, size: const Size(600, 800)),
+        );
+        await tester.pumpAndSettle();
 
-      state.openSidebar();
-      await tester.pumpAndSettle();
+        state.openSidebar();
+        await tester.pumpAndSettle();
 
-      final tile = find.text('Other thread');
-      expect(tile, findsOneWidget);
-      final tileCenter = tester.getCenter(tile);
+        final tile = find.text('Other thread');
+        expect(tile, findsOneWidget);
+        final tileCenter = tester.getCenter(tile);
 
-      // A horizontal pull starts the drag; the overlay slides away while the
-      // drag is still in progress so the composer becomes a valid target.
-      final gesture = await tester.startGesture(tileCenter);
-      await gesture.moveBy(const Offset(60, 0));
-      await tester.pumpAndSettle();
+        // A horizontal pull starts the drag; the overlay slides away while the
+        // drag is still in progress so the composer becomes a valid target.
+        final gesture = await tester.startGesture(tileCenter);
+        await gesture.moveBy(const Offset(60, 0));
+        await tester.pumpAndSettle();
 
-      expect(state.sidebarOpen, isFalse);
+        expect(state.sidebarOpen, isFalse);
 
-      final composer = find.byKey(const Key('composer_input'));
-      expect(composer, findsOneWidget);
-      await gesture.moveTo(tester.getCenter(composer));
-      await tester.pump();
-      await gesture.up();
-      await tester.pumpAndSettle();
+        final composer = find.byKey(const Key('composer_input'));
+        expect(composer, findsOneWidget);
+        await gesture.moveTo(tester.getCenter(composer));
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
 
-      expect(
-        state.threadReferences.any((ref) => ref.id == 'b'),
-        isTrue,
-      );
-    });
+        expect(state.threadReferences.any((ref) => ref.id == 'b'), isTrue);
+      },
+    );
 
-    testWidgets('opening the sidebar drops focus so the keyboard hides',
-        (tester) async {
+    testWidgets('opening the sidebar drops focus so the keyboard hides', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(600, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
       final state = _baseState(api: _clientFor([_json(200, [])]));
       addTearDown(state.dispose);
-      await tester.pumpWidget(_buildWithState(state, size: const Size(600, 800)));
+      await tester.pumpWidget(
+        _buildWithState(state, size: const Size(600, 800)),
+      );
       await tester.pumpAndSettle();
 
       // Focus the composer as if the soft keyboard were up.
@@ -296,8 +313,9 @@ void main() {
   });
 
   group('AppShell resize preserves state', () {
-    testWidgets('composer text survives narrow <-> wide layout switch',
-        (tester) async {
+    testWidgets('composer text survives narrow <-> wide layout switch', (
+      tester,
+    ) async {
       final state = _baseState();
       await tester.pumpWidget(
         _buildWithState(state, size: const Size(1200, 800)),
@@ -305,7 +323,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Type into the composer.
-      await tester.enterText(find.byKey(const Key('composer_input')), 'hello world');
+      await tester.enterText(
+        find.byKey(const Key('composer_input')),
+        'hello world',
+      );
       await tester.pumpAndSettle();
       expect(find.text('hello world'), findsOneWidget);
 
@@ -335,28 +356,28 @@ void main() {
       await tester.pumpWidget(_buildWithState(state));
       await tester.pumpAndSettle();
 
-      expect(find.byType(TerminalPanel), findsOneWidget);
-      expect(find.text('Terminal'), findsNothing);
+      expect(find.byType(TerminalPanel), findsNothing);
 
       state.terminalStore.setOpen(true);
       await tester.pumpAndSettle();
-      expect(find.text('Terminal'), findsOneWidget);
+      expect(find.text('Terminal'), findsWidgets);
 
       // Switching to settings keeps the same panel alive.
       state.setPage(MainPage.settings);
       await tester.pumpAndSettle();
       expect(find.byType(TerminalPanel), findsOneWidget);
-      expect(find.text('Terminal'), findsOneWidget);
+      expect(find.text('Terminal'), findsWidgets);
       expect(state.terminalStore.open, isTrue);
 
       state.setPage(MainPage.threads);
       await tester.pumpAndSettle();
       expect(find.byType(TerminalPanel), findsOneWidget);
-      expect(find.text('Terminal'), findsOneWidget);
+      expect(find.text('Terminal'), findsWidgets);
     });
 
-    testWidgets('hides the cloud terminal button on the bundled server',
-        (tester) async {
+    testWidgets('hides the cloud terminal button on the bundled server', (
+      tester,
+    ) async {
       final servers = MultiServerState();
       servers.addTestConnection(
         ServerProfile(
@@ -394,8 +415,9 @@ void main() {
       expect(find.byKey(const ValueKey('addTerminalTab')), findsOneWidget);
     });
 
-    testWidgets('shows the cloud terminal button on remote servers',
-        (tester) async {
+    testWidgets('shows the cloud terminal button on remote servers', (
+      tester,
+    ) async {
       final state = _baseState(api: _clientFor([_json(200, [])]));
       addTearDown(state.dispose);
       await tester.pumpWidget(_buildWithState(state));
@@ -421,11 +443,17 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.descendant(of: find.byType(Sidebar), matching: find.text('Devinorium')),
+        find.descendant(
+          of: find.byType(Sidebar),
+          matching: find.text('Devinorium'),
+        ),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: find.byType(Sidebar), matching: find.text('0.21.0')),
+        find.descendant(
+          of: find.byType(Sidebar),
+          matching: find.text('0.21.0'),
+        ),
         findsOneWidget,
       );
       expect(
@@ -434,6 +462,51 @@ void main() {
           matching: find.byType(WindowControls),
         ),
         findsOneWidget,
+      );
+    });
+  });
+
+  group('AppShell dock follows the mode you are in', () {
+    testWidgets('editor mode does not park files in the agents layout', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      SharedPreferences.setMockInitialValues({});
+      final store = LayoutStore(prefs: await SharedPreferences.getInstance());
+      await store.load();
+      addTearDown(store.dispose);
+      final state = _baseState(
+        api: ApiClient.withClient(MockClient((_) async => _json(200, []))),
+      );
+      addTearDown(state.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AppState>.value(value: state),
+              ChangeNotifierProvider<LayoutStore>.value(value: store),
+            ],
+            child: const MediaQuery(
+              data: MediaQueryData(size: Size(1200, 900)),
+              child: AppShell(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      state.setAppMode(AppMode.editor);
+      await tester.pumpAndSettle();
+
+      expect(
+        store.layoutFor(DockWorkspace.agents).contains(DockPanel.files),
+        isFalse,
+      );
+      expect(
+        store.layoutFor(DockWorkspace.editor).contains(DockPanel.files),
+        isTrue,
       );
     });
   });
