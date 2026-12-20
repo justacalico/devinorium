@@ -1,30 +1,18 @@
 part of '../sidebar.dart';
 
-class _ProjectExpandableTile extends StatelessWidget {
+class _ProjectTile extends StatelessWidget {
   final int index;
   final Project project;
-  final List<Thread> threads;
-  final bool isExpanded;
-  final bool showAll;
-  final String? activeThreadId;
-  final VoidCallback onToggle;
+  final VoidCallback onOpen;
   final VoidCallback? onNewThread;
-  final ValueChanged<String> onThreadTap;
-  final VoidCallback onShowMore;
   final bool reorderEnabled;
 
-  const _ProjectExpandableTile({
+  const _ProjectTile({
     super.key,
     required this.index,
     required this.project,
-    required this.threads,
-    required this.isExpanded,
-    this.showAll = false,
-    this.activeThreadId,
-    required this.onToggle,
+    required this.onOpen,
     this.onNewThread,
-    required this.onThreadTap,
-    required this.onShowMore,
     this.reorderEnabled = true,
   });
 
@@ -36,9 +24,7 @@ class _ProjectExpandableTile extends StatelessWidget {
     final tile = Material(
       color: Colors.transparent,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         leading: Container(
@@ -60,8 +46,9 @@ class _ProjectExpandableTile extends StatelessWidget {
             project.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(fontWeight: FontWeight.w600),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
         subtitle: project.isRepo && project.gitBranch.isNotEmpty
@@ -69,15 +56,17 @@ class _ProjectExpandableTile extends StatelessWidget {
                 project.gitBranch,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               )
             : Text(
                 project.path,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
@@ -85,14 +74,17 @@ class _ProjectExpandableTile extends StatelessWidget {
             if (onNewThread != null)
               IconButton(
                 tooltip: l10n(context).newThreadIn(project.name),
-                icon: Icon(Icons.add,
-                    size: 18, color: theme.colorScheme.onSurfaceVariant),
+                icon: Icon(
+                  Icons.add,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
                 onPressed: onNewThread,
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.all(4),
               ),
             Icon(
-              isExpanded ? Icons.expand_more : Icons.chevron_right,
+              Icons.chevron_right,
               size: 18,
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -101,14 +93,11 @@ class _ProjectExpandableTile extends StatelessWidget {
         ),
         dense: true,
         visualDensity: VisualDensity.compact,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 2,
-        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
         horizontalTitleGap: 8,
         minLeadingWidth: 0,
         minVerticalPadding: 0,
-        onTap: onToggle,
+        onTap: onOpen,
       ),
     );
 
@@ -120,36 +109,14 @@ class _ProjectExpandableTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: project.pinned
             ? Border(
-                left: BorderSide(
-                    color: theme.colorScheme.primary, width: 3))
+                left: BorderSide(color: theme.colorScheme.primary, width: 3),
+              )
             : null,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ReorderableDelayedDragStartListener(
-            index: index,
-            enabled: reorderEnabled,
-            child: tile,
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 150),
-            curve: Curves.easeOut,
-            child: isExpanded
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                    child: _ProjectThreadTree(
-                      project: project,
-                      threads: threads,
-                      activeThreadId: activeThreadId,
-                      showAll: showAll,
-                      onThreadTap: onThreadTap,
-                      onShowMore: onShowMore,
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ],
+      child: ReorderableDelayedDragStartListener(
+        index: index,
+        enabled: reorderEnabled,
+        child: tile,
       ),
     );
   }
@@ -158,18 +125,14 @@ class _ProjectExpandableTile extends StatelessWidget {
 class _ProjectThreadTree extends StatelessWidget {
   final Project project;
   final List<Thread> threads;
-  final bool showAll;
   final String? activeThreadId;
   final ValueChanged<String> onThreadTap;
-  final VoidCallback onShowMore;
 
   const _ProjectThreadTree({
     required this.project,
     required this.threads,
-    required this.showAll,
     this.activeThreadId,
     required this.onThreadTap,
-    required this.onShowMore,
   });
 
   @override
@@ -181,16 +144,14 @@ class _ProjectThreadTree extends StatelessWidget {
       ),
       builder: (context, status, _) {
         if (threads.isEmpty && !status.hasMore) {
-          return const _NoThreads();
+          return const SizedBox.shrink();
         }
         return _ThreadList(
           project: project,
           threads: threads,
           activeThreadId: activeThreadId,
-          showAll: showAll,
           status: status,
           onThreadTap: onThreadTap,
-          onShowMore: onShowMore,
         );
       },
     );
@@ -200,39 +161,26 @@ class _ProjectThreadTree extends StatelessWidget {
 class _ThreadList extends StatelessWidget {
   final Project project;
   final List<Thread> threads;
-  final bool showAll;
   final String? activeThreadId;
   final ({bool hasMore, bool isLoading}) status;
   final ValueChanged<String> onThreadTap;
-  final VoidCallback onShowMore;
 
   const _ThreadList({
     required this.project,
     required this.threads,
-    required this.showAll,
     this.activeThreadId,
     required this.status,
     required this.onThreadTap,
-    required this.onShowMore,
   });
-
-  static const int _maxVisible = 5;
-
-  List<Thread> _visibleThreads() {
-    if (showAll || threads.length <= _maxVisible) return threads;
-    return threads.take(_maxVisible).toList();
-  }
 
   @override
   Widget build(BuildContext context) {
     final state = context.read<AppState>();
-    final visible = _visibleThreads();
-    final hiddenCount = threads.length - visible.length;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ...visible.map(
+        ...threads.map(
           (t) => _ThreadTile(
             key: ValueKey(t.id),
             thread: t,
@@ -241,12 +189,7 @@ class _ThreadList extends StatelessWidget {
             onDelete: () => state.deleteThread(t.id),
           ),
         ),
-        if (hiddenCount > 0)
-          TextButton(
-            onPressed: onShowMore,
-            child: Text(l10n(context).showMoreThreads(hiddenCount)),
-          ),
-        if (hiddenCount == 0 && status.hasMore)
+        if (status.hasMore)
           TextButton(
             onPressed: status.isLoading
                 ? null
@@ -280,16 +223,12 @@ class _ProjectOptionsMenu extends StatelessWidget {
       menuChildren: [
         MenuItemButton(
           leadingIcon: Icon(
-            project.pinned
-                ? Icons.push_pin_outlined
-                : Icons.push_pin,
+            project.pinned ? Icons.push_pin_outlined : Icons.push_pin,
             size: 18,
             color: theme.colorScheme.primary,
           ),
-          child: Text(
-              project.pinned ? l.unpin : l.pin),
-          onPressed: () =>
-              state.pinProject(project.id, !project.pinned),
+          child: Text(project.pinned ? l.unpin : l.pin),
+          onPressed: () => state.pinProject(project.id, !project.pinned),
         ),
         Selector<AppState, ({List<ProjectGroup> groups, bool unsupported})>(
           selector: (_, s) => (
@@ -302,8 +241,11 @@ class _ProjectOptionsMenu extends StatelessWidget {
             }
             final groups = model.groups;
             return SubmenuButton(
-              leadingIcon: Icon(Icons.folder_outlined,
-                  size: 18, color: theme.colorScheme.onSurface),
+              leadingIcon: Icon(
+                Icons.folder_outlined,
+                size: 18,
+                color: theme.colorScheme.onSurface,
+              ),
               menuChildren: [
                 MenuItemButton(
                   trailingIcon: project.groupId == null
@@ -341,22 +283,28 @@ class _ProjectOptionsMenu extends StatelessWidget {
           },
         ),
         MenuItemButton(
-          leadingIcon: Icon(Icons.edit_outlined,
-              size: 18, color: theme.colorScheme.onSurface),
+          leadingIcon: Icon(
+            Icons.edit_outlined,
+            size: 18,
+            color: theme.colorScheme.onSurface,
+          ),
           child: Text(l.rename),
           onPressed: () =>
               state.openRenameProjectDialog(project.id, project.name),
         ),
         MenuItemButton(
-          leadingIcon: Icon(Icons.delete_outline,
-              size: 18, color: theme.colorScheme.error),
+          leadingIcon: Icon(
+            Icons.delete_outline,
+            size: 18,
+            color: theme.colorScheme.error,
+          ),
           child: Text(l.deleteProject),
           onPressed: () async {
             if (HardwareKeyboard.instance.isShiftPressed ||
                 await _confirm(
-                    context,
-                    l10n(context)
-                        .deleteProjectConfirm(project.name))) {
+                  context,
+                  l10n(context).deleteProjectConfirm(project.name),
+                )) {
               state.deleteProject(project.id);
             }
           },
@@ -365,8 +313,11 @@ class _ProjectOptionsMenu extends StatelessWidget {
       builder: (context, controller, child) {
         return IconButton(
           tooltip: l.options,
-          icon: Icon(Icons.more_vert,
-              size: 18, color: theme.colorScheme.onSurfaceVariant),
+          icon: Icon(
+            Icons.more_vert,
+            size: 18,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
           onPressed: () {
             if (controller.isOpen) {
               controller.close();

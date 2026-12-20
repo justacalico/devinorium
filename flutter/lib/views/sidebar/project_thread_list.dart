@@ -1,13 +1,17 @@
 part of '../sidebar.dart';
 
-/// A combined list of projects, each expandable to show its threads.
+/// Main list of projects, or the open project's threads.
 class _ProjectThreadList extends StatefulWidget {
   final String searchQuery;
   final _ThreadStatusFilter statusFilter;
+  final int? openProjectId;
+  final ValueChanged<int> onOpenProject;
 
   const _ProjectThreadList({
     this.searchQuery = '',
     this.statusFilter = _ThreadStatusFilter.all,
+    this.openProjectId,
+    required this.onOpenProject,
   });
 
   @override
@@ -15,41 +19,56 @@ class _ProjectThreadList extends StatefulWidget {
 }
 
 class _ProjectThreadListState extends State<_ProjectThreadList> {
-  final Set<int> _expandedIds = {};
-  final Set<int> _showAllProjectIds = {};
-  int? _lastActiveProjectId;
-  String? _lastActiveThreadId;
   Timer? _pollTimer;
-  final ScrollController _scrollController = ScrollController();
+  final ScrollController _projectScroll = ScrollController();
+  final ScrollController _threadScroll = ScrollController();
   static const _loadMoreThreshold = 200.0;
 
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_onScroll);
-    _pollTimer = Timer.periodic(
-      const Duration(seconds: 5),
-      (_) {
-        if (mounted) context.read<AppState>().refreshRunningThreads();
-      },
-    );
+    _projectScroll.addListener(_onProjectScroll);
+    _threadScroll.addListener(_onThreadScroll);
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted) context.read<AppState>().refreshRunningThreads();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<AppState>().refreshRunningThreads();
+    });
+    _scheduleProjectThreadLoad(widget.openProjectId);
+  }
+
+  @override
+  void didUpdateWidget(_ProjectThreadList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.openProjectId != oldWidget.openProjectId) {
+      if (_threadScroll.hasClients) _threadScroll.jumpTo(0);
+      _scheduleProjectThreadLoad(widget.openProjectId);
+    }
+  }
+
+  void _scheduleProjectThreadLoad(int? projectId) {
+    if (projectId == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.openProjectId != projectId) return;
+      context.read<AppState>().loadMoreProjectThreads(projectId);
     });
   }
 
   @override
   void dispose() {
     _pollTimer?.cancel();
-    _scrollController.removeListener(_onScroll);
-    _scrollController.dispose();
+    _projectScroll.removeListener(_onProjectScroll);
+    _threadScroll.removeListener(_onThreadScroll);
+    _projectScroll.dispose();
+    _threadScroll.dispose();
     super.dispose();
   }
 
-  void _onScroll() {
-    if (!_scrollController.hasClients) return;
+  void _onProjectScroll() {
+    if (!_projectScroll.hasClients) return;
     final state = context.read<AppState>();
-    final pos = _scrollController.position;
+    final pos = _projectScroll.position;
     if (state.hasMoreProjects &&
         !state.isLoadingMoreProjects &&
         pos.pixels >= pos.maxScrollExtent - _loadMoreThreshold) {
@@ -57,32 +76,16 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
     }
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void _onThreadScroll() {
+    if (!_threadScroll.hasClients) return;
+    final projectId = widget.openProjectId;
+    if (projectId == null) return;
     final state = context.read<AppState>();
-    final activeProjectId = state.activeProjectId;
-    final activeThreadId = state.activeThreadId;
-    final threads = state.threads;
-    final projects = state.projects;
-
-    _expandedIds.removeWhere((id) => !projects.any((p) => p.id == id));
-    _showAllProjectIds.removeWhere((id) => !projects.any((p) => p.id == id));
-
-    if (activeThreadId != _lastActiveThreadId ||
-        activeProjectId != _lastActiveProjectId) {
-      _lastActiveThreadId = activeThreadId;
-      _lastActiveProjectId = activeProjectId;
-
-      if (activeThreadId != null) {
-        final projectId = _projectIdForThread(threads, activeThreadId) ??
-            activeProjectId;
-        if (projectId != null &&
-            !_expandedIds.contains(projectId) &&
-            projects.any((p) => p.id == projectId)) {
-          _expandedIds.add(projectId);
-        }
-      }
+    final pos = _threadScroll.position;
+    if (state.hasMoreProjectThreads(projectId) &&
+        !state.isLoadingMoreProjectThreads(projectId) &&
+        pos.pixels >= pos.maxScrollExtent - _loadMoreThreshold) {
+      state.loadMoreProjectThreads(projectId);
     }
   }
 
@@ -91,16 +94,19 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
     final query = widget.searchQuery.trim().toLowerCase();
     final state = context.read<AppState>();
 
-    return Selector<AppState, ({
-      List<Project> projects,
-      List<Thread> threads,
-      String? activeThreadId,
-      bool hasMoreProjects,
-      bool isLoadingMoreProjects,
-      int? selectedGroupId,
-      List<ProjectGroup> groups,
-      String statusDigest,
-    })>(
+    return Selector<
+      AppState,
+      ({
+        List<Project> projects,
+        List<Thread> threads,
+        String? activeThreadId,
+        bool hasMoreProjects,
+        bool isLoadingMoreProjects,
+        int? selectedGroupId,
+        List<ProjectGroup> groups,
+        String statusDigest,
+      })
+    >(
       selector: (_, s) => (
         projects: s.projects,
         threads: s.threads,
@@ -119,11 +125,9 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
                   .join('|'),
       ),
       builder: (context, model, _) {
-        // A selection that no longer exists (deleted by another session)
-        // falls back to showing every project. The uncategorized sentinel
-        // is a built-in filter, so it never goes stale.
         final selectedGroupId = model.selectedGroupId;
-        final groupId = selectedGroupId == kUncategorizedProjectGroupId ||
+        final groupId =
+            selectedGroupId == kUncategorizedProjectGroupId ||
                 model.groups.any((g) => g.id == selectedGroupId)
             ? selectedGroupId
             : null;
@@ -134,19 +138,6 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
             : model.projects.where((p) => p.groupId == groupId).toList();
         final threads = model.threads;
         final activeThreadId = model.activeThreadId;
-
-        if (projects.isEmpty) {
-          // No projects at all gets the plain empty state, whatever the
-          // active filter is.
-          if (groupId != null && model.projects.isNotEmpty) {
-            return _EmptyGroup(
-              message: groupId == kUncategorizedProjectGroupId
-                  ? l10n(context).uncategorizedEmpty
-                  : l10n(context).groupEmpty,
-            );
-          }
-          return const _NoProjects();
-        }
 
         final threadsByProject = <int, List<Thread>>{};
         for (final t in threads) {
@@ -174,6 +165,42 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
           threadsByProject.removeWhere((_, list) => list.isEmpty);
         }
 
+        final openId = widget.openProjectId;
+        if (openId != null) {
+          Project? openProject;
+          for (final project in model.projects) {
+            if (project.id == openId) {
+              openProject = project;
+              break;
+            }
+          }
+          if (openProject != null) {
+            final projectThreads = _threadsForProject(
+              threadsByProject[openId] ?? const [],
+              query,
+            );
+            return _OpenProjectThreads(
+              project: openProject,
+              threads: projectThreads,
+              activeThreadId: activeThreadId,
+              scrollController: _threadScroll,
+              emptyIsFilter: query.isNotEmpty || statusFiltering,
+              onThreadTap: (id) => state.openThread(id),
+            );
+          }
+        }
+
+        if (projects.isEmpty) {
+          if (groupId != null && model.projects.isNotEmpty) {
+            return _EmptyGroup(
+              message: groupId == kUncategorizedProjectGroupId
+                  ? l10n(context).uncategorizedEmpty
+                  : l10n(context).groupEmpty,
+            );
+          }
+          return const _NoProjects();
+        }
+
         var visibleProjects = _filterProjects(
           projects,
           threadsByProject,
@@ -184,11 +211,6 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
               .where((p) => threadsByProject.containsKey(p.id))
               .toList();
         }
-        final visibleThreadsByProject = _filterThreads(
-          visibleProjects,
-          threadsByProject,
-          query,
-        );
 
         if (visibleProjects.isEmpty) {
           return const _NoSearchResults();
@@ -198,36 +220,22 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
           children: [
             Expanded(
               child: ReorderableListView.builder(
-                scrollController: _scrollController,
+                scrollController: _projectScroll,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 buildDefaultDragHandles: false,
                 onReorderItem: _onReorder,
                 itemCount: visibleProjects.length,
                 itemBuilder: (context, index) {
                   final p = visibleProjects[index];
-                  final projectThreads = visibleThreadsByProject[p.id] ?? [];
-                  final isExpanded = query.isNotEmpty ||
-                      statusFiltering ||
-                      _expandedIds.contains(p.id);
-                  final showAll = query.isNotEmpty ||
-                      statusFiltering ||
-                      _showAllProjectIds.contains(p.id);
-
-                  return _ProjectExpandableTile(
+                  return _ProjectTile(
                     key: ValueKey(p.id),
                     index: index,
                     project: p,
-                    threads: projectThreads,
-                    isExpanded: isExpanded,
-                    showAll: showAll,
-                    activeThreadId: activeThreadId,
-                    onToggle: () => _onToggle(p.id),
+                    onOpen: () => widget.onOpenProject(p.id),
                     onNewThread: () {
                       state.closeSidebar();
                       state.createNewThread(projectId: p.id);
                     },
-                    onThreadTap: (id) => state.openThread(id),
-                    onShowMore: () => _onShowMore(p.id),
                     reorderEnabled:
                         query.isEmpty && groupId == null && !statusFiltering,
                   );
@@ -255,6 +263,11 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
     );
   }
 
+  List<Thread> _threadsForProject(List<Thread> threads, String query) {
+    if (query.isEmpty) return threads;
+    return threads.where((t) => t.title.toLowerCase().contains(query)).toList();
+  }
+
   List<Project> _filterProjects(
     List<Project> projects,
     Map<int, List<Thread>> threadsByProject,
@@ -269,39 +282,8 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
         return true;
       }
       final projectThreads = threadsByProject[p.id] ?? [];
-      return projectThreads.any(
-        (t) => t.title.toLowerCase().contains(query),
-      );
+      return projectThreads.any((t) => t.title.toLowerCase().contains(query));
     }).toList();
-  }
-
-  Map<int, List<Thread>> _filterThreads(
-    List<Project> visibleProjects,
-    Map<int, List<Thread>> threadsByProject,
-    String query,
-  ) {
-    final result = <int, List<Thread>>{};
-    for (final p in visibleProjects) {
-      final list = threadsByProject[p.id] ?? [];
-      if (query.isEmpty) {
-        result[p.id] = list;
-        continue;
-      }
-
-      final projectMatches =
-          p.name.toLowerCase().contains(query) ||
-          p.path.toLowerCase().contains(query) ||
-          (p.isRepo && p.gitBranch.toLowerCase().contains(query));
-
-      if (projectMatches) {
-        result[p.id] = list;
-      } else {
-        result[p.id] = list
-            .where((t) => t.title.toLowerCase().contains(query))
-            .toList();
-      }
-    }
-    return result;
   }
 
   void _onReorder(int oldIndex, int newIndex) {
@@ -318,32 +300,73 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
     ids.insert(newIndex, moved);
     state.reorderProjects(ids);
   }
+}
 
-  void _onToggle(int id) {
-    final state = context.read<AppState>();
-    if (_expandedIds.contains(id)) {
-      setState(() {
-        _expandedIds.remove(id);
-      });
-    } else {
-      setState(() {
-        _expandedIds.add(id);
-      });
-      state.selectProject(id);
-    }
-  }
+class _OpenProjectThreads extends StatelessWidget {
+  final Project project;
+  final List<Thread> threads;
+  final String? activeThreadId;
+  final ScrollController scrollController;
+  final bool emptyIsFilter;
+  final ValueChanged<String> onThreadTap;
 
-  void _onShowMore(int id) {
-    setState(() {
-      _showAllProjectIds.add(id);
-    });
-  }
+  const _OpenProjectThreads({
+    required this.project,
+    required this.threads,
+    required this.activeThreadId,
+    required this.scrollController,
+    required this.emptyIsFilter,
+    required this.onThreadTap,
+  });
 
-  int? _projectIdForThread(List<Thread> threads, String threadId) {
-    for (final t in threads) {
-      if (t.id == threadId) return t.projectId;
-    }
-    return null;
+  @override
+  Widget build(BuildContext context) {
+    return Selector<AppState, ({bool hasMore, bool isLoading})>(
+      selector: (_, s) => (
+        hasMore: s.hasMoreProjectThreads(project.id),
+        isLoading: s.isLoadingMoreProjectThreads(project.id),
+      ),
+      builder: (context, status, _) {
+        if (threads.isEmpty) {
+          return Column(
+            children: [
+              Expanded(
+                child: emptyIsFilter
+                    ? const _NoSearchResults()
+                    : const Center(child: _NoThreads()),
+              ),
+              if (status.hasMore)
+                TextButton(
+                  onPressed: status.isLoading
+                      ? null
+                      : () => context.read<AppState>().loadMoreProjectThreads(
+                          project.id,
+                        ),
+                  child: status.isLoading
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(l10n(context).loadMore),
+                ),
+            ],
+          );
+        }
+        return ListView(
+          controller: scrollController,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          children: [
+            _ProjectThreadTree(
+              project: project,
+              threads: threads,
+              activeThreadId: activeThreadId,
+              onThreadTap: onThreadTap,
+            ),
+          ],
+        );
+      },
+    );
   }
 }
 
@@ -361,8 +384,9 @@ class _EmptyGroup extends StatelessWidget {
         child: Text(
           message,
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
     );
@@ -382,8 +406,9 @@ class _NoSearchResults extends StatelessWidget {
         child: Text(
           l.noSearchResults,
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
     );

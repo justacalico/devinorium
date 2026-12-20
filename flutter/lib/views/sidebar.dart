@@ -169,6 +169,72 @@ class _SidebarState extends State<Sidebar> {
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
   _ThreadStatusFilter _statusFilter = _ThreadStatusFilter.all;
+  int? _enteredProjectId;
+  bool _onMain = false;
+  String? _seenThreadId;
+
+  int? _resolveBrowse(AppState state) {
+    final threadId = state.activeThreadId;
+    if (threadId != null && threadId != _seenThreadId) {
+      final projectId = _projectIdForThread(state, threadId);
+      if (projectId != null) return projectId;
+    }
+    if (_onMain) return null;
+    final entered = _enteredProjectId;
+    if (entered != null && state.projects.any((p) => p.id == entered)) {
+      return entered;
+    }
+    if (threadId != null) return _projectIdForThread(state, threadId);
+    return null;
+  }
+
+  int? _projectIdForThread(AppState state, String threadId) {
+    int? projectId;
+    for (final thread in state.threads) {
+      if (thread.id == threadId) {
+        projectId = thread.projectId;
+        break;
+      }
+    }
+    projectId ??= state.activeProjectId;
+    if (projectId == null || projectId == 0) return null;
+    if (!state.projects.any((p) => p.id == projectId)) return null;
+    return projectId;
+  }
+
+  void _commitBrowse(
+    String? activeThreadId,
+    int? browsingProjectId,
+    int? followedProjectId,
+  ) {
+    if (activeThreadId != _seenThreadId) {
+      _seenThreadId = activeThreadId;
+      if (followedProjectId != null) {
+        _onMain = false;
+        _enteredProjectId = followedProjectId;
+      }
+    }
+    if (_enteredProjectId != null &&
+        browsingProjectId != _enteredProjectId &&
+        followedProjectId == null) {
+      _enteredProjectId = browsingProjectId;
+    }
+  }
+
+  void _openProject(int id) {
+    setState(() {
+      _onMain = false;
+      _enteredProjectId = id;
+    });
+    context.read<AppState>().selectProject(id);
+  }
+
+  void _backToMain() {
+    setState(() {
+      _onMain = true;
+      _enteredProjectId = null;
+    });
+  }
 
   @override
   void initState() {
@@ -252,19 +318,52 @@ class _SidebarState extends State<Sidebar> {
               bool hasServer,
               bool localActive,
               bool groupsUnsupported,
+              String? activeThreadId,
+              int? browsingProjectId,
+              String? browsingProjectName,
             })
           >(
-            selector: (_, state) => (
-              page: state.page,
-              filesPanelOpen: state.filesPanelOpen,
-              gitPanelOpen: state.gitPanelOpen,
-              user: state.user,
-              hasServer: state.multiServerState.hasAnyServer,
-              localActive:
-                  state.multiServerState.activeProfile?.isLocal ?? false,
-              groupsUnsupported: state.projectGroupsUnsupported,
-            ),
+            selector: (_, state) {
+              final browsingProjectId = _resolveBrowse(state);
+              String? browsingProjectName;
+              if (browsingProjectId != null) {
+                for (final project in state.projects) {
+                  if (project.id == browsingProjectId) {
+                    browsingProjectName = project.name;
+                    break;
+                  }
+                }
+              }
+              return (
+                page: state.page,
+                filesPanelOpen: state.filesPanelOpen,
+                gitPanelOpen: state.gitPanelOpen,
+                user: state.user,
+                hasServer: state.multiServerState.hasAnyServer,
+                localActive:
+                    state.multiServerState.activeProfile?.isLocal ?? false,
+                groupsUnsupported: state.projectGroupsUnsupported,
+                activeThreadId: state.activeThreadId,
+                browsingProjectId: browsingProjectName == null
+                    ? null
+                    : browsingProjectId,
+                browsingProjectName: browsingProjectName,
+              );
+            },
             builder: (context, model, _) {
+              final threadId = model.activeThreadId;
+              int? followedProjectId;
+              if (threadId != null && threadId != _seenThreadId) {
+                followedProjectId = _projectIdForThread(
+                  context.read<AppState>(),
+                  threadId,
+                );
+              }
+              _commitBrowse(
+                threadId,
+                model.browsingProjectId,
+                followedProjectId,
+              );
               final user = model.user;
               final username = user?.username ?? '';
               final avatar = username.isNotEmpty
@@ -275,38 +374,71 @@ class _SidebarState extends State<Sidebar> {
                   widget.embedTools && !isSettings && model.filesPanelOpen;
               final gitOpen =
                   widget.embedTools && !isSettings && model.gitPanelOpen;
+              final inProject =
+                  model.browsingProjectId != null &&
+                  !isSettings &&
+                  !filesOpen &&
+                  !gitOpen;
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (!isSettings) const _AppTitle(),
                   if (isSettings) const _SettingsHeader(),
-                  if (!isSettings) const _ModeSwitch(),
-                  const _ServerSwitcher(),
+                  if (!isSettings && !inProject) const _ModeSwitch(),
+                  if (!inProject) const _ServerSwitcher(),
                   if (!isSettings && !filesOpen && !gitOpen) ...[
                     _SearchField(
                       controller: _searchController,
                       focusNode: _searchFocus,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                      child: Row(
-                        children: [
-                          if (!model.groupsUnsupported) ...[
-                            const Expanded(child: _GroupFilter()),
-                            const SizedBox(width: 8),
-                          ],
-                          Expanded(
-                            child: _StatusFilter(
-                              value: _statusFilter,
-                              onChanged: (f) =>
-                                  setState(() => _statusFilter = f),
+                    if (!inProject) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        child: Row(
+                          children: [
+                            if (!model.groupsUnsupported) ...[
+                              const Expanded(child: _GroupFilter()),
+                              const SizedBox(width: 8),
+                            ],
+                            Expanded(
+                              child: _StatusFilter(
+                                value: _statusFilter,
+                                onChanged: (f) =>
+                                    setState(() => _statusFilter = f),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    _ProjectsHeader(),
+                      _ProjectsHeader(),
+                    ] else
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _ProjectBackButton(
+                                projectName: model.browsingProjectName!,
+                                onPressed: _backToMain,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _StatusFilter(
+                                value: _statusFilter,
+                                onChanged: (f) =>
+                                    setState(() => _statusFilter = f),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (inProject)
+                      _ThreadsHeader(
+                        projectId: model.browsingProjectId!,
+                        projectName: model.browsingProjectName!,
+                      ),
                   ],
                   Expanded(
                     child: isSettings
@@ -318,6 +450,8 @@ class _SidebarState extends State<Sidebar> {
                         : _ProjectThreadList(
                             searchQuery: _searchController.text,
                             statusFilter: _statusFilter,
+                            openProjectId: model.browsingProjectId,
+                            onOpenProject: _openProject,
                           ),
                   ),
                   if (model.hasServer)
@@ -737,6 +871,98 @@ class _ProjectsHeader extends StatelessWidget {
             padding: const EdgeInsets.all(4),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ThreadsHeader extends StatelessWidget {
+  final int projectId;
+  final String projectName;
+
+  const _ThreadsHeader({required this.projectId, required this.projectName});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.read<AppState>();
+    final theme = Theme.of(context);
+    final l = l10n(context);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 8, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              l.threads.toUpperCase(),
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: () {
+              state.closeSidebar();
+              state.createNewThread(projectId: projectId);
+            },
+            icon: const Icon(Icons.add, size: 18),
+            tooltip: l.newThreadIn(projectName),
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.all(4),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProjectBackButton extends StatelessWidget {
+  final String projectName;
+  final VoidCallback onPressed;
+
+  const _ProjectBackButton({
+    required this.projectName,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l = l10n(context);
+
+    return Tooltip(
+      message: l.back,
+      child: Material(
+        color: theme.colorScheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const Key('sidebar_back'),
+          onTap: onPressed,
+          child: SizedBox(
+            height: 36,
+            child: Row(
+              children: [
+                const SizedBox(width: 10),
+                Icon(
+                  Icons.arrow_back,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    projectName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

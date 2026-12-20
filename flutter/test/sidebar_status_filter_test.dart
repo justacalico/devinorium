@@ -44,8 +44,7 @@ class _ThrowingClient extends BaseApiClient {
     Map<String, String> fields = const {},
     List<({String filename, String mime, Uint8List bytes})> attachments =
         const [],
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
   @override
   Future<Map<String, dynamic>> post(String path, [Object? body]) =>
       throw UnimplementedError();
@@ -66,8 +65,7 @@ class _ThrowingClient extends BaseApiClient {
     String path,
     Map<String, String> fields,
     List<({String filename, String mime, Uint8List bytes})> files,
-  ) =>
-      throw UnimplementedError();
+  ) => throw UnimplementedError();
   @override
   Stream<SseEvent> sendStream({
     required String path,
@@ -79,8 +77,7 @@ class _ThrowingClient extends BaseApiClient {
     List<PathRef> contextPaths = const [],
     List<String> referencedThreadIds = const [],
     List<int> machineIds = const [],
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
 }
 
 class _FakeApiService extends ApiService {
@@ -204,11 +201,16 @@ void main() {
     await _openDrawer(tester);
     await _selectFilter(tester, 'running');
 
+    expect(find.text('p1'), findsOneWidget);
+    expect(find.text('p2'), findsNothing);
+    expect(find.text('Thread run'), findsNothing);
+
+    await tester.tap(find.text('p1'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Thread run'), findsOneWidget);
     expect(find.text('Thread done'), findsNothing);
     expect(find.text('Thread fail'), findsNothing);
-    // Project 2 has no running threads, so it drops out entirely.
-    expect(find.text('p2'), findsNothing);
   });
 
   testWidgets('Done filter keeps completed threads across projects', (
@@ -222,10 +224,26 @@ void main() {
     await _openDrawer(tester);
     await _selectFilter(tester, 'done');
 
+    expect(find.text('p1'), findsOneWidget);
+    expect(find.text('p2'), findsOneWidget);
+    expect(find.text('Thread done'), findsNothing);
+    expect(find.text('Thread other'), findsNothing);
+
+    await tester.tap(find.text('p1'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Thread done'), findsOneWidget);
-    expect(find.text('Thread other'), findsOneWidget);
+    expect(find.text('Thread other'), findsNothing);
     expect(find.text('Thread run'), findsNothing);
     expect(find.text('Thread fail'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('sidebar_back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('p2'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Thread other'), findsOneWidget);
+    expect(find.text('Thread done'), findsNothing);
   });
 
   testWidgets('Failed filter keeps only failed threads', (tester) async {
@@ -236,6 +254,12 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await _openDrawer(tester);
     await _selectFilter(tester, 'failed');
+
+    expect(find.text('p2'), findsNothing);
+    expect(find.text('Thread fail'), findsNothing);
+
+    await tester.tap(find.text('p1'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Thread fail'), findsOneWidget);
     expect(find.text('Thread run'), findsNothing);
@@ -250,6 +274,8 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await _openDrawer(tester);
     await _selectFilter(tester, 'running');
+    await tester.tap(find.text('p1'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Thread run'), findsOneWidget);
 
