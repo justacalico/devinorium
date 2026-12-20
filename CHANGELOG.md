@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.120.0 - 2026-12-20
+#### Features
+- 添加可拖拽的面板布局 - (36c1f1a) - HttpAnimations
+
+- - -
+
 ## v0.119.0 - 2026-12-20
 #### Features
 - 内嵌 Noto Sans SC 中文字体 - (5ead164) - HttpAnimations
