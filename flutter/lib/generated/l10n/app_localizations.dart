@@ -1736,18 +1736,6 @@ abstract class AppLocalizations {
   /// **'Applied to new threads'**
   String get defaultPermissionLevelHint;
 
-  /// Label for the settings dropdown picking where new threads run
-  ///
-  /// In en, this message translates to:
-  /// **'New thread workspace'**
-  String get newThreadWorkspace;
-
-  /// Hint under the new thread workspace setting
-  ///
-  /// In en, this message translates to:
-  /// **'Local uses the project folder. Worktree uses an isolated copy.'**
-  String get newThreadWorkspaceHint;
-
   /// No description provided for @preview.
   ///
   /// In en, this message translates to:
@@ -2111,38 +2099,8 @@ abstract class AppLocalizations {
   /// No description provided for @worktreeBranchLocked.
   ///
   /// In en, this message translates to:
-  /// **'Switch the run mode back to local to change branches'**
+  /// **'This thread is on a worktree, so the main checkout cannot be switched'**
   String get worktreeBranchLocked;
-
-  /// No description provided for @envModeTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Run mode'**
-  String get envModeTooltip;
-
-  /// No description provided for @localMode.
-  ///
-  /// In en, this message translates to:
-  /// **'Local'**
-  String get localMode;
-
-  /// No description provided for @localModeShort.
-  ///
-  /// In en, this message translates to:
-  /// **'local'**
-  String get localModeShort;
-
-  /// No description provided for @worktreeMode.
-  ///
-  /// In en, this message translates to:
-  /// **'Worktree'**
-  String get worktreeMode;
-
-  /// No description provided for @worktreeModeShort.
-  ///
-  /// In en, this message translates to:
-  /// **'worktree'**
-  String get worktreeModeShort;
 
   /// No description provided for @git.
   ///

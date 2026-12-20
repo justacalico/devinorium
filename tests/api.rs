@@ -8742,7 +8742,7 @@ async fn thread_create_with_git_context() {
 }
 
 #[tokio::test]
-async fn thread_create_defaults_env_mode_to_worktree() {
+async fn thread_create_uses_local_for_non_git_project() {
     let (app, _db) = make_app().await;
     let cookie = login(&app).await;
     let pid = create_project(&app, &cookie).await;
@@ -8760,15 +8760,45 @@ async fn thread_create_defaults_env_mode_to_worktree() {
     assert_eq!(resp.status(), StatusCode::CREATED);
     let body = body_str(resp.into_body()).await;
     let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["env_mode"], "local");
+}
+
+#[tokio::test]
+async fn thread_create_uses_worktree_for_git_repo() {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    init_git_repo(&repo);
+    let pid = create_git_project(&app, &cookie, &repo).await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/threads",
+            &cookie,
+            &format!(r#"{{"project_id":{pid},"title":"git-default"}}"#),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
     assert_eq!(v["env_mode"], "worktree");
 }
 
 #[tokio::test]
 async fn worktree_mode_downgrades_to_local_for_non_git_project_on_send() {
-    let (app, _db) = make_app().await;
+    let (app, db) = make_app().await;
     let cookie = login(&app).await;
     let pid = create_project(&app, &cookie).await;
     let tid = make_thread(&app, &cookie, pid, "default-non-git").await;
+    sqlx::query("UPDATE threads SET env_mode = 'worktree' WHERE id = ?")
+        .bind(&tid)
+        .execute(db.pool())
+        .await
+        .unwrap();
 
     let events = send_prompt(&app, &cookie, &tid, "hello").await;
     assert!(events.contains(r#""env_mode":"local""#), "body: {events}");
@@ -8828,34 +8858,17 @@ async fn worktree_mode_downgrades_to_local_for_non_git_project_on_resend() {
     assert_eq!(resp.status(), StatusCode::OK);
     let body = body_str(resp.into_body()).await;
     let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
-    assert_eq!(v["thread"]["env_mode"], "worktree");
+    assert_eq!(v["thread"]["env_mode"], "local");
 
-    let resp = app
-        .clone()
-        .oneshot(authed(
-            "PATCH",
-            &format!("/api/threads/{tid}"),
-            &cookie,
-            r#"{"env_mode":"local"}"#,
-        ))
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
     send_prompt(&app, &cookie, &tid, "hello").await;
     let msgs = db.list_messages(&tid).await.unwrap();
     let user_id = msgs.iter().find(|m| m.role == "user").unwrap().id;
 
-    let resp = app
-        .clone()
-        .oneshot(authed(
-            "PATCH",
-            &format!("/api/threads/{tid}"),
-            &cookie,
-            r#"{"env_mode":"worktree"}"#,
-        ))
+    sqlx::query("UPDATE threads SET env_mode = 'worktree' WHERE id = ?")
+        .bind(&tid)
+        .execute(db.pool())
         .await
         .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
 
     let resp = resend_message(&app, &cookie, &tid, user_id, &[]).await;
     assert_eq!(resp.status(), StatusCode::OK);
@@ -8879,7 +8892,7 @@ async fn worktree_mode_downgrades_to_local_for_thread_without_project_on_send() 
     let cookie = login(&app).await;
     let pid = create_project(&app, &cookie).await;
     let tid = make_thread(&app, &cookie, pid, "default-no-project").await;
-    sqlx::query("UPDATE threads SET project_id = NULL WHERE id = ?")
+    sqlx::query("UPDATE threads SET project_id = NULL, env_mode = 'worktree' WHERE id = ?")
         .bind(&tid)
         .execute(db.pool())
         .await
@@ -8900,10 +8913,14 @@ async fn worktree_mode_downgrades_to_local_for_thread_without_project_on_send() 
 }
 
 #[tokio::test]
-async fn thread_create_uses_configured_default_env_mode() {
+async fn thread_create_ignores_user_default_env_mode() {
     let (app, _db) = make_app().await;
     let cookie = login(&app).await;
-    let pid = create_project(&app, &cookie).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    init_git_repo(&repo);
+    let git_pid = create_git_project(&app, &cookie, &repo).await;
+    let local_pid = create_project(&app, &cookie).await;
 
     let resp = app
         .clone()
@@ -8923,7 +8940,34 @@ async fn thread_create_uses_configured_default_env_mode() {
             "POST",
             "/api/threads",
             &cookie,
-            &format!(r#"{{"project_id":{pid},"title":"default-local"}}"#),
+            &format!(r#"{{"project_id":{git_pid},"title":"git-ignores-default"}}"#),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["env_mode"], "worktree");
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/auth/me",
+            &cookie,
+            r#"{"default_thread_env_mode":"worktree"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/threads",
+            &cookie,
+            &format!(r#"{{"project_id":{local_pid},"title":"local-ignores-default"}}"#),
         ))
         .await
         .unwrap();
@@ -8934,7 +8978,7 @@ async fn thread_create_uses_configured_default_env_mode() {
 }
 
 #[tokio::test]
-async fn thread_create_accepts_worktree_env_mode() {
+async fn thread_create_ignores_client_env_mode() {
     let (app, _db) = make_app().await;
     let cookie = login(&app).await;
     let pid = create_project(&app, &cookie).await;
@@ -8952,11 +8996,11 @@ async fn thread_create_accepts_worktree_env_mode() {
     assert_eq!(resp.status(), StatusCode::CREATED);
     let body = body_str(resp.into_body()).await;
     let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
-    assert_eq!(v["env_mode"], "worktree");
+    assert_eq!(v["env_mode"], "local");
 }
 
 #[tokio::test]
-async fn thread_rejects_invalid_env_mode() {
+async fn thread_create_ignores_invalid_env_mode() {
     let (app, _db) = make_app().await;
     let cookie = login(&app).await;
     let pid = create_project(&app, &cookie).await;
@@ -8971,7 +9015,73 @@ async fn thread_rejects_invalid_env_mode() {
         ))
         .await
         .unwrap();
-    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["env_mode"], "local");
+}
+
+#[tokio::test]
+async fn thread_patch_ignores_env_mode() {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+    let pid = create_project(&app, &cookie).await;
+    let tid = make_thread(&app, &cookie, pid, "patch-env").await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            &format!("/api/threads/{tid}"),
+            &cookie,
+            r#"{"env_mode":"worktree"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", &format!("/api/threads/{tid}"), &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["thread"]["env_mode"], "local");
+}
+
+#[tokio::test]
+async fn thread_patch_ignores_env_mode_on_git_repo() {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    init_git_repo(&repo);
+    let pid = create_git_project(&app, &cookie, &repo).await;
+    let tid = make_thread(&app, &cookie, pid, "patch-git-env").await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            &format!("/api/threads/{tid}"),
+            &cookie,
+            r#"{"env_mode":"local"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", &format!("/api/threads/{tid}"), &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["thread"]["env_mode"], "worktree");
 }
 
 #[tokio::test]
@@ -9598,79 +9708,7 @@ async fn project_delete_removes_thread_worktrees() {
 }
 
 #[tokio::test]
-async fn thread_local_mode_detects_agent_created_worktree() {
-    // The agent runs shell commands from the project's working directory and
-    // may run `git worktree add` on its own. The backend should notice the new
-    // worktree after the run, associate the thread with it, and flip it to
-    // worktree mode so the indicator and future prompts follow it.
-    let (app, _db) = make_app_with_provider(Arc::new(WorktreeCreatingProvider)).await;
-    let cookie = login(&app).await;
-    let tmp = tempfile::tempdir().unwrap();
-    let repo = tmp.path().join("repo");
-    init_git_repo(&repo);
-    let pid = create_git_project(&app, &cookie, &repo).await;
-
-    let resp = app
-        .clone()
-        .oneshot(authed(
-            "POST",
-            "/api/threads",
-            &cookie,
-            &format!(r#"{{"project_id":{pid},"title":"agent-wt","env_mode":"local"}}"#),
-        ))
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::CREATED);
-    let body = body_str(resp.into_body()).await;
-    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
-    let tid = v["id"].as_str().unwrap();
-
-    let boundary = "----agentwt";
-    let body = format!(
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nmake a worktree\r\n--{boundary}--\r\n"
-    );
-    let resp = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri(format!("/api/threads/{tid}/send/stream"))
-                .header(header::HOST, "localhost")
-                .header(header::ORIGIN, "http://localhost")
-                .header("cookie", &cookie)
-                .header(
-                    "content-type",
-                    format!("multipart/form-data; boundary={boundary}"),
-                )
-                .body(Body::from(body))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    let body = body_str(resp.into_body()).await;
-    assert!(body.contains("event: done"), "body: {body}");
-
-    let resp = app
-        .clone()
-        .oneshot(authed("GET", &format!("/api/threads/{tid}"), &cookie, ""))
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    let body = body_str(resp.into_body()).await;
-    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
-    let thread = &v["thread"];
-    let worktree_path = thread["worktree_path"].as_str().unwrap();
-    assert!(!worktree_path.is_empty());
-    assert!(std::path::Path::new(worktree_path).exists());
-    assert_eq!(thread["env_mode"], "worktree");
-    assert_eq!(thread["branch"], "agent-wt");
-}
-
-#[tokio::test]
-async fn thread_local_mode_no_new_worktree_stays_local() {
-    // When the agent does not create a worktree, the thread should remain in
-    // local mode with no worktree path.
+async fn thread_git_repo_send_creates_worktree_even_when_client_asks_local() {
     let (app, _db) = make_app().await;
     let cookie = login(&app).await;
     let tmp = tempfile::tempdir().unwrap();
@@ -9684,17 +9722,18 @@ async fn thread_local_mode_no_new_worktree_stays_local() {
             "POST",
             "/api/threads",
             &cookie,
-            &format!(r#"{{"project_id":{pid},"title":"no-wt","env_mode":"local"}}"#),
+            &format!(r#"{{"project_id":{pid},"title":"asked-local","env_mode":"local"}}"#),
         ))
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::CREATED);
     let body = body_str(resp.into_body()).await;
     let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
-    let tid = v["id"].as_str().unwrap();
+    let tid = v["id"].as_str().unwrap().to_string();
+    assert_eq!(v["env_mode"], "worktree");
 
-    send_prompt(&app, &cookie, tid, "hello").await;
-    wait_for_run(&app, &cookie, tid, |b| {
+    send_prompt(&app, &cookie, &tid, "hello").await;
+    wait_for_run(&app, &cookie, &tid, |b| {
         b.contains(r#""status":"completed""#)
     })
     .await;
@@ -9706,8 +9745,11 @@ async fn thread_local_mode_no_new_worktree_stays_local() {
         .unwrap();
     let body = body_str(resp.into_body()).await;
     let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
-    assert_eq!(v["thread"]["env_mode"], "local");
-    assert!(v["thread"]["worktree_path"].is_null());
+    let thread = &v["thread"];
+    assert_eq!(thread["env_mode"], "worktree");
+    let worktree_path = thread["worktree_path"].as_str().unwrap();
+    assert!(!worktree_path.is_empty());
+    assert!(std::path::Path::new(worktree_path).exists());
 }
 
 #[tokio::test]

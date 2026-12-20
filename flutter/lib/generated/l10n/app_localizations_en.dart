@@ -955,13 +955,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get defaultPermissionLevelHint => 'Applied to new threads';
 
   @override
-  String get newThreadWorkspace => 'New thread workspace';
-
-  @override
-  String get newThreadWorkspaceHint =>
-      'Local uses the project folder. Worktree uses an isolated copy.';
-
-  @override
   String get preview => 'Preview';
 
   @override
@@ -1179,22 +1172,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get worktreeBranchLocked =>
-      'Switch the run mode back to local to change branches';
-
-  @override
-  String get envModeTooltip => 'Run mode';
-
-  @override
-  String get localMode => 'Local';
-
-  @override
-  String get localModeShort => 'local';
-
-  @override
-  String get worktreeMode => 'Worktree';
-
-  @override
-  String get worktreeModeShort => 'worktree';
+      'This thread is on a worktree, so the main checkout cannot be switched';
 
   @override
   String get git => 'Git';

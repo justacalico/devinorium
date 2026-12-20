@@ -154,18 +154,6 @@ class _BranchToolbarState extends State<BranchToolbar> {
                         : null,
                   ),
                 ],
-                const SizedBox(width: 8),
-                Flexible(
-                  child: _buildEnvModeButton(
-                    state: state,
-                    threadId: threadId,
-                    envMode: model.envMode,
-                    sending: model.sending,
-                    compact: compact,
-                    theme: theme,
-                    l: l,
-                  ),
-                ),
               ],
             );
           },
@@ -186,78 +174,6 @@ class _BranchToolbarState extends State<BranchToolbar> {
       if (w.path == path) return w;
     }
     return null;
-  }
-
-  Widget _buildEnvModeButton({
-    required AppState state,
-    required String threadId,
-    required String envMode,
-    required bool sending,
-    required bool compact,
-    required ThemeData theme,
-    required AppLocalizations l,
-  }) {
-    final active = envMode == 'worktree';
-    final foreground = active
-        ? theme.colorScheme.primary
-        : theme.colorScheme.onSurfaceVariant;
-    final label = active ? l.worktreeModeShort : l.localModeShort;
-
-    return PopupMenuButton<String>(
-      key: const Key('branch_toolbar_env_mode'),
-      enabled: !sending,
-      tooltip: l.envModeTooltip,
-      offset: const Offset(0, -4),
-      onSelected: (value) => _onEnvModeMenuSelected(state, threadId, value),
-      itemBuilder: (context) =>
-          _buildEnvModeMenuItems(currentMode: envMode, l: l, theme: theme),
-      child: _ToolbarButton(
-        icon: active ? Icons.fork_right : Icons.terminal,
-        label: label,
-        compact: compact,
-        foreground: foreground,
-        theme: theme,
-      ),
-    );
-  }
-
-  List<PopupMenuEntry<String>> _buildEnvModeMenuItems({
-    required String currentMode,
-    required AppLocalizations l,
-    required ThemeData theme,
-  }) {
-    return [
-      PopupMenuItem<String>(
-        enabled: false,
-        child: Text(
-          l.envModeTooltip,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-      const PopupMenuDivider(height: 8),
-      CheckedPopupMenuItem(
-        value: 'local',
-        checked: currentMode == 'local',
-        child: Text(l.localMode),
-      ),
-      CheckedPopupMenuItem(
-        value: 'worktree',
-        checked: currentMode == 'worktree',
-        child: Text(l.worktreeMode),
-      ),
-    ];
-  }
-
-  Future<void> _onEnvModeMenuSelected(
-    AppState state,
-    String threadId,
-    String value,
-  ) async {
-    if (value != 'local' && value != 'worktree') return;
-    await state.setThreadEnvMode(threadId, value);
   }
 
   Widget _buildBranchButton({
