@@ -9,9 +9,6 @@ import '../services/editor_launcher.dart';
 
 const _preferredEditorKey = 'devinorium_preferred_editor';
 
-/// Shared launcher so editor detection runs once per process.
-final EditorLauncher sharedEditorLauncher = EditorLauncherService();
-
 /// "Open in" split button for the thread header, ported from t3code's
 /// OpenInPicker: the main button opens the thread's working directory in the
 /// preferred editor, the chevron lists every detected editor plus the OS

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -143,7 +144,10 @@ class ThreadPage extends StatelessWidget {
               if (model.linkedMergeRequest != null)
                 LinkedMergeRequestChip(mr: model.linkedMergeRequest!),
               if (model.openInPath != null)
-                OpenInButton(path: model.openInPath!, launcher: openInLauncher),
+                OpenInButton(
+                  path: model.openInPath!,
+                  launcher: openInLauncher ?? state.editorLauncher,
+                ),
               if (model.activePlan != null)
                 IconButton(
                   tooltip: model.planOverlayVisible

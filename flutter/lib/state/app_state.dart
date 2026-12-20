@@ -15,6 +15,7 @@ import '../api/native_api_client.dart';
 import '../api/preloader_client.dart';
 import '../servers/multi_server_state.dart';
 import '../servers/server_profile.dart';
+import '../services/editor_launcher.dart';
 import '../services/local_server.dart';
 import '../services/multi_window.dart';
 import '../issue/github_issue_provider.dart';
@@ -133,6 +134,8 @@ class AppState extends AppStateBase
   @override
   final LocalServerController localServerManager;
 
+  final EditorLauncher editorLauncher;
+
   /// Open state for the agent-browser preview panel in the thread view.
   @override
   late final BrowserPanelStore browserPanelStore = BrowserPanelStore();
@@ -165,8 +168,10 @@ class AppState extends AppStateBase
     ApiService? api,
     VersionChecker? versionChecker,
     LocalServerController? localServerManager,
+    EditorLauncher? editorLauncher,
   }) : multiServerState = multiServerState ?? MultiServerState(),
-       localServerManager = localServerManager ?? LocalServerManager() {
+       localServerManager = localServerManager ?? LocalServerManager(),
+       editorLauncher = editorLauncher ?? sharedEditorLauncher {
     _versionChecker = versionChecker;
     this.multiServerState.addListener(notifyListeners);
     this.localServerManager.onExit = _onLocalServerExit;
@@ -249,9 +254,11 @@ class AppState extends AppStateBase
     LocalServerController? localServerManager,
     NotificationService? notifications,
     MultiWindowStore? multiWindow,
+    EditorLauncher? editorLauncher,
   }) : multiServerState = multiServerState ?? MultiServerState(),
        localServerManager =
-           localServerManager ?? LocalServerManager.disabled() {
+           localServerManager ?? LocalServerManager.disabled(),
+       editorLauncher = editorLauncher ?? sharedEditorLauncher {
     this.multiServerState.addListener(notifyListeners);
     this.localServerManager.onExit = _onLocalServerExit;
     _versionChecker = versionChecker ?? _NoNetworkVersionChecker();
