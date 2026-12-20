@@ -10227,6 +10227,11 @@ async fn git_connections_routes_require_owner() {
         ),
         (
             "POST",
+            "/api/git-connections/gitlab/pipelines/cancel",
+            r#"{"project":"g/p","pipeline_id":42}"#,
+        ),
+        (
+            "POST",
             "/api/git-connections/gitlab/merge-requests/actions",
             r#"{"project":"g/p","iid":1,"action":"merge"}"#,
         ),
@@ -10392,6 +10397,57 @@ async fn git_connections_gitlab_pipelines_rejects_invalid_iid() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn git_connections_gitlab_cancel_pipeline_accepts_valid_request() {
+    let (mut state, _db) = app_state().await;
+    let home = state.config.home_dir.clone();
+    let glab = write_echoing_glab(&home);
+    state.git_remote = Arc::new(GitRemoteService::with_glab_bin(home, Some(glab)));
+
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/git-connections/gitlab/pipelines/cancel",
+            &cookie,
+            r#"{"project":"group/project","pipeline_id":42,"hostname":"gitlab.example.com"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn git_connections_gitlab_cancel_pipeline_rejects_invalid_input() {
+    let (mut state, _db) = app_state().await;
+    let home = state.config.home_dir.clone();
+    let glab = write_echoing_glab(&home);
+    state.git_remote = Arc::new(GitRemoteService::with_glab_bin(home, Some(glab)));
+
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    for body in [
+        r#"{"project":"","pipeline_id":42}"#,
+        r#"{"project":"group/project","pipeline_id":0}"#,
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(authed(
+                "POST",
+                "/api/git-connections/gitlab/pipelines/cancel",
+                &cookie,
+                body,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{body}");
+    }
 }
 
 #[tokio::test]
@@ -17297,6 +17353,11 @@ async fn git_connections_github_routes_require_owner() {
         ),
         (
             "POST",
+            "/api/git-connections/github/pipelines/cancel",
+            r#"{"project":"o/r","pipeline_id":42}"#,
+        ),
+        (
+            "POST",
             "/api/git-connections/github/merge-requests/actions",
             r#"{"project":"o/r","iid":1,"action":"merge"}"#,
         ),
@@ -17416,6 +17477,57 @@ async fn git_connections_github_pipelines_jobs_and_logs() {
     assert_eq!(v["job"]["id"], 101);
     assert_eq!(v["job"]["status"], "success");
     assert!(v["trace"].as_str().unwrap().contains("all good"));
+}
+
+#[tokio::test]
+async fn git_connections_github_cancel_pipeline_accepts_valid_request() {
+    let (mut state, _db) = app_state().await;
+    let home = state.config.home_dir.clone();
+    let gh = write_fake_gh(&home);
+    state.git_remote = Arc::new(GitRemoteService::with_bins(home, None, Some(gh)));
+
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/git-connections/github/pipelines/cancel",
+            &cookie,
+            r#"{"project":"o/r","pipeline_id":42,"hostname":"github.com"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn git_connections_github_cancel_pipeline_rejects_invalid_input() {
+    let (mut state, _db) = app_state().await;
+    let home = state.config.home_dir.clone();
+    let gh = write_fake_gh(&home);
+    state.git_remote = Arc::new(GitRemoteService::with_bins(home, None, Some(gh)));
+
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    for body in [
+        r#"{"project":"","pipeline_id":42}"#,
+        r#"{"project":"o/r","pipeline_id":0}"#,
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(authed(
+                "POST",
+                "/api/git-connections/github/pipelines/cancel",
+                &cookie,
+                body,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{body}");
+    }
 }
 
 #[tokio::test]

@@ -1117,6 +1117,194 @@ async fn git_remote_gitlab_pipelines_rejects_invalid_json() {
     assert!(matches!(err, devinorium::git::RemoteError::StatusFailed(_)));
 }
 
+fn write_fake_glab_with_cancelable_pipeline(dir: &std::path::Path) -> std::path::PathBuf {
+    let bin_dir = dir.join("bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    let bin = bin_dir.join("glab");
+    let script = r#"#!/bin/sh
+if [ "$1" = "api" ]; then
+  path="$2"
+  if [ "$path" = "graphql" ]; then
+    if echo "$*" | grep -q "fullPath=group/readonly"; then
+      printf '{"data":{"project":{"pipeline":{"cancelable":true,"userPermissions":{"cancelPipeline":false}}}}}\n'
+    else
+      printf '{"data":{"project":{"pipeline":{"cancelable":true,"userPermissions":{"cancelPipeline":true}}}}}\n'
+    fi
+    exit 0
+  fi
+  case "$path" in
+    *"/merge_requests/1/pipelines"*)
+      printf '[{"id":42,"iid":7,"status":"running","name":"test-and-build","web_url":"https://gitlab.example.com/group/project/-/pipelines/42","ref":"feature"}]\n'
+      exit 0
+      ;;
+  esac
+fi
+echo "unknown glab command: $*" >&2
+exit 1
+"#;
+    std::fs::write(&bin, script).unwrap();
+    let mut perms = std::fs::metadata(&bin).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&bin, perms).unwrap();
+    bin
+}
+
+#[tokio::test]
+async fn git_remote_gitlab_pipelines_marks_cancel_permission_per_pipeline() {
+    let tmp = TempDir::new().unwrap();
+    let glab = write_fake_glab_with_cancelable_pipeline(tmp.path());
+    let config_root = tmp.path().join("config");
+    std::fs::create_dir_all(&config_root).unwrap();
+    let svc = GitRemoteService::with_glab_bin(config_root, Some(glab));
+
+    let pipelines = svc
+        .gitlab_pipelines(1, "gitlab.example.com", "group/project", 1)
+        .await
+        .unwrap();
+    assert_eq!(pipelines.len(), 1);
+    assert_eq!(pipelines[0].iid, 7);
+    assert!(pipelines[0].can_cancel);
+
+    let pipelines = svc
+        .gitlab_pipelines(1, "gitlab.example.com", "group/readonly", 1)
+        .await
+        .unwrap();
+    assert_eq!(pipelines.len(), 1);
+    assert!(!pipelines[0].can_cancel);
+}
+
+fn write_fake_glab_pipeline_cancel(dir: &std::path::Path) -> std::path::PathBuf {
+    let bin_dir = dir.join("bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    let bin = bin_dir.join("glab");
+    let script = r#"#!/bin/sh
+if [ "$1" = "api" ] && [ "$2" = "projects/group%2Fproject/pipelines/42/cancel" ]; then
+  if ! echo "$*" | grep -q -- "--method POST"; then
+    echo "cancel did not use POST: $*" >&2
+    exit 1
+  fi
+  printf '{"id":42,"status":"canceling"}\n'
+  exit 0
+fi
+echo "unknown glab command: $*" >&2
+exit 1
+"#;
+    std::fs::write(&bin, script).unwrap();
+    let mut perms = std::fs::metadata(&bin).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&bin, perms).unwrap();
+    bin
+}
+
+#[tokio::test]
+async fn git_remote_gitlab_cancel_pipeline_posts_to_cancel_endpoint() {
+    let tmp = TempDir::new().unwrap();
+    let glab = write_fake_glab_pipeline_cancel(tmp.path());
+    let config_root = tmp.path().join("config");
+    std::fs::create_dir_all(&config_root).unwrap();
+    let svc = GitRemoteService::with_glab_bin(config_root, Some(glab));
+
+    svc.gitlab_cancel_pipeline(1, "gitlab.example.com", "group/project", 42)
+        .await
+        .unwrap();
+
+    let err = svc
+        .gitlab_cancel_pipeline(1, "gitlab.example.com", "group/project", 0)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, devinorium::git::RemoteError::StatusFailed(_)));
+}
+
+fn write_fake_gh_pipeline_cancel(dir: &std::path::Path) -> std::path::PathBuf {
+    let bin_dir = dir.join("bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    let bin = bin_dir.join("gh");
+    let script = r#"#!/bin/sh
+if [ "$1" = "api" ] && [ "$2" = "repos/o/r/actions/runs/42/cancel" ]; then
+  if ! echo "$*" | grep -q -- "--method POST"; then
+    echo "cancel did not use POST: $*" >&2
+    exit 1
+  fi
+  exit 0
+fi
+echo "unknown gh command: $*" >&2
+exit 1
+"#;
+    std::fs::write(&bin, script).unwrap();
+    let mut perms = std::fs::metadata(&bin).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&bin, perms).unwrap();
+    bin
+}
+
+#[tokio::test]
+async fn git_remote_github_cancel_pipeline_posts_to_cancel_endpoint() {
+    let tmp = TempDir::new().unwrap();
+    let gh = write_fake_gh_pipeline_cancel(tmp.path());
+    let config_root = tmp.path().join("config");
+    std::fs::create_dir_all(&config_root).unwrap();
+    let svc = GitRemoteService::with_bins(config_root, None, Some(gh));
+
+    svc.github_cancel_pipeline(1, "github.com", "o/r", 42)
+        .await
+        .unwrap();
+
+    let err = svc
+        .github_cancel_pipeline(1, "github.com", "o/r", 0)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, devinorium::git::RemoteError::StatusFailed(_)));
+}
+
+fn write_fake_gh_with_cancelable_workflow(dir: &std::path::Path) -> std::path::PathBuf {
+    let bin_dir = dir.join("bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    let bin = bin_dir.join("gh");
+    let script = r#"#!/bin/sh
+if [ "$1" = "api" ]; then
+  path="$2"
+  case "$path" in
+    "repos/o/r")
+      printf '{"permissions":{"admin":false,"maintain":false,"push":true,"triage":true,"pull":true}}\n'
+      exit 0
+      ;;
+    "repos/o/r/pulls/1")
+      printf '{"number":1,"head":{"sha":"deadbeef"}}\n'
+      exit 0
+      ;;
+    "repos/o/r/actions/runs?head_sha=deadbeef&per_page=30")
+      printf '{"workflow_runs":[{"id":42,"status":"in_progress","conclusion":null,"name":"CI","html_url":"https://github.com/o/r/actions/runs/42","head_branch":"feature","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-02T00:00:00Z"}]}\n'
+      exit 0
+      ;;
+  esac
+fi
+echo "unknown gh command: $*" >&2
+exit 1
+"#;
+    std::fs::write(&bin, script).unwrap();
+    let mut perms = std::fs::metadata(&bin).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&bin, perms).unwrap();
+    bin
+}
+
+#[tokio::test]
+async fn git_remote_github_pipelines_marks_active_runs_cancelable_with_write_access() {
+    let tmp = TempDir::new().unwrap();
+    let gh = write_fake_gh_with_cancelable_workflow(tmp.path());
+    let config_root = tmp.path().join("config");
+    std::fs::create_dir_all(&config_root).unwrap();
+    let svc = GitRemoteService::with_bins(config_root, None, Some(gh));
+
+    let pipelines = svc
+        .github_pipelines(1, "github.com", "o/r", 1)
+        .await
+        .unwrap();
+    assert_eq!(pipelines.len(), 1);
+    assert_eq!(pipelines[0].status, "running");
+    assert!(pipelines[0].can_cancel);
+}
+
 #[tokio::test]
 async fn git_remote_gitlab_job_log_returns_job_and_trace() {
     let tmp = TempDir::new().unwrap();

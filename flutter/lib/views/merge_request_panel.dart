@@ -175,6 +175,9 @@ class _MergeRequestPanelState extends State<MergeRequestPanel> {
                           onJobTap: _provider!.supportsPipelines
                               ? (job) => _showJobLog(context, job)
                               : null,
+                          onCancelPipeline: _provider!.supportsPipelines
+                              ? _provider!.cancelPipeline
+                              : null,
                           onLoadFile: _provider!.supportsFiles
                               ? _provider!.loadFile
                               : null,

@@ -1518,6 +1518,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancelAutoMerge => 'Cancel auto merge';
 
   @override
+  String get cancelPipeline => 'Cancel pipeline';
+
+  @override
   String get closeMergeRequest => 'Close merge request';
 
   @override

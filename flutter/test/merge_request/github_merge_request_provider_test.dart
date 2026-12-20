@@ -52,102 +52,109 @@ void main() {
       expect(provider.supportsFiles, isTrue);
     });
 
-    test('loads and combines pull request, files, comments, and runs', () async {
-      final mock = MockClient((req) async {
-        final path = req.url.queryParameters['path'] ?? '';
-        final uriPath = req.url.path;
+    test(
+      'loads and combines pull request, files, comments, and runs',
+      () async {
+        final mock = MockClient((req) async {
+          final path = req.url.queryParameters['path'] ?? '';
+          final uriPath = req.url.path;
 
-        if (path.endsWith('/pulls/7/files?per_page=100')) {
-          return _json(200, [
-            {
-              'filename': 'lib/a.dart',
-              'status': 'modified',
-              'patch': '@@ -1 +1 @@\n-old\n+new',
-            },
-            {'filename': 'lib/b.dart', 'status': 'added', 'patch': '@@ -0,0 +1 @@\n+new'},
-            {
-              'filename': 'lib/c.dart',
-              'status': 'renamed',
-              'previous_filename': 'lib/old.dart',
-              'patch': '@@ -1 +1 @@\n-a\n+b',
-            },
-          ]);
-        }
-        if (path.endsWith('/issues/7/comments?per_page=100')) {
-          return _json(200, [
-            {
-              'id': 1,
-              'body': 'looks good',
-              'created_at': '2026-01-02T00:00:00Z',
-              'user': {'login': 'reviewer', 'avatar_url': 'https://a/u.png'},
-            },
-          ]);
-        }
-        if (path.endsWith('/pulls/7')) {
-          return _json(200, {
-            'number': 7,
-            'title': 'Add feature',
-            'body': '## Summary\n\nAdds a feature.',
-            'state': 'open',
-            'draft': false,
-            'mergeable': true,
-            'auto_merge': null,
-            'html_url': 'https://github.com/owner/repo/pull/7',
-            'head': {'ref': 'feature', 'sha': 'deadbeef'},
-            'base': {'ref': 'main', 'sha': 'beefdead'},
-            'user': {'login': 'author', 'avatar_url': 'https://a/me.png'},
-            'created_at': '2026-01-01T00:00:00Z',
-            'updated_at': '2026-01-03T00:00:00Z',
-          });
-        }
-        if (uriPath == '/api/git-connections/github/pipelines') {
-          return _json(200, [
-            {
-              'id': 42,
-              'status': 'success',
-              'name': 'CI',
-              'web_url': 'https://github.com/o/r/actions/runs/42',
-              'ref_name': 'feature',
+          if (path.endsWith('/pulls/7/files?per_page=100')) {
+            return _json(200, [
+              {
+                'filename': 'lib/a.dart',
+                'status': 'modified',
+                'patch': '@@ -1 +1 @@\n-old\n+new',
+              },
+              {
+                'filename': 'lib/b.dart',
+                'status': 'added',
+                'patch': '@@ -0,0 +1 @@\n+new',
+              },
+              {
+                'filename': 'lib/c.dart',
+                'status': 'renamed',
+                'previous_filename': 'lib/old.dart',
+                'patch': '@@ -1 +1 @@\n-a\n+b',
+              },
+            ]);
+          }
+          if (path.endsWith('/issues/7/comments?per_page=100')) {
+            return _json(200, [
+              {
+                'id': 1,
+                'body': 'looks good',
+                'created_at': '2026-01-02T00:00:00Z',
+                'user': {'login': 'reviewer', 'avatar_url': 'https://a/u.png'},
+              },
+            ]);
+          }
+          if (path.endsWith('/pulls/7')) {
+            return _json(200, {
+              'number': 7,
+              'title': 'Add feature',
+              'body': '## Summary\n\nAdds a feature.',
+              'state': 'open',
+              'draft': false,
+              'mergeable': true,
+              'auto_merge': null,
+              'html_url': 'https://github.com/owner/repo/pull/7',
+              'head': {'ref': 'feature', 'sha': 'deadbeef'},
+              'base': {'ref': 'main', 'sha': 'beefdead'},
+              'user': {'login': 'author', 'avatar_url': 'https://a/me.png'},
               'created_at': '2026-01-01T00:00:00Z',
-              'updated_at': '2026-01-02T00:00:00Z',
-            },
-          ]);
-        }
-        return _json(404, {'error': 'not found'});
-      });
-      final provider = GitHubMergeRequestProvider(ApiClient.withClient(mock));
+              'updated_at': '2026-01-03T00:00:00Z',
+            });
+          }
+          if (uriPath == '/api/git-connections/github/pipelines') {
+            return _json(200, [
+              {
+                'id': 42,
+                'status': 'success',
+                'name': 'CI',
+                'web_url': 'https://github.com/o/r/actions/runs/42',
+                'ref_name': 'feature',
+                'created_at': '2026-01-01T00:00:00Z',
+                'updated_at': '2026-01-02T00:00:00Z',
+              },
+            ]);
+          }
+          return _json(404, {'error': 'not found'});
+        });
+        final provider = GitHubMergeRequestProvider(ApiClient.withClient(mock));
 
-      await provider.load('https://github.com/owner/repo/pull/7');
+        await provider.load('https://github.com/owner/repo/pull/7');
 
-      final detail = provider.value.valueOrNull!;
-      expect(detail.title, 'Add feature');
-      expect(detail.state, 'open');
-      expect(detail.iid, 7);
-      expect(detail.sourceBranch, 'feature');
-      expect(detail.targetBranch, 'main');
-      expect(detail.webUrl, 'https://github.com/owner/repo/pull/7');
-      expect(detail.hasConflicts, isFalse);
-      expect(detail.mergeWhenPipelineSucceeds, isFalse);
-      expect(detail.author!.username, 'author');
-      expect(detail.author!.avatarUrl, 'https://a/me.png');
-      expect(detail.diffBaseSha, 'beefdead');
-      expect(detail.diffHeadSha, 'deadbeef');
+        final detail = provider.value.valueOrNull!;
+        expect(detail.title, 'Add feature');
+        expect(detail.state, 'open');
+        expect(detail.iid, 7);
+        expect(detail.sourceBranch, 'feature');
+        expect(detail.targetBranch, 'main');
+        expect(detail.webUrl, 'https://github.com/owner/repo/pull/7');
+        expect(detail.hasConflicts, isFalse);
+        expect(detail.mergeWhenPipelineSucceeds, isFalse);
+        expect(detail.author!.username, 'author');
+        expect(detail.author!.avatarUrl, 'https://a/me.png');
+        expect(detail.diffBaseSha, 'beefdead');
+        expect(detail.diffHeadSha, 'deadbeef');
 
-      expect(detail.changes, hasLength(3));
-      expect(detail.changes[0].newPath, 'lib/a.dart');
-      expect(detail.changes[0].diff, contains('+new'));
-      expect(detail.changes[1].newFile, isTrue);
-      expect(detail.changes[2].renamedFile, isTrue);
-      expect(detail.changes[2].oldPath, 'lib/old.dart');
+        expect(detail.changes, hasLength(3));
+        expect(detail.changes[0].newPath, 'lib/a.dart');
+        expect(detail.changes[0].diff, contains('+new'));
+        expect(detail.changes[1].newFile, isTrue);
+        expect(detail.changes[2].renamedFile, isTrue);
+        expect(detail.changes[2].oldPath, 'lib/old.dart');
 
-      expect(detail.comments, hasLength(1));
-      expect(detail.comments[0].body, 'looks good');
-      expect(detail.comments[0].author!.username, 'reviewer');
+        expect(detail.comments, hasLength(1));
+        expect(detail.comments[0].body, 'looks good');
+        expect(detail.comments[0].author!.username, 'reviewer');
 
-      expect(detail.pipelines, hasLength(1));
-      expect(detail.pipelines[0].status, 'success');
-      expect(detail.pipelines[0].refName, 'feature');
-    });
+        expect(detail.pipelines, hasLength(1));
+        expect(detail.pipelines[0].status, 'success');
+        expect(detail.pipelines[0].refName, 'feature');
+      },
+    );
 
     test('maps merged pull requests to the merged state', () async {
       final mock = MockClient((req) async {
@@ -256,8 +263,7 @@ void main() {
             },
           ]);
         }
-        if (req.url.path ==
-            '/api/git-connections/github/pipelines/jobs/logs') {
+        if (req.url.path == '/api/git-connections/github/pipelines/jobs/logs') {
           return _json(200, {
             'job': {'id': 11, 'name': 'test', 'status': 'running'},
             'trace': 'log output',
@@ -319,6 +325,67 @@ void main() {
       expect(
         provider.value.errorOrNull.toString(),
         contains('Not a supported GitHub pull request URL'),
+      );
+    });
+
+    test('cancels a workflow run and refreshes the pull request', () async {
+      Map<String, dynamic>? cancelBody;
+      var canceled = false;
+      final mock = MockClient((req) async {
+        if (req.url.path == '/api/git-connections/github/pipelines/cancel') {
+          cancelBody = jsonDecode(req.body) as Map<String, dynamic>;
+          canceled = true;
+          return _json(204, <String, dynamic>{});
+        }
+        if (req.url.path == '/api/git-connections/github/pipelines') {
+          return _json(200, [
+            {
+              'id': 42,
+              'can_cancel': !canceled,
+              'status': canceled ? 'canceled' : 'running',
+              'name': 'CI',
+            },
+          ]);
+        }
+        final path = req.url.queryParameters['path'] ?? '';
+        if (path.endsWith('/pulls/7')) {
+          return _json(200, {
+            'number': 7,
+            'title': 'pr',
+            'state': 'open',
+            'head': {'ref': 'feature', 'sha': 'a'},
+            'base': {'ref': 'main', 'sha': 'b'},
+          });
+        }
+        return _json(200, <Object>[]);
+      });
+
+      final provider = GitHubMergeRequestProvider(ApiClient.withClient(mock));
+      await provider.load('https://github.com/o/r/pull/7');
+      expect(provider.value.valueOrNull!.pipelines.first.canCancel, isTrue);
+
+      await provider.cancelPipeline(
+        provider.value.valueOrNull!.pipelines.first,
+      );
+
+      expect(cancelBody, isNotNull);
+      expect(cancelBody!['project'], 'o/r');
+      expect(cancelBody!['pipeline_id'], 42);
+      expect(cancelBody!['hostname'], 'github.com');
+      expect(provider.value.valueOrNull!.pipelines.first.canCancel, isFalse);
+      expect(provider.value.valueOrNull!.pipelines.first.status, 'canceled');
+    });
+
+    test('rejects cancellation for an invalid workflow run id', () async {
+      final provider = GitHubMergeRequestProvider(
+        ApiClient.withClient(MockClient((_) async => _json(200, {}))),
+      );
+
+      await expectLater(
+        provider.cancelPipeline(
+          const MergeRequestPipeline(id: 0, status: 'running'),
+        ),
+        throwsA(isA<ArgumentError>()),
       );
     });
   });

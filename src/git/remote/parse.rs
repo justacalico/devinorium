@@ -298,7 +298,7 @@ impl GitRemoteService {
 
     pub(super) fn check_api_path(path: &str) -> Result<(), RemoteError> {
         let decoded = decode_api_path(path)?;
-        if !decoded.starts_with("projects/") {
+        if decoded != "graphql" && !decoded.starts_with("projects/") {
             return Err(RemoteError::StatusFailed(
                 "only project api paths are supported".into(),
             ));
@@ -572,6 +572,7 @@ mod tests {
         assert!(
             GitRemoteService::check_api_path("projects/group%2Fproject/merge_requests/1").is_ok()
         );
+        assert!(GitRemoteService::check_api_path("graphql").is_ok());
         assert!(GitRemoteService::check_api_path("groups/some-group").is_err());
         assert!(GitRemoteService::check_api_path("/projects/foo").is_err());
         assert!(GitRemoteService::check_api_path("projects/foo\nbar").is_err());

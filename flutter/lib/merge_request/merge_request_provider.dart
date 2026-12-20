@@ -46,6 +46,12 @@ abstract class MergeRequestProvider extends ChangeNotifier {
     throw UnsupportedError('Job logs are not supported by this provider');
   }
 
+  Future<void> cancelPipeline(MergeRequestPipeline pipeline) {
+    throw UnsupportedError(
+      'Pipeline cancellation is not supported by this provider',
+    );
+  }
+
   /// Load the raw bytes of the repository file at [path] on git [ref], used
   /// to render image diffs. Returns `null` when the file does not exist at
   /// that ref or cannot be fetched.
