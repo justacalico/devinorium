@@ -4,14 +4,18 @@ part of '../sidebar.dart';
 class _ProjectThreadList extends StatefulWidget {
   final String searchQuery;
   final _ThreadStatusFilter statusFilter;
+  final ValueChanged<_ThreadStatusFilter> onStatusFilterChanged;
   final int? openProjectId;
   final ValueChanged<int> onOpenProject;
+  final VoidCallback onBack;
 
   const _ProjectThreadList({
     this.searchQuery = '',
     this.statusFilter = _ThreadStatusFilter.all,
+    required this.onStatusFilterChanged,
     this.openProjectId,
     required this.onOpenProject,
+    required this.onBack,
   });
 
   @override
@@ -23,6 +27,12 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
   final ScrollController _projectScroll = ScrollController();
   final ScrollController _threadScroll = ScrollController();
   static const _loadMoreThreshold = 200.0;
+
+  /// Last opened project, kept so the thread pane can slide out after close.
+  Project? _slideProject;
+  List<Thread> _slideThreads = const [];
+  String? _slideActiveId;
+  bool _slideEmptyIsFilter = false;
 
   @override
   void initState() {
@@ -42,7 +52,9 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
   void didUpdateWidget(_ProjectThreadList oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.openProjectId != oldWidget.openProjectId) {
-      if (_threadScroll.hasClients) _threadScroll.jumpTo(0);
+      if (widget.openProjectId != null && _threadScroll.hasClients) {
+        _threadScroll.jumpTo(0);
+      }
       _scheduleProjectThreadLoad(widget.openProjectId);
     }
   }
@@ -166,57 +178,86 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
         }
 
         final openId = widget.openProjectId;
+        Project? openProject;
         if (openId != null) {
-          Project? openProject;
           for (final project in model.projects) {
             if (project.id == openId) {
               openProject = project;
               break;
             }
           }
-          if (openProject != null) {
-            final projectThreads = _threadsForProject(
-              threadsByProject[openId] ?? const [],
-              query,
-            );
-            return _OpenProjectThreads(
-              project: openProject,
-              threads: projectThreads,
-              activeThreadId: activeThreadId,
-              scrollController: _threadScroll,
-              emptyIsFilter: query.isNotEmpty || statusFiltering,
-              onThreadTap: (id) => state.openThread(id),
-            );
-          }
+        }
+        if (openProject != null) {
+          _slideProject = openProject;
+          _slideThreads = _threadsForProject(
+            threadsByProject[openProject.id] ?? const [],
+            query,
+          );
+          _slideActiveId = activeThreadId;
+          _slideEmptyIsFilter = query.isNotEmpty || statusFiltering;
         }
 
-        if (projects.isEmpty) {
-          if (groupId != null && model.projects.isNotEmpty) {
-            return _EmptyGroup(
-              message: groupId == kUncategorizedProjectGroupId
-                  ? l10n(context).uncategorizedEmpty
-                  : l10n(context).groupEmpty,
-            );
-          }
-          return const _NoProjects();
-        }
-
-        var visibleProjects = _filterProjects(
-          projects,
-          threadsByProject,
-          query,
+        return _SidebarDrillSlide(
+          inProject: openProject != null,
+          projects: _projectsPane(
+            context: context,
+            state: state,
+            projects: projects,
+            allProjects: model.projects,
+            groupId: groupId,
+            threadsByProject: threadsByProject,
+            query: query,
+            statusFiltering: statusFiltering,
+            hasMoreProjects: model.hasMoreProjects,
+            isLoadingMoreProjects: model.isLoadingMoreProjects,
+          ),
+          threads: _slideProject == null
+              ? const SizedBox.expand()
+              : _threadsPane(
+                  project: _slideProject!,
+                  threads: _slideThreads,
+                  activeThreadId: _slideActiveId,
+                  emptyIsFilter: _slideEmptyIsFilter,
+                ),
         );
-        if (statusFiltering) {
-          visibleProjects = visibleProjects
-              .where((p) => threadsByProject.containsKey(p.id))
-              .toList();
-        }
+      },
+    );
+  }
 
-        if (visibleProjects.isEmpty) {
-          return const _NoSearchResults();
-        }
-
-        return Column(
+  Widget _projectsPane({
+    required BuildContext context,
+    required AppState state,
+    required List<Project> projects,
+    required List<Project> allProjects,
+    required int? groupId,
+    required Map<int, List<Thread>> threadsByProject,
+    required String query,
+    required bool statusFiltering,
+    required bool hasMoreProjects,
+    required bool isLoadingMoreProjects,
+  }) {
+    final Widget body;
+    if (projects.isEmpty) {
+      if (groupId != null && allProjects.isNotEmpty) {
+        body = _EmptyGroup(
+          message: groupId == kUncategorizedProjectGroupId
+              ? l10n(context).uncategorizedEmpty
+              : l10n(context).groupEmpty,
+        );
+      } else {
+        body = const _NoProjects();
+      }
+    } else {
+      var visibleProjects = _filterProjects(projects, threadsByProject, query);
+      if (statusFiltering) {
+        visibleProjects = visibleProjects
+            .where((p) => threadsByProject.containsKey(p.id))
+            .toList();
+      }
+      if (visibleProjects.isEmpty) {
+        body = const _NoSearchResults();
+      } else {
+        body = Column(
           children: [
             Expanded(
               child: ReorderableListView.builder(
@@ -242,11 +283,10 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
                 },
               ),
             ),
-            if (query.isEmpty &&
-                (model.hasMoreProjects || model.isLoadingMoreProjects))
+            if (query.isEmpty && (hasMoreProjects || isLoadingMoreProjects))
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                child: model.isLoadingMoreProjects
+                child: isLoadingMoreProjects
                     ? const SizedBox(
                         width: 18,
                         height: 18,
@@ -259,7 +299,90 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
               ),
           ],
         );
-      },
+      }
+    }
+
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerLowest,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _projectsToolbar(),
+          _ProjectsHeader(),
+          Expanded(child: body),
+        ],
+      ),
+    );
+  }
+
+  Widget _threadsPane({
+    required Project project,
+    required List<Thread> threads,
+    required String? activeThreadId,
+    required bool emptyIsFilter,
+  }) {
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerLowest,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _threadsToolbar(),
+          _ThreadsHeader(projectId: project.id, projectName: project.name),
+          Expanded(
+            child: _OpenProjectThreads(
+              project: project,
+              threads: threads,
+              activeThreadId: activeThreadId,
+              scrollController: _threadScroll,
+              emptyIsFilter: emptyIsFilter,
+              onThreadTap: (id) => context.read<AppState>().openThread(id),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _projectsToolbar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Selector<AppState, bool>(
+        selector: (_, s) => s.projectGroupsUnsupported,
+        builder: (context, unsupported, _) {
+          return Row(
+            children: [
+              if (!unsupported) ...[
+                const Expanded(child: _GroupFilter()),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: _StatusFilter(
+                  value: widget.statusFilter,
+                  onChanged: widget.onStatusFilterChanged,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _threadsToolbar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Row(
+        children: [
+          _ProjectBackButton(onPressed: widget.onBack),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _StatusFilter(
+              value: widget.statusFilter,
+              onChanged: widget.onStatusFilterChanged,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

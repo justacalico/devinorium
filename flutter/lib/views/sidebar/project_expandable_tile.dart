@@ -83,11 +83,6 @@ class _ProjectTile extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.all(4),
               ),
-            Icon(
-              Icons.chevron_right,
-              size: 18,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
             _ProjectOptionsMenu(project: project),
           ],
         ),
