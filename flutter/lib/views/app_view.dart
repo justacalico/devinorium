@@ -115,7 +115,7 @@ class _AppShellState extends State<AppShell> {
                       key: const ValueKey('sidebar-panel'),
                       duration: const Duration(milliseconds: 200),
                       curve: Curves.easeOutCubic,
-                      left: model.sidebarOpen ? 0 : -overlayWidth,
+                      left: model.sidebarOpen ? 0 : -overlayWidth - 24,
                       top: 0,
                       bottom: 0,
                       width: overlayWidth,
