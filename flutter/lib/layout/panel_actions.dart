@@ -26,6 +26,13 @@ void applyPanelOpen({
       } else {
         state.closeGitPanel();
       }
+    case DockPanel.review:
+      _setTree(store, workspace, panel, open);
+      if (open) {
+        unawaited(state.openReviewPanel());
+      } else {
+        state.closeReviewPanel();
+      }
     case DockPanel.terminal:
       _setTree(store, workspace, panel, open);
       state.terminalStore.setOpen(open);
@@ -54,8 +61,14 @@ void pushLayoutFlags({
   if (state.browserPanelStore.open != browser) {
     state.browserPanelStore.setOpen(browser);
   }
-  final git = layout.contains(DockPanel.git);
-  final files = layout.contains(DockPanel.files) && !git;
+  final review = layout.contains(DockPanel.review);
+  final git = layout.contains(DockPanel.git) && !review;
+  final files = layout.contains(DockPanel.files) && !git && !review;
+  if (review) {
+    if (!state.reviewPanelOpen) unawaited(state.openReviewPanel());
+  } else if (state.reviewPanelOpen) {
+    state.closeReviewPanel();
+  }
   if (git) {
     if (!state.gitPanelOpen) unawaited(state.openGitPanel());
   } else if (state.gitPanelOpen) {
@@ -94,6 +107,7 @@ void resetWorkspace({
 }) {
   state.closeFilesPanel();
   state.closeGitPanel();
+  state.closeReviewPanel();
   state.terminalStore.setOpen(false);
   state.browserPanelStore.setOpen(false);
   if (workspace == DockWorkspace.editor) {

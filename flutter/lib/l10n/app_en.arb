@@ -744,6 +744,8 @@
   "noPullRequests": "No open pull requests",
   "issues": "Issues",
   "noIssues": "No open issues",
+  "review": "Review",
+  "reviewNoRemote": "This repository has no GitHub or GitLab remote",
   "noDiffAvailable": "No diff preview available",
   "openFile": "Open file",
   "copySha": "Copy commit SHA",

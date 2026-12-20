@@ -123,6 +123,12 @@ class _PanelLayoutSyncState extends State<PanelLayoutSync> {
       layout = _align(
         layout,
         workspace,
+        DockPanel.review,
+        state.reviewPanelOpen,
+      );
+      layout = _align(
+        layout,
+        workspace,
         DockPanel.terminal,
         state.terminalStore.open,
       );

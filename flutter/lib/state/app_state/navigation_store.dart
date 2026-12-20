@@ -36,6 +36,7 @@ mixin NavigationStore on AppStateBase {
     // placeholder, so stay on the thread list instead.
     _filesPanelOpen = m == AppMode.editor && _activeStore != null;
     _gitPanelOpen = false;
+    _reviewPanelOpen = false;
     notifyListeners();
   }
   @override

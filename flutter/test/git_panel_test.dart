@@ -7,6 +7,7 @@ import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/views/diff_view.dart';
 import 'package:devinorium_frontend/views/git_panel.dart';
+import 'package:devinorium_frontend/views/review_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -79,6 +80,9 @@ class _Harness {
           return _json(200, {'sha': 'abc123', 'subject': 'wip'});
         }
         if (path == '/api/projects/1/git/remote') {
+          if (remoteStatus != 200) {
+            return _json(remoteStatus, {'error': 'remote failed'});
+          }
           final r = remoteResponse;
           if (r == null) {
             return _json(404, {
@@ -110,6 +114,7 @@ class _Harness {
   /// `/git/remote` body; `null` answers 404, which is also how a repo with
   /// no remote or a non-GitLab remote comes back.
   Map<String, dynamic>? remoteResponse;
+  int remoteStatus = 200;
 
   /// `/git/merge-requests` and `/git/issues` bodies plus status overrides.
   List<Map<String, dynamic>> mrsResponse;
@@ -196,7 +201,7 @@ Map<String, dynamic> _issueJson(
 };
 
 /// Waits for the panel's remote load, which fires in the background after
-/// the change list lands.
+/// the change list lands. Real timers only; widget tests use [_pumpRemote].
 Future<void> _settleRemote(AppState state) async {
   for (var i = 0; i < 200 && state.gitRemoteLoading; i++) {
     await Future<void>.delayed(const Duration(milliseconds: 1));
@@ -207,6 +212,22 @@ Future<void> _settleRemote(AppState state) async {
       i++) {
     await Future<void>.delayed(const Duration(milliseconds: 1));
   }
+}
+
+/// Same wait as [_settleRemote], on the widget tester's fake clock.
+/// [Future.delayed] never elapses there unless a pump advances time.
+Future<void> _pumpRemote(WidgetTester tester, AppState state) async {
+  await tester.pump();
+  for (var i = 0;
+      i < 30 &&
+          (state.gitPanelLoading ||
+              state.gitRemoteLoading ||
+              state.gitMrsLoading ||
+              state.gitIssuesLoading);
+      i++) {
+    await tester.pump();
+  }
+  await tester.pump();
 }
 
 AppState _state(ApiService api, {Thread? thread}) => AppState.test(
@@ -226,6 +247,11 @@ Widget _buildWithState(AppState state) =>
       value: state,
       child: const MaterialApp(home: Scaffold(body: GitPanel())),
     );
+
+Widget _buildReview(AppState state) => ChangeNotifierProvider<AppState>.value(
+  value: state,
+  child: const MaterialApp(home: Scaffold(body: ReviewPanel())),
+);
 
 void main() {
   group('GitPanelStore', () {
@@ -535,6 +561,54 @@ void main() {
       await state.openFilesPanel();
       expect(state.gitPanelOpen, isFalse);
       expect(state.filesPanelOpen, isTrue);
+    });
+
+    test('the review panel closes git and files, and the reverse', () async {
+      final h = _Harness();
+      final state = _state(h.api);
+      addTearDown(state.dispose);
+      await state.openGitPanel();
+      await state.openReviewPanel();
+      expect(state.reviewPanelOpen, isTrue);
+      expect(state.gitPanelOpen, isFalse);
+      expect(state.filesPanelOpen, isFalse);
+
+      await state.openFilesPanel();
+      expect(state.reviewPanelOpen, isFalse);
+      expect(state.filesPanelOpen, isTrue);
+
+      await state.openReviewPanel();
+      expect(state.filesPanelOpen, isFalse);
+      expect(state.reviewPanelOpen, isTrue);
+
+      await state.openGitPanel();
+      expect(state.reviewPanelOpen, isFalse);
+      expect(state.gitPanelOpen, isTrue);
+    });
+
+    test('the git panel does not fetch merge requests or issues', () async {
+      final h = _Harness(
+        remoteResponse: _gitlabRemote(),
+        mrsResponse: [_mrJson(12, 'Add feature')],
+        issuesResponse: [_issueJson(5, 'Bug')],
+      );
+      final state = _state(h.api);
+      addTearDown(state.dispose);
+      await state.openGitPanel();
+      await _settleRemote(state);
+      expect(
+        h.requests.where((r) => r.url.path.endsWith('/git/remote')),
+        isEmpty,
+      );
+      expect(state.gitMergeRequests, isEmpty);
+      expect(state.gitIssues, isEmpty);
+
+      await state.reloadGitChanges();
+      await _settleRemote(state);
+      expect(
+        h.requests.where((r) => r.url.path.endsWith('/git/remote')),
+        isEmpty,
+      );
     });
 
     test('toggleGitDiff fetches an unstaged diff and caches it', () async {
@@ -1050,7 +1124,7 @@ void main() {
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
-      await state.openGitPanel();
+      await state.openReviewPanel();
       await _settleRemote(state);
 
       expect(state.gitPanelRemote?.provider, 'gitlab');
@@ -1071,7 +1145,7 @@ void main() {
       final h = _Harness();
       final state = _state(h.api);
       addTearDown(state.dispose);
-      await state.openGitPanel();
+      await state.openReviewPanel();
       await _settleRemote(state);
 
       expect(state.gitPanelRemote, isNull);
@@ -1087,11 +1161,54 @@ void main() {
       );
     });
 
+    test('a failed remote probe is an error, not a missing remote', () async {
+      final h = _Harness(remoteResponse: _gitlabRemote())..remoteStatus = 500;
+      final state = _state(h.api);
+      addTearDown(state.dispose);
+      await state.openReviewPanel();
+      await _settleRemote(state);
+
+      expect(state.gitPanelRemote, isNull);
+      expect(state.gitMergeRequests, isEmpty);
+      expect(state.gitRemoteError, contains('remote failed'));
+    });
+
+    test('a failed reload keeps the lists already on screen', () async {
+      final h = _Harness(
+        remoteResponse: _gitlabRemote(),
+        mrsResponse: [_mrJson(12, 'Add feature')],
+        issuesResponse: [_issueJson(5, 'Bug')],
+      );
+      final state = _state(h.api);
+      addTearDown(state.dispose);
+      await state.openReviewPanel();
+      await _settleRemote(state);
+      expect(state.gitMergeRequests, hasLength(1));
+
+      h.remoteStatus = 500;
+      await state.reloadGitChanges();
+      await _settleRemote(state);
+
+      expect(state.gitPanelRemote?.provider, 'gitlab');
+      expect(state.gitMergeRequests, hasLength(1));
+      expect(state.gitIssues, hasLength(1));
+      expect(state.gitRemoteError, contains('remote failed'));
+
+      h.remoteStatus = 200;
+      h.mrsStatus = 500;
+      await state.reloadGitChanges();
+      await _settleRemote(state);
+
+      expect(state.gitMergeRequests, hasLength(1));
+      expect(state.gitMrsError, contains('mrs failed'));
+      expect(state.gitRemoteError, isEmpty);
+    });
+
     test('a failed list load surfaces in its section error', () async {
       final h = _Harness(remoteResponse: _gitlabRemote())..mrsStatus = 500;
       final state = _state(h.api);
       addTearDown(state.dispose);
-      await state.openGitPanel();
+      await state.openReviewPanel();
       await _settleRemote(state);
 
       expect(state.gitPanelRemote?.provider, 'gitlab');
@@ -1109,7 +1226,7 @@ void main() {
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
-      await state.openGitPanel();
+      await state.openReviewPanel();
       await _settleRemote(state);
 
       var remoteCalls = h.requests
@@ -1171,7 +1288,7 @@ void main() {
       );
       final state = _state(h.api, thread: thread);
       addTearDown(state.dispose);
-      await state.openGitPanel();
+      await state.openReviewPanel();
       await _settleRemote(state);
 
       expect(
@@ -1258,7 +1375,7 @@ void main() {
           threads: [wt],
         );
         addTearDown(state.dispose);
-        await state.openGitPanel();
+        await state.openReviewPanel();
         expect(state.gitPanelScopeKey, 'project:1');
 
         // The panel open already started the first probe, still held by
@@ -1288,7 +1405,7 @@ void main() {
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
-      await state.openGitPanel();
+      await state.openReviewPanel();
       await _settleRemote(state);
 
       await state.openLink(state.gitMergeRequests.first.webUrl);
@@ -1852,9 +1969,36 @@ void main() {
       expect(find.text('Load more'), findsNothing);
     });
 
-    testWidgets('gitlab remote sections list merge requests and issues', (
-      tester,
-    ) async {
+    testWidgets('the git panel does not render review lists', (tester) async {
+      final h = _Harness(
+        remoteResponse: _gitlabRemote(),
+        mrsResponse: [_mrJson(12, 'Add feature')],
+        issuesResponse: [_issueJson(5, 'Something broke', labels: ['bug'])],
+      );
+      final state = _state(h.api);
+      addTearDown(state.dispose);
+      await state.openReviewPanel();
+      await _pumpRemote(tester, state);
+      expect(state.gitMergeRequests, isNotEmpty);
+
+      // The lists stay loaded, but the git panel must not draw them.
+      await state.openGitPanel();
+      await tester.pumpWidget(_buildWithState(state));
+      for (var i = 0; i < 30 && state.gitHistoryLoading; i++) {
+        await tester.pump();
+      }
+      await tester.pump();
+
+      expect(state.gitMergeRequests, isNotEmpty);
+      expect(find.textContaining('MERGE REQUESTS'), findsNothing);
+      expect(find.text('Add feature'), findsNothing);
+      expect(find.textContaining('ISSUES'), findsNothing);
+      expect(find.text('Something broke'), findsNothing);
+    });
+  });
+
+  group('ReviewPanel widget', () {
+    testWidgets('lists merge requests and switches to issues', (tester) async {
       final h = _Harness(
         remoteResponse: _gitlabRemote(),
         mrsResponse: [
@@ -1867,35 +2011,100 @@ void main() {
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
-      await state.openGitPanel();
+      await state.openReviewPanel();
+      await tester.pumpWidget(_buildReview(state));
+      await _pumpRemote(tester, state);
 
-      // pumpAndSettle drains the unawaited remote loads kicked off by the
-      // panel open before asserting on their rows.
-      await tester.pumpWidget(_buildWithState(state));
-      await tester.pumpAndSettle();
-
+      expect(find.text('REVIEW'), findsOneWidget);
       expect(find.text('MERGE REQUESTS (2)'), findsOneWidget);
       expect(find.text('!12'), findsOneWidget);
       expect(find.text('Add feature'), findsOneWidget);
       expect(find.text('Draft'), findsOneWidget);
       expect(find.text('feature/12 → main'), findsOneWidget);
       expect(find.text('ISSUES (1)'), findsOneWidget);
+      expect(find.text('#5'), findsNothing);
+      expect(find.text('Something broke'), findsNothing);
+
+      await tester.tap(find.text('ISSUES (1)'));
+      await tester.pumpAndSettle();
+
       expect(find.text('#5'), findsOneWidget);
       expect(find.text('Something broke'), findsOneWidget);
       expect(find.text('bug'), findsOneWidget);
+      expect(find.text('Add feature'), findsNothing);
+      expect(find.text('!12'), findsNothing);
     });
 
-    testWidgets('remote sections stay hidden without a gitlab remote', (
+    testWidgets('a github remote calls them pull requests', (tester) async {
+      final h = _Harness(
+        remoteResponse: {
+          'provider': 'github',
+          'hostname': 'github.com',
+          'project_path': 'owner/repo',
+          'web_url': 'https://github.com/owner/repo',
+        },
+        mrsResponse: [_mrJson(3, 'Fix bug')],
+      );
+      final state = _state(h.api);
+      addTearDown(state.dispose);
+      await state.openReviewPanel();
+      await tester.pumpWidget(_buildReview(state));
+      await _pumpRemote(tester, state);
+
+      expect(find.text('PULL REQUESTS (1)'), findsOneWidget);
+      expect(find.text('Fix bug'), findsOneWidget);
+      expect(find.text('No open pull requests'), findsNothing);
+    });
+
+    testWidgets('editor mode with no thread hides the review switch', (
+      tester,
+    ) async {
+      final h = _Harness(
+        remoteResponse: _gitlabRemote(),
+        mrsResponse: [_mrJson(12, 'Add feature')],
+      );
+      final state = _state(h.api);
+      addTearDown(state.dispose);
+      state.setAppMode(AppMode.editor);
+      await state.openReviewPanel();
+      await tester.pumpWidget(_buildReview(state));
+      await _pumpRemote(tester, state);
+
+      expect(find.text('Select or create a thread'), findsOneWidget);
+      expect(find.textContaining('MERGE REQUESTS'), findsNothing);
+      expect(find.text('Add feature'), findsNothing);
+    });
+
+    testWidgets('a failed remote probe shows the error', (tester) async {
+      final h = _Harness(remoteResponse: _gitlabRemote())..remoteStatus = 500;
+      final state = _state(h.api);
+      addTearDown(state.dispose);
+      await state.openReviewPanel();
+      await tester.pumpWidget(_buildReview(state));
+      await _pumpRemote(tester, state);
+
+      expect(find.textContaining('remote failed'), findsOneWidget);
+      expect(
+        find.text('This repository has no GitHub or GitLab remote'),
+        findsNothing,
+      );
+      expect(find.textContaining('MERGE REQUESTS'), findsNothing);
+    });
+
+    testWidgets('a repo without a supported remote explains that', (
       tester,
     ) async {
       final h = _Harness();
       final state = _state(h.api);
       addTearDown(state.dispose);
-      await state.openGitPanel();
+      await state.openReviewPanel();
+      await tester.pumpWidget(_buildReview(state));
+      await _pumpRemote(tester, state);
 
-      await tester.pumpWidget(_buildWithState(state));
-      await tester.pumpAndSettle();
-
+      expect(
+        find.text('This repository has no GitHub or GitLab remote'),
+        findsOneWidget,
+      );
       expect(find.textContaining('MERGE REQUESTS'), findsNothing);
       expect(find.textContaining('ISSUES'), findsNothing);
     });
@@ -1907,10 +2116,9 @@ void main() {
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
-      await state.openGitPanel();
-
-      await tester.pumpWidget(_buildWithState(state));
-      await tester.pumpAndSettle();
+      await state.openReviewPanel();
+      await tester.pumpWidget(_buildReview(state));
+      await _pumpRemote(tester, state);
 
       await tester.tap(find.text('Add feature'));
       await tester.pumpAndSettle();
@@ -1925,37 +2133,16 @@ void main() {
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
-      await state.openGitPanel();
+      await state.openReviewPanel();
+      await tester.pumpWidget(_buildReview(state));
+      await _pumpRemote(tester, state);
 
-      await tester.pumpWidget(_buildWithState(state));
+      await tester.tap(find.text('ISSUES (1)'));
       await tester.pumpAndSettle();
-
       await tester.tap(find.text('Something broke'));
       await tester.pumpAndSettle();
       expect(state.dialog, DialogKind.issue);
       expect(state.issueUrl, state.gitIssues.first.webUrl);
-    });
-
-    testWidgets('sections collapse and re-expand on header tap', (tester) async {
-      final h = _Harness(
-        remoteResponse: _gitlabRemote(),
-        mrsResponse: [_mrJson(12, 'Add feature')],
-      );
-      final state = _state(h.api);
-      addTearDown(state.dispose);
-      await state.openGitPanel();
-
-      await tester.pumpWidget(_buildWithState(state));
-      await tester.pumpAndSettle();
-      expect(find.text('Add feature'), findsOneWidget);
-
-      await tester.tap(find.text('MERGE REQUESTS (1)'));
-      await tester.pumpAndSettle();
-      expect(find.text('Add feature'), findsNothing);
-
-      await tester.tap(find.text('MERGE REQUESTS (1)'));
-      await tester.pumpAndSettle();
-      expect(find.text('Add feature'), findsOneWidget);
     });
   });
 }

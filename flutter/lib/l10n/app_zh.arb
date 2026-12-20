@@ -694,6 +694,8 @@
   "noPullRequests": "没有打开的拉取请求",
   "issues": "议题",
   "noIssues": "没有打开的议题",
+  "review": "审查",
+  "reviewNoRemote": "此仓库没有 GitHub 或 GitLab 远程",
   "noDiffAvailable": "无可用差异预览",
   "openFile": "打开文件",
   "copySha": "复制提交 SHA",

@@ -142,6 +142,7 @@ mixin FilesPanelStore on AppStateBase {
   Future<void> openFilesPanel() async {
     _filesPanelOpen = true;
     _gitPanelOpen = false;
+    _reviewPanelOpen = false;
     _filesError = '';
     _filesTreeRoot = FileTreeNode.root()..isLoading = true;
     _captureFilesScope();

@@ -2066,6 +2066,18 @@ abstract class AppLocalizations {
   /// **'No open issues'**
   String get noIssues;
 
+  /// No description provided for @review.
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get review;
+
+  /// No description provided for @reviewNoRemote.
+  ///
+  /// In en, this message translates to:
+  /// **'This repository has no GitHub or GitLab remote'**
+  String get reviewNoRemote;
+
   /// No description provided for @noDiffAvailable.
   ///
   /// In en, this message translates to:

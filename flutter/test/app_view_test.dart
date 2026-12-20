@@ -11,6 +11,8 @@ import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/terminal/terminal_panel.dart';
 import 'package:devinorium_frontend/views/app_view.dart';
 import 'package:devinorium_frontend/views/files_panel.dart';
+import 'package:devinorium_frontend/views/git_panel.dart';
+import 'package:devinorium_frontend/views/review_panel.dart';
 import 'package:devinorium_frontend/views/sidebar.dart';
 import 'package:devinorium_frontend/views/window_controls.dart';
 import 'package:flutter/material.dart';
@@ -168,6 +170,64 @@ void main() {
       );
       expect(find.text('My thread'), findsWidgets);
       expect(find.byType(Drawer), findsNothing);
+    });
+
+    testWidgets('the review tab replaces the git panel', (tester) async {
+      final state = _baseState(
+        api: _clientFor([
+          _json(404, {'error': 'not a git repository'}),
+        ]),
+      );
+      addTearDown(state.dispose);
+      await tester.pumpWidget(
+        _buildWithState(state, size: const Size(1200, 800)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Review'));
+      await tester.pumpAndSettle();
+
+      expect(state.reviewPanelOpen, isTrue);
+      expect(state.gitPanelOpen, isFalse);
+      expect(find.byType(ReviewPanel), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(Sidebar),
+          matching: find.byType(ReviewPanel),
+        ),
+        findsNothing,
+      );
+      expect(find.byType(GitPanel), findsNothing);
+
+      await tester.tap(find.byTooltip('Git'));
+      await tester.pumpAndSettle();
+
+      expect(state.gitPanelOpen, isTrue);
+      expect(state.reviewPanelOpen, isFalse);
+      expect(find.byType(GitPanel), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(Sidebar),
+          matching: find.byType(GitPanel),
+        ),
+        findsNothing,
+      );
+      expect(find.byType(ReviewPanel), findsNothing);
+
+      await tester.tap(find.byTooltip('Review'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Chat'));
+      await tester.pumpAndSettle();
+
+      expect(state.reviewPanelOpen, isFalse);
+      expect(find.byType(ReviewPanel), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(Sidebar),
+          matching: find.text('My thread'),
+        ),
+        findsOneWidget,
+      );
     });
   });
 

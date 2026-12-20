@@ -963,6 +963,7 @@ mixin AuthStore on AppStateBase {
     _sidebarOpen = false;
     _filesError = '';
     _gitPanelOpen = false;
+    _reviewPanelOpen = false;
     _gitPanelChanges = null;
     _gitPanelRepoInfo = null;
     _gitPanelLoading = false;

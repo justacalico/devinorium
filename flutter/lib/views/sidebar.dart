@@ -20,6 +20,7 @@ import '../widgets/owner_badge.dart';
 import '../widgets/provider_icons.dart';
 import 'files_panel.dart';
 import 'git_panel.dart';
+import 'review_panel.dart';
 import 'project_icon.dart';
 import 'sidebar/link_merge_request_dialog.dart';
 import 'settings/topics.dart';
@@ -314,6 +315,7 @@ class _SidebarState extends State<Sidebar> {
               MainPage page,
               bool filesPanelOpen,
               bool gitPanelOpen,
+              bool reviewPanelOpen,
               User? user,
               bool hasServer,
               bool localActive,
@@ -338,6 +340,7 @@ class _SidebarState extends State<Sidebar> {
                 page: state.page,
                 filesPanelOpen: state.filesPanelOpen,
                 gitPanelOpen: state.gitPanelOpen,
+                reviewPanelOpen: state.reviewPanelOpen,
                 user: state.user,
                 hasServer: state.multiServerState.hasAnyServer,
                 localActive:
@@ -374,11 +377,14 @@ class _SidebarState extends State<Sidebar> {
                   widget.embedTools && !isSettings && model.filesPanelOpen;
               final gitOpen =
                   widget.embedTools && !isSettings && model.gitPanelOpen;
+              final reviewOpen =
+                  widget.embedTools && !isSettings && model.reviewPanelOpen;
               final inProject =
                   model.browsingProjectId != null &&
                   !isSettings &&
                   !filesOpen &&
-                  !gitOpen;
+                  !gitOpen &&
+                  !reviewOpen;
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -387,7 +393,7 @@ class _SidebarState extends State<Sidebar> {
                   if (isSettings) const _SettingsHeader(),
                   if (!isSettings && !inProject) const _ModeSwitch(),
                   if (!inProject) const _ServerSwitcher(),
-                  if (!isSettings && !filesOpen && !gitOpen) ...[
+                  if (!isSettings && !filesOpen && !gitOpen && !reviewOpen) ...[
                     _SearchField(
                       controller: _searchController,
                       focusNode: _searchFocus,
@@ -445,6 +451,8 @@ class _SidebarState extends State<Sidebar> {
                         ? const _SettingsNav()
                         : gitOpen
                         ? const GitPanel()
+                        : reviewOpen
+                        ? const ReviewPanel()
                         : filesOpen
                         ? const FilesPanel()
                         : _ProjectThreadList(
@@ -479,17 +487,24 @@ class _ActivityBar extends StatelessWidget {
 
     return Selector<
       AppState,
-      ({MainPage page, bool filesPanelOpen, bool gitPanelOpen})
+      ({
+        MainPage page,
+        bool filesPanelOpen,
+        bool gitPanelOpen,
+        bool reviewPanelOpen,
+      })
     >(
       selector: (_, s) => (
         page: s.page,
         filesPanelOpen: s.filesPanelOpen,
         gitPanelOpen: s.gitPanelOpen,
+        reviewPanelOpen: s.reviewPanelOpen,
       ),
       builder: (context, model, _) {
         final isSettings = model.page == MainPage.settings;
         final filesOpen = !isSettings && model.filesPanelOpen;
         final gitOpen = !isSettings && model.gitPanelOpen;
+        final reviewOpen = !isSettings && model.reviewPanelOpen;
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
@@ -498,10 +513,11 @@ class _ActivityBar extends StatelessWidget {
               _ActivityIcon(
                 icon: Icons.chat_bubble_outline,
                 tooltip: l.chat,
-                active: !isSettings && !filesOpen && !gitOpen,
+                active: !isSettings && !filesOpen && !gitOpen && !reviewOpen,
                 onPressed: () {
                   state.closeFilesPanel();
                   state.closeGitPanel();
+                  state.closeReviewPanel();
                   state.setPage(MainPage.threads);
                 },
               ),
@@ -516,6 +532,12 @@ class _ActivityBar extends StatelessWidget {
                 tooltip: l.git,
                 active: gitOpen,
                 onPressed: () => unawaited(state.openGitPanel()),
+              ),
+              _ActivityIcon(
+                icon: Icons.merge_type,
+                tooltip: l.review,
+                active: reviewOpen,
+                onPressed: () => unawaited(state.openReviewPanel()),
               ),
               const Spacer(),
               _ActivityIcon(

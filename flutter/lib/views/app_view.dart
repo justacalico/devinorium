@@ -38,7 +38,10 @@ class _AppShellState extends State<AppShell> {
       ({bool sidePanelOpen, bool sidebarOpen, bool editor})
     >(
       selector: (_, state) => (
-        sidePanelOpen: state.filesPanelOpen || state.gitPanelOpen,
+        sidePanelOpen:
+            state.filesPanelOpen ||
+            state.gitPanelOpen ||
+            state.reviewPanelOpen,
         sidebarOpen: state.sidebarOpen,
         editor: state.appMode == AppMode.editor,
       ),
@@ -67,6 +70,7 @@ class _AppShellState extends State<AppShell> {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (state.filesPanelOpen) state.closeFilesPanel();
               if (state.gitPanelOpen) state.closeGitPanel();
+              if (state.reviewPanelOpen) state.closeReviewPanel();
             });
           }
           if (model.sidebarOpen && !_wasSidebarOpen) {
