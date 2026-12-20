@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 /// A small badge that shows how long the current run has been going, like
@@ -67,7 +68,7 @@ class _ElapsedTimeIndicatorState extends State<ElapsedTimeIndicator> {
     final start = DateTime.tryParse(startedAt);
     if (start == null) return const SizedBox.shrink();
 
-    final elapsed = DateTime.now().toUtc().difference(start);
+    final elapsed = clock.now().toUtc().difference(start);
     final label = _formatDuration(elapsed);
 
     return Container(

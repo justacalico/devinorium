@@ -1,3 +1,5 @@
+import 'package:clock/clock.dart';
+
 /// A scheduled rate-limit retry reported by the backend while a run is
 /// parked between a rate-limited provider call and its retry. The UI renders
 /// a countdown from [retryAt].
@@ -15,7 +17,7 @@ class RateLimitWait {
   });
 
   Duration get remaining {
-    final diff = retryAt.difference(DateTime.now());
+    final diff = retryAt.difference(clock.now());
     return diff.isNegative ? Duration.zero : diff;
   }
 

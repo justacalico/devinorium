@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:devinorium_frontend/views/elapsed_time_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,22 +99,24 @@ void main() {
     });
 
     testWidgets('shows correct elapsed time from startedAt', (tester) async {
-      final start =
-          DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+      final now = DateTime.utc(2026, 1, 2, 12, 0, 5);
+      final start = now.subtract(const Duration(seconds: 5));
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ElapsedTimeIndicator(
-              startedAt: start.toIso8601String(),
-              active: true,
+      await withClock(Clock.fixed(now), () async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ElapsedTimeIndicator(
+                startedAt: start.toIso8601String(),
+                active: true,
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      // Should show approximately 5s.
-      expect(find.text('5s'), findsOneWidget);
+        // Should show approximately 5s.
+        expect(find.text('5s'), findsOneWidget);
+      });
     });
 
     testWidgets('stops timer when active becomes false', (tester) async {
