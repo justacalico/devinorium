@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.121.1 - 2026-12-20
+#### Bug Fixes
+- hide sidebar account chip on the bundled local server - (48fcd1c) - HttpAnimations
+
+- - -
+
 ## v0.121.0 - 2026-12-20
 #### Features
 - 将议题和合并请求移到独立的审查页 - (5741faf) - HttpAnimations
