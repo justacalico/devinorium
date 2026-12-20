@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:devinorium_frontend/api/api_client.dart';
 import 'package:devinorium_frontend/api/api_service.dart';
 import 'package:devinorium_frontend/models/models.dart';
+import 'package:devinorium_frontend/servers/multi_server_state.dart';
+import 'package:devinorium_frontend/servers/server_profile.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/views/project_icon.dart';
 import 'package:devinorium_frontend/views/settings/topics.dart';
@@ -2503,6 +2505,143 @@ void main() {
     await _openDrawer(tester);
 
     expect(find.byType(CircleAvatar), findsOneWidget);
+  });
+
+  testWidgets('User chip is hidden when the bundled local server is active', (
+    tester,
+  ) async {
+    final multi = MultiServerState();
+    multi.addTestConnection(
+      ServerProfile(
+        id: MultiServerState.localProfileId,
+        label: 'local',
+        baseUrl: 'http://127.0.0.1:41234',
+        token: 't',
+        username: 'local',
+        createdAt: DateTime(2024, 1, 2).toUtc(),
+        isPrimary: true,
+        isLocal: true,
+      ),
+      _FakeApiService(),
+    );
+    final state = AppState.test(
+      multiServerState: multi,
+      user: User(
+        id: 1,
+        username: 'local',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+
+    expect(find.byType(CircleAvatar), findsNothing);
+    expect(find.text('local'), findsNothing);
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+  });
+
+  testWidgets(
+    'User chip is hidden when local is active among multiple servers',
+    (tester) async {
+      final multi = MultiServerState();
+      final api = _FakeApiService();
+      multi.addTestConnection(
+        ServerProfile(
+          id: 'remote',
+          label: 'remote',
+          baseUrl: 'http://remote:7878',
+          token: 't2',
+          username: 'owner',
+          createdAt: DateTime(2024, 1, 1).toUtc(),
+        ),
+        api,
+      );
+      multi.addTestConnection(
+        ServerProfile(
+          id: MultiServerState.localProfileId,
+          label: 'local',
+          baseUrl: 'http://127.0.0.1:41234',
+          token: 't',
+          username: 'local',
+          createdAt: DateTime(2024, 1, 2).toUtc(),
+          isPrimary: true,
+          isLocal: true,
+        ),
+        api,
+      );
+      final state = AppState.test(
+        multiServerState: multi,
+        user: User(
+          id: 1,
+          username: 'local',
+          role: 'user',
+          totpEnabled: false,
+          isOwner: true,
+          providerId: 'devin-cli',
+          providerCommand: 'devin',
+        ),
+      );
+
+      await tester.pumpWidget(_buildWithState(state));
+      await _openDrawer(tester);
+
+      expect(find.byType(CircleAvatar), findsNothing);
+      expect(find.text('This device'), findsOneWidget);
+    },
+  );
+
+  testWidgets('User chip is shown when a remote server is active', (
+    tester,
+  ) async {
+    final multi = MultiServerState();
+    final api = _FakeApiService();
+    multi.addTestConnection(
+      ServerProfile(
+        id: MultiServerState.localProfileId,
+        label: 'local',
+        baseUrl: 'http://127.0.0.1:41234',
+        token: 't',
+        username: 'local',
+        createdAt: DateTime(2024, 1, 2).toUtc(),
+        isLocal: true,
+      ),
+      api,
+    );
+    multi.addTestConnection(
+      ServerProfile(
+        id: 'remote',
+        label: 'remote',
+        baseUrl: 'http://remote:7878',
+        token: 't2',
+        username: 'owner',
+        createdAt: DateTime(2024, 1, 1).toUtc(),
+        isPrimary: true,
+      ),
+      api,
+    );
+    final state = AppState.test(
+      multiServerState: multi,
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+
+    expect(find.byType(CircleAvatar), findsOneWidget);
+    expect(find.text('owner'), findsOneWidget);
   });
 
   testWidgets('Settings topics are disabled without a server', (tester) async {

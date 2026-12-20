@@ -462,12 +462,10 @@ class _SidebarState extends State<Sidebar> {
                             onOpenProject: _openProject,
                           ),
                   ),
-                  if (model.hasServer)
-                    _UserChip(
-                      username: username,
-                      avatar: avatar,
-                      isLocal: model.localActive,
-                    ),
+                  // The bundled local server has no real account: the chip
+                  // would only show the synthetic "local" user.
+                  if (model.hasServer && !model.localActive)
+                    _UserChip(username: username, avatar: avatar),
                   const _ActivityBar(),
                 ],
               );
@@ -994,15 +992,7 @@ class _UserChip extends StatelessWidget {
   final String username;
   final String avatar;
 
-  /// True when the active profile is the bundled local server — there are
-  /// no credentials to sign out of, so the menu hides the sign-out item.
-  final bool isLocal;
-
-  const _UserChip({
-    required this.username,
-    required this.avatar,
-    this.isLocal = false,
-  });
+  const _UserChip({required this.username, required this.avatar});
 
   @override
   Widget build(BuildContext context) {
@@ -1048,12 +1038,11 @@ class _UserChip extends StatelessWidget {
                       state.setUserMenuOpen(false);
                     },
                   ),
-                  if (!isLocal)
-                    MenuItemButton(
-                      leadingIcon: const Icon(Icons.logout),
-                      child: Text(l10n(context).signOut),
-                      onPressed: () => state.logout(),
-                    ),
+                  MenuItemButton(
+                    leadingIcon: const Icon(Icons.logout),
+                    child: Text(l10n(context).signOut),
+                    onPressed: () => state.logout(),
+                  ),
                 ],
                 builder: (context, controller, child) {
                   return IconButton(
