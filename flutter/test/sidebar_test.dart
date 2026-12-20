@@ -189,6 +189,16 @@ class _FakeApiService extends ApiService {
       Future.value([]);
 
   @override
+  Future<List<DirEntry>> listFiles({
+    String? path,
+    int? projectId,
+    String? threadId,
+    String? nodeId,
+    int? limit,
+    int? offset,
+  }) => Future.value([]);
+
+  @override
   Future<GitRepoInfo> gitRepoStatus(
     int projectId, {
     bool force = false,
@@ -592,8 +602,75 @@ void main() {
 
     expect(find.text('THREADS'), findsOneWidget);
     expect(find.text('PROJECTS'), findsNothing);
-    expect(find.text('Agents'), findsNothing);
+    expect(find.text('Agents'), findsOneWidget);
+    expect(find.text('Editor'), findsOneWidget);
     expect(find.text('My thread'), findsOneWidget);
+  });
+
+  testWidgets('Project context stays visible in the files view', (
+    tester,
+  ) async {
+    final api = _FakeApiService();
+    final state = AppState.test(
+      api: api,
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(
+          id: 1,
+          name: 'alpha-project',
+          path: '/work/alpha',
+          isRepo: true,
+          gitBranch: 'main',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ],
+      threads: [
+        Thread(
+          id: 'a',
+          title: 'My thread',
+          projectId: 1,
+          model: '',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ],
+      activeProjectId: 1,
+      activeThreadId: 'a',
+    );
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+
+    final contextCard = find.byKey(const Key('sidebar_project_context'));
+    expect(contextCard, findsOneWidget);
+    expect(
+      find.descendant(of: contextCard, matching: find.text('alpha-project')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: contextCard, matching: find.text('main')),
+      findsOneWidget,
+    );
+
+    await state.openFilesPanel();
+    await tester.pumpAndSettle();
+
+    expect(contextCard, findsOneWidget);
+    expect(
+      find.descendant(of: contextCard, matching: find.text('alpha-project')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Clearing the active thread keeps the project open', (
@@ -1217,14 +1294,17 @@ void main() {
     expect(find.text('THREADS'), findsNothing);
     expect(find.text('Agents'), findsOneWidget);
     expect(find.text('My thread'), findsNothing);
+    expect(find.byKey(const Key('sidebar_project_context')), findsNothing);
 
     await tester.tap(find.text('p'));
     await tester.pumpAndSettle();
 
     expect(find.text('THREADS'), findsOneWidget);
     expect(find.text('PROJECTS'), findsNothing);
-    expect(find.text('Agents'), findsNothing);
+    expect(find.text('Agents'), findsOneWidget);
+    expect(find.text('Editor'), findsOneWidget);
     expect(find.text('My thread'), findsOneWidget);
+    expect(find.byKey(const Key('sidebar_project_context')), findsOneWidget);
     expect(find.byKey(const Key('sidebar_back')), findsOneWidget);
     expect(
       find.descendant(

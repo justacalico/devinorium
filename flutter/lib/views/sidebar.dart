@@ -27,6 +27,7 @@ import 'settings/topics.dart';
 import 'window_controls.dart';
 
 part 'sidebar/project_thread_list.dart';
+part 'sidebar/project_context.dart';
 part 'sidebar/drill_slide.dart';
 part 'sidebar/group_filter.dart';
 part 'sidebar/project_icon.dart';
@@ -159,9 +160,7 @@ bool _matchesStatusFilter(String? tag, _ThreadStatusFilter filter) {
 /// When the user is on the Settings page, the sidebar shows settings topics
 /// with a back button instead of the project/thread list.
 class Sidebar extends StatefulWidget {
-  const Sidebar({super.key, this.embedTools = true});
-
-  final bool embedTools;
+  const Sidebar({super.key});
 
   @override
   State<Sidebar> createState() => _SidebarState();
@@ -322,13 +321,28 @@ class _SidebarState extends State<Sidebar> {
               bool localActive,
               String? activeThreadId,
               int? browsingProjectId,
+              Project? contextProject,
             })
           >(
             selector: (_, state) {
               final browsingProjectId = _resolveBrowse(state);
-              final projectExists =
-                  browsingProjectId != null &&
-                  state.projects.any((p) => p.id == browsingProjectId);
+              final toolOpen =
+                  state.filesPanelOpen ||
+                  state.gitPanelOpen ||
+                  state.reviewPanelOpen;
+              final contextProjectId = toolOpen
+                  ? state.activeProjectId ?? browsingProjectId
+                  : browsingProjectId;
+              Project? contextProject;
+              var browsingProjectExists = false;
+              for (final project in state.projects) {
+                if (project.id == contextProjectId) {
+                  contextProject = project;
+                }
+                if (project.id == browsingProjectId) {
+                  browsingProjectExists = true;
+                }
+              }
               return (
                 page: state.page,
                 filesPanelOpen: state.filesPanelOpen,
@@ -339,7 +353,10 @@ class _SidebarState extends State<Sidebar> {
                 localActive:
                     state.multiServerState.activeProfile?.isLocal ?? false,
                 activeThreadId: state.activeThreadId,
-                browsingProjectId: projectExists ? browsingProjectId : null,
+                browsingProjectId: browsingProjectExists
+                    ? browsingProjectId
+                    : null,
+                contextProject: contextProject,
               );
             },
             builder: (context, model, _) {
@@ -362,26 +379,18 @@ class _SidebarState extends State<Sidebar> {
                   ? username[0].toUpperCase()
                   : '?';
               final isSettings = model.page == MainPage.settings;
-              final filesOpen =
-                  widget.embedTools && !isSettings && model.filesPanelOpen;
-              final gitOpen =
-                  widget.embedTools && !isSettings && model.gitPanelOpen;
-              final reviewOpen =
-                  widget.embedTools && !isSettings && model.reviewPanelOpen;
-              final inProject =
-                  model.browsingProjectId != null &&
-                  !isSettings &&
-                  !filesOpen &&
-                  !gitOpen &&
-                  !reviewOpen;
-
+              final filesOpen = !isSettings && model.filesPanelOpen;
+              final gitOpen = !isSettings && model.gitPanelOpen;
+              final reviewOpen = !isSettings && model.reviewPanelOpen;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (!isSettings) const _AppTitle(),
                   if (isSettings) const _SettingsHeader(),
-                  if (!isSettings && !inProject) const _ModeSwitch(),
-                  if (!inProject) const _ServerSwitcher(),
+                  if (!isSettings && model.contextProject != null)
+                    _ProjectContext(project: model.contextProject!),
+                  if (!isSettings) const _ModeSwitch(),
+                  const _ServerSwitcher(),
                   if (!isSettings && !filesOpen && !gitOpen && !reviewOpen)
                     _SearchField(
                       controller: _searchController,

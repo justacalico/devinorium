@@ -2,7 +2,7 @@ import 'package:flutter/painting.dart';
 
 enum DockWorkspace { agents, editor }
 
-enum DockPanel { threads, chat, files, git, review, terminal, browser, editor, agent }
+enum DockPanel { threads, chat, terminal, browser, editor, agent }
 
 enum DockEdge { left, right, top, bottom, center }
 
@@ -171,13 +171,22 @@ class DockLeaf extends DockNode {
     final rawTabs = json['tabs'] as List;
     if (rawTabs.isEmpty) return const DockLeaf(tabs: []);
     final tabs = <DockPanel>[];
-    for (final name in rawTabs) {
-      final panel = _panel(name);
-      if (panel != null && !tabs.contains(panel)) tabs.add(panel);
+    final active = _asInt(json['active']) ?? 0;
+    var adjustedActive = active;
+    for (var index = 0; index < rawTabs.length; index++) {
+      final panel = _panel(rawTabs[index]);
+      final dropped = panel == null || tabs.contains(panel);
+      if (dropped) {
+        if (index < active) adjustedActive--;
+        continue;
+      }
+      tabs.add(panel);
     }
     if (tabs.isEmpty) return null;
-    final active = _asInt(json['active']) ?? 0;
-    return DockLeaf(tabs: tabs, active: active).withActive(active);
+    return DockLeaf(
+      tabs: tabs,
+      active: adjustedActive,
+    ).withActive(adjustedActive);
   }
 }
 
@@ -215,12 +224,14 @@ class DockSplit extends DockNode {
     'second': second.toJson(),
   };
 
-  static DockSplit? fromJson(Object? json) {
+  static DockNode? fromJson(Object? json) {
     if (json is! Map) return null;
     final first = DockNode.fromJson(json['first']);
     final second = DockNode.fromJson(json['second']);
+    if (first == null) return second;
+    if (second == null) return first;
     final ratio = _asDouble(json['ratio']);
-    if (first == null || second == null || ratio == null) return null;
+    if (ratio == null) return null;
     final axis = json['split'] == 'v' ? Axis.vertical : Axis.horizontal;
     return DockSplit(
       axis: axis,
