@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.118.0 - 2026-12-20
+#### Features
+- 由服务端根据 git 仓库决定工作区模式 - (6e99810) - HttpAnimations
+
+- - -
+
 ## v0.117.1 - 2026-12-20
 #### Bug Fixes
 - 合并流式 part 事件避免线程卡死 - (a1ca2ca) - HttpAnimations
