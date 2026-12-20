@@ -55,8 +55,9 @@ class _BrowserPanelState extends State<BrowserPanel> {
       final uri = await state.api.browserWebSocketUri(threadId);
       final token = await state.api.terminalToken;
       if (!mounted || gen != _connectGen || _feedThreadId != threadId) return;
+      final factory = widget.feedFactory ?? widget.store.feedFactory;
       _feed =
-          widget.feedFactory?.call(uri, token) ??
+          factory?.call(uri, token) ??
           BrowserFeedClient(uri: uri, token: token);
       setState(() {});
     } catch (_) {

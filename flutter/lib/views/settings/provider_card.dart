@@ -96,6 +96,7 @@ class _ProviderDropdown extends StatelessWidget {
 
     return DropdownButtonHideUnderline(
       child: DropdownButton<String>(
+        key: const Key('settings_provider_dropdown'),
         value: effectiveId,
         isDense: true,
         items: providers

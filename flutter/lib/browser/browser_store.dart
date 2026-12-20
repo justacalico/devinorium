@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'browser_feed.dart';
+
 /// Open/height state for the agent-browser panel under the thread view.
 ///
 /// The feed connection itself lives in the panel widget: it only exists
@@ -11,6 +13,8 @@ class BrowserPanelStore extends ChangeNotifier {
   bool _open = false;
   bool _disposed = false;
   double _height = defaultHeight;
+
+  BrowserFeedClient Function(Uri uri, String? token)? feedFactory;
 
   bool get open => _open;
   double get height => _height;

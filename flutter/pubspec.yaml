@@ -13,6 +13,7 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^2.0.0
   http: ^1.2.0
+  clock: ^1.1.3
   provider: ^6.1.0
   web: ^1.1.1
   markdown: ^7.2.0
@@ -53,6 +54,9 @@ flutter:
     - family: NotoSansSC
       fonts:
         - asset: assets/fonts/NotoSansSC-Regular.otf
+    - family: NotoSansMono
+      fonts:
+        - asset: assets/fonts/NotoSansMono-Regular.ttf
 
 flutter_launcher_icons:
   image_path: "assets/icon.png"

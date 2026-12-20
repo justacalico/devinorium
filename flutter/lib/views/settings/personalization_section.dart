@@ -45,6 +45,7 @@ class _PersonalizationSection extends StatelessWidget {
             const SizedBox(width: 16),
             Expanded(
               child: DropdownButton<String>(
+                key: const Key('settings_language_dropdown'),
                 value: state.language,
                 isExpanded: true,
                 underline: const SizedBox.shrink(),
@@ -174,6 +175,7 @@ class _PanelLayoutBlock extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           OutlinedButton(
+            key: const Key('panel_layout_open'),
             onPressed: () {
               final workspace = state.appMode == AppMode.editor
                   ? DockWorkspace.editor
@@ -222,6 +224,7 @@ class _DefaultPermissionDropdown extends StatelessWidget {
     ];
 
     return DropdownButton<String>(
+      key: const Key('settings_default_permission_dropdown'),
       value: value,
       underline: const SizedBox.shrink(),
       items: items,
@@ -412,6 +415,7 @@ class _ThemeSelector extends StatelessWidget {
     };
 
     return DropdownButton<_ThemeMenuItem?>(
+      key: const Key('settings_theme_dropdown'),
       value: value,
       isExpanded: true,
       underline: const SizedBox.shrink(),

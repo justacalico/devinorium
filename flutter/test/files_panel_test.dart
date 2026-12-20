@@ -54,8 +54,7 @@ AppState _stateWithEntries(List<DirEntry> entries) {
 
 void main() {
   group('FilesPanel filter', () {
-    testWidgets('typing a query narrows the file list by name',
-        (tester) async {
+    testWidgets('typing a query narrows the file list by name', (tester) async {
       await tester.pumpWidget(
         _buildWithState(
           _stateWithEntries([
@@ -320,6 +319,18 @@ void main() {
   });
 
   group('FilesPanel tree', () {
+    testWidgets('keeps loading indicators compact in full-width rows', (
+      tester,
+    ) async {
+      final state = _stateWithEntries([]);
+      state.filesTreeRoot.isLoading = true;
+      await tester.pumpWidget(_buildWithState(state));
+      await tester.pump();
+
+      expect(tester.getSize(find.byType(CircularProgressIndicator)).width, 18);
+      expect(tester.getSize(find.byType(CircularProgressIndicator)).height, 18);
+    });
+
     testWidgets('expands a folder when tapped', (tester) async {
       final state = AppState(
         api: ApiService(

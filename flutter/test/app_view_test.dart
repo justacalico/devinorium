@@ -261,6 +261,26 @@ void main() {
       expect(state.sidebarOpen, isFalse);
     });
 
+    testWidgets('closed slide-over stays beyond its elevation shadow', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(600, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final state = _baseState(api: _clientFor([_json(200, [])]));
+      addTearDown(state.dispose);
+      await tester.pumpWidget(
+        _buildWithState(state, size: const Size(600, 800)),
+      );
+      await tester.pumpAndSettle();
+
+      final panel = tester.widget<AnimatedPositioned>(
+        find.byKey(const ValueKey('sidebar-panel')),
+      );
+      expect(panel.left, -324);
+    });
+
     testWidgets(
       'thread dragged out of the sidebar overlay reaches the composer',
       (tester) async {

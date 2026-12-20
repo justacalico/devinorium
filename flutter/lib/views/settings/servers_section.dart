@@ -136,6 +136,7 @@ class _ServersSection extends StatelessWidget {
                   ),
                 const SizedBox(height: 16),
                 FilledButton.tonal(
+                  key: const Key('server_add'),
                   onPressed: () =>
                       unawaited(_showAddServerDialog(context, state)),
                   child: Text(l.addServer),

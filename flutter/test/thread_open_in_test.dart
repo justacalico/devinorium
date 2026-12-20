@@ -122,6 +122,30 @@ void main() {
     expect(launcher.opened.single, (path: '/repo', editorId: 'vscode'));
   });
 
+  testWidgets('uses the launcher installed on the app state', (tester) async {
+    final launcher = _FakeLauncher(editors: [_editor]);
+    final state = AppState.test(
+      multiServerState: _servers(isLocal: true),
+      editorLauncher: launcher,
+      user: _user(),
+      projects: [_project()],
+      activeThreadId: 't1',
+      activeThreadDetail: ThreadDetail(thread: _thread()),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangeNotifierProvider<AppState>.value(
+          value: state,
+          child: const ThreadPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('open_in_primary')), findsOneWidget);
+  });
+
   testWidgets('is hidden for remote server profiles', (tester) async {
     final launcher = _FakeLauncher(editors: [_editor]);
     final state = AppState.test(
