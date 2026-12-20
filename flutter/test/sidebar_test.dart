@@ -225,6 +225,20 @@ Widget _buildWithState(AppState state, {TargetPlatform? platform}) =>
       ),
     );
 
+Widget _buildDockedWithState(
+  AppState state, {
+  required double width,
+  TargetPlatform? platform,
+}) => ChangeNotifierProvider<AppState>.value(
+  value: state,
+  child: MaterialApp(
+    theme: platform == null ? null : ThemeData(platform: platform),
+    home: Scaffold(
+      body: SizedBox(width: width, child: const Sidebar()),
+    ),
+  ),
+);
+
 Future<void> _openDrawer(WidgetTester tester) async {
   final scaffold = tester.state<ScaffoldState>(find.byType(Scaffold));
   scaffold.openDrawer();
@@ -4195,6 +4209,37 @@ void main() {
       find.descendant(of: find.byType(Sidebar), matching: find.text('0.21.0')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Sidebar hides the app version when space runs out', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+    );
+
+    await tester.pumpWidget(
+      _buildDockedWithState(state, width: 400, platform: TargetPlatform.linux),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('0.21.0'), findsOneWidget);
+
+    await tester.pumpWidget(
+      _buildDockedWithState(state, width: 220, platform: TargetPlatform.linux),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Devinorium'), findsOneWidget);
+    expect(find.text('0.21.0'), findsNothing);
   });
 
   group('Sidebar window controls', () {

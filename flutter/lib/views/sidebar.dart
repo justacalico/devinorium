@@ -70,6 +70,18 @@ bool _isDesktop(BuildContext context) {
   };
 }
 
+double _measureTextWidth(BuildContext context, String text, TextStyle? style) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    maxLines: 1,
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
 /// Called when a sidebar [MenuAnchor] has finished closing.
 ///
 /// Focusing a menu item puts the surrounding tile's [Focus] node on the
@@ -573,42 +585,64 @@ class _AppTitleState extends State<_AppTitle> {
               child: FutureBuilder<PackageInfo>(
                 future: _packageInfo,
                 builder: (context, snapshot) {
-                  return Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        fit: FlexFit.loose,
-                        child: Text(
-                          l.appTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                      if (snapshot.hasData) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            snapshot.data!.version,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w500,
+                  final titleStyle = theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface,
+                  );
+                  final versionStyle = theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
+                  );
+
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final version = snapshot.data?.version;
+                      final showVersion =
+                          version != null &&
+                          (!constraints.hasBoundedWidth ||
+                              _measureTextWidth(
+                                        context,
+                                        l.appTitle,
+                                        titleStyle,
+                                      ) +
+                                      8 +
+                                      _measureTextWidth(
+                                        context,
+                                        version,
+                                        versionStyle,
+                                      ) +
+                                      16 <=
+                                  constraints.maxWidth);
+
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            fit: FlexFit.loose,
+                            child: Text(
+                              l.appTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: titleStyle,
                             ),
                           ),
-                        ),
-                      ],
-                    ],
+                          if (showVersion) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(version, style: versionStyle),
+                            ),
+                          ],
+                        ],
+                      );
+                    },
                   );
                 },
               ),
