@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.117.1 - 2026-12-20
+#### Bug Fixes
+- 合并流式 part 事件避免线程卡死 - (a1ca2ca) - HttpAnimations
+
+- - -
+
 ## v0.117.0 - 2026-12-16
 #### Features
 - 将新线程默认工作区设为 worktree - (b24da82) - HttpAnimations
