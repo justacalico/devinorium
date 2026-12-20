@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.119.0 - 2026-12-20
+#### Features
+- 内嵌 Noto Sans SC 中文字体 - (5ead164) - HttpAnimations
+
+- - -
+
 ## v0.118.0 - 2026-12-20
 #### Features
 - 由服务端根据 git 仓库决定工作区模式 - (6e99810) - HttpAnimations
