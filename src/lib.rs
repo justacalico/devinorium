@@ -12,6 +12,7 @@ pub mod config;
 pub mod db;
 pub mod federation;
 pub mod git;
+pub mod live_emit;
 pub mod lock;
 pub mod machine_grants;
 pub mod mcp;

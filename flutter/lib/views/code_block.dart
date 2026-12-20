@@ -10,12 +10,14 @@ class CodeBlock extends StatefulWidget {
   final String code;
   final String language;
   final SyntaxHighlighter? highlighter;
+  final bool highlight;
 
   const CodeBlock({
     super.key,
     required this.code,
     this.language = '',
     this.highlighter,
+    this.highlight = true,
   });
 
   @override
@@ -30,9 +32,21 @@ class _CodeBlockState extends State<CodeBlock> {
 
   String get _language => widget.language.isNotEmpty ? widget.language : 'text';
 
+  TextSpan _plainSpan(ThemeData theme) => TextSpan(
+    text: widget.code,
+    style: TextStyle(
+      color: theme.colorScheme.onSurface,
+      fontFamily: 'monospace',
+    ),
+  );
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!widget.highlight) {
+      _span = _plainSpan(Theme.of(context));
+      return;
+    }
     _ensureHighlighter();
     _span ??= _highlighter?.highlight(widget.code, _language);
   }
@@ -40,10 +54,15 @@ class _CodeBlockState extends State<CodeBlock> {
   @override
   void didUpdateWidget(covariant CodeBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.highlight) {
+      _span = _plainSpan(Theme.of(context));
+      return;
+    }
     _ensureHighlighter();
     if (oldWidget.code != widget.code ||
         oldWidget.language != widget.language ||
         oldWidget.highlighter != widget.highlighter ||
+        oldWidget.highlight != widget.highlight ||
         _span == null) {
       _span = null;
       _span = _highlighter?.highlight(widget.code, _language);
@@ -71,11 +90,13 @@ class _CodeBlockState extends State<CodeBlock> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l = l10n(context);
-    final span = _span ??
-        (_highlighter ?? SyntaxHighlighter(theme)).highlight(
-          widget.code,
-          _language,
-        );
+    final span = !widget.highlight
+        ? _plainSpan(theme)
+        : _span ??
+              (_highlighter ?? SyntaxHighlighter(theme)).highlight(
+                widget.code,
+                _language,
+              );
     final lang = _language;
 
     return Container(
@@ -93,9 +114,7 @@ class _CodeBlockState extends State<CodeBlock> {
             decoration: BoxDecoration(
               color: theme.colorScheme.surfaceContainerHighest,
               border: Border(
-                bottom: BorderSide(
-                  color: theme.dividerColor.withAlpha(80),
-                ),
+                bottom: BorderSide(color: theme.dividerColor.withAlpha(80)),
               ),
             ),
             child: Row(

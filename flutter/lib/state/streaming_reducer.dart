@@ -413,9 +413,36 @@ StreamingSnapshot _applyRunSnapshot({
   );
 }
 
-(List<MessagePart>, int) _appendPart(StreamingSnapshot snapshot, MessagePart part) {
-  final parts = snapshot.parts.isEmpty ? [part] : [...snapshot.parts, part];
+(List<MessagePart>, int) _appendPart(
+  StreamingSnapshot snapshot,
+  MessagePart part,
+) {
+  if (snapshot.parts.isEmpty) {
+    return ([part], combineDigests(snapshot.digest, part.hashCode));
+  }
+  final last = snapshot.parts.last;
+  if (_foldable(last, part)) {
+    final folded = last.type == 'thinking'
+        ? MessagePart.thinking(
+            content: '${last.content ?? ''}${part.content ?? ''}',
+          )
+        : MessagePart.text(
+            content: '${last.content ?? ''}${part.content ?? ''}',
+          );
+    final parts = [
+      ...snapshot.parts.sublist(0, snapshot.parts.length - 1),
+      folded,
+    ];
+    return (parts, listDigest(parts));
+  }
+  final parts = [...snapshot.parts, part];
   return (parts, combineDigests(snapshot.digest, part.hashCode));
+}
+
+bool _foldable(MessagePart last, MessagePart next) {
+  if (last.toolCall != null || next.toolCall != null) return false;
+  if (last.type != next.type) return false;
+  return last.type == 'text' || last.type == 'thinking';
 }
 
 (List<MessagePart>, int) _updateOrAppendPart(

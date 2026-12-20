@@ -8,6 +8,7 @@ class _MessageItem extends StatefulWidget {
   final bool thinkingActive;
   final bool isLastMessage;
   final bool sending;
+  final bool highlightCode;
   const _MessageItem({
     super.key,
     required this.message,
@@ -17,6 +18,7 @@ class _MessageItem extends StatefulWidget {
     this.thinkingActive = false,
     this.isLastMessage = false,
     this.sending = false,
+    this.highlightCode = true,
   });
 
   @override
@@ -307,7 +309,12 @@ class _MessageItemState extends State<_MessageItem> {
           if (href != null) context.read<AppState>().openLink(href);
         },
         extensionSet: markdown.ExtensionSet.gitHubFlavored,
-        builders: {'pre': _PreBuilder(highlighter: highlighter)},
+        builders: {
+          'pre': _PreBuilder(
+            highlighter: highlighter,
+            highlight: widget.highlightCode,
+          ),
+        },
         styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
           p: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
           code: theme.textTheme.bodySmall?.copyWith(

@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use tokio::sync::{broadcast, Mutex, RwLock};
+use tokio::sync::{broadcast, mpsc, Mutex, RwLock};
 use tokio::task::AbortHandle;
 use uuid::Uuid;
 
@@ -104,6 +104,18 @@ pub struct RunLifecycleEvent {
     pub updated_at: String,
 }
 
+enum LiveIngress {
+    Direct,
+    Coalesce(mpsc::UnboundedSender<RunEvent>),
+    Closed,
+}
+
+impl Default for LiveIngress {
+    fn default() -> Self {
+        Self::Direct
+    }
+}
+
 /// Shared state for a single run.
 pub struct RunState {
     pub run_id: String,
@@ -131,12 +143,41 @@ pub struct RunState {
     /// Pending rate-limit retry countdown; `Some` only while the run is
     /// parked between a rate-limited call and its retry.
     pub rate_limit: std::sync::Mutex<Option<RateLimitWait>>,
+    ingress: std::sync::Mutex<LiveIngress>,
     /// Runner-wide lifecycle feed. Status transitions and attention changes
     /// are republished here so clients watching all threads see them.
     lifecycle: Option<broadcast::Sender<RunLifecycleEvent>>,
 }
 
 impl RunState {
+    #[cfg(test)]
+    pub(crate) fn test_running(capacity: usize) -> Arc<Self> {
+        let (events, initial_rx) = broadcast::channel(capacity);
+        let now = chrono::Utc::now().to_rfc3339();
+        Arc::new(Self {
+            run_id: "r1".into(),
+            thread_id: "t1".into(),
+            user_id: 1,
+            events: std::sync::Mutex::new(Some(events)),
+            initial_receiver: std::sync::Mutex::new(Some(initial_rx)),
+            next_seq: std::sync::atomic::AtomicU64::new(0),
+            status: RwLock::new(RunStatus::Running),
+            error: RwLock::new(None),
+            started_at: now.clone(),
+            updated_at: RwLock::new(now),
+            abort: std::sync::Mutex::new(None),
+            task_done: AtomicBool::new(false),
+            cancelled: Arc::new(AtomicBool::new(false)),
+            parts: std::sync::Mutex::new(Vec::new()),
+            permission_request: std::sync::Mutex::new(None),
+            ask_request: std::sync::Mutex::new(None),
+            plan: std::sync::Mutex::new(None),
+            rate_limit: std::sync::Mutex::new(None),
+            ingress: std::sync::Mutex::new(LiveIngress::Direct),
+            lifecycle: None,
+        })
+    }
+
     /// Add or replace a streamed part. Tool-call parts are replaced by id so
     /// updates (progress, output) keep the same slot; text and thinking parts
     /// are appended. Updates for non-tool parts are ignored because they have
@@ -239,23 +280,35 @@ impl RunState {
         }
     }
 
-    /// Emit an event to all current listeners. Returns the number of receivers.
+    /// Emit an event to all current listeners. Returns a non-zero value if
+    /// the event was accepted onto the live path or broadcast.
     pub fn emit(&self, event: &str, data: &str) -> usize {
         let seq = self
             .next_seq
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
             + 1;
+        let ev = RunEvent {
+            event: event.to_string(),
+            data: data.to_string(),
+            seq,
+        };
+        {
+            let ingress = self.ingress.lock().unwrap_or_else(|e| e.into_inner());
+            match &*ingress {
+                LiveIngress::Coalesce(tx) => return tx.send(ev).map(|_| 1).unwrap_or(0),
+                LiveIngress::Closed => return 0,
+                LiveIngress::Direct => {}
+            }
+        }
+        self.broadcast(ev)
+    }
+
+    fn broadcast(&self, ev: RunEvent) -> usize {
         let Ok(guard) = self.events.lock() else {
             return 0;
         };
         if let Some(sender) = guard.as_ref() {
-            sender
-                .send(RunEvent {
-                    event: event.to_string(),
-                    data: data.to_string(),
-                    seq,
-                })
-                .unwrap_or_default()
+            sender.send(ev).unwrap_or_default()
         } else {
             0
         }
@@ -279,6 +332,7 @@ impl RunState {
 
     /// Close the event sender so SSE streams end.
     pub fn close(&self) {
+        *self.ingress.lock().unwrap_or_else(|e| e.into_inner()) = LiveIngress::Closed;
         if let Ok(mut guard) = self.events.lock() {
             guard.take();
         }
@@ -557,6 +611,8 @@ impl ThreadRunner {
         }
 
         let (events, initial_rx) = broadcast::channel(256);
+        let (ingress_tx, ingress_rx) = mpsc::unbounded_channel();
+        tokio::spawn(crate::live_emit::run_live_emit(ingress_rx, events.clone()));
         let now = chrono::Utc::now().to_rfc3339();
         let state = Arc::new(RunState {
             run_id: Uuid::new_v4().to_string(),
@@ -577,6 +633,7 @@ impl ThreadRunner {
             ask_request: std::sync::Mutex::new(None),
             plan: std::sync::Mutex::new(None),
             rate_limit: std::sync::Mutex::new(None),
+            ingress: std::sync::Mutex::new(LiveIngress::Coalesce(ingress_tx)),
             lifecycle: Some(self.lifecycle.clone()),
         });
 
@@ -774,6 +831,7 @@ mod tests {
             ask_request: std::sync::Mutex::new(None),
             plan: std::sync::Mutex::new(None),
             rate_limit: std::sync::Mutex::new(None),
+            ingress: Default::default(),
             lifecycle: None,
         };
 
@@ -838,6 +896,7 @@ mod tests {
             ask_request: std::sync::Mutex::new(None),
             plan: std::sync::Mutex::new(None),
             rate_limit: std::sync::Mutex::new(None),
+            ingress: Default::default(),
             lifecycle: None,
         };
 
@@ -865,6 +924,7 @@ mod tests {
             ask_request: std::sync::Mutex::new(None),
             plan: std::sync::Mutex::new(None),
             rate_limit: std::sync::Mutex::new(None),
+            ingress: Default::default(),
             lifecycle: None,
         };
 
@@ -926,6 +986,7 @@ mod tests {
             ask_request: std::sync::Mutex::new(None),
             plan: std::sync::Mutex::new(None),
             rate_limit: std::sync::Mutex::new(None),
+            ingress: Default::default(),
             lifecycle: None,
         };
 
@@ -961,6 +1022,7 @@ mod tests {
             ask_request: std::sync::Mutex::new(None),
             plan: std::sync::Mutex::new(None),
             rate_limit: std::sync::Mutex::new(None),
+            ingress: Default::default(),
             lifecycle: None,
         };
 
@@ -973,6 +1035,20 @@ mod tests {
 
         let snapshot = state.snapshot().await;
         assert_eq!(snapshot.last_seq, 2);
+    }
+
+    #[tokio::test]
+    async fn emit_after_close_is_dropped() {
+        let runner = ThreadRunner::new();
+        let run = runner
+            .start("t1".into(), 1, |_run| async {
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        run.close();
+        assert_eq!(run.emit("tick", "1"), 0);
     }
 
     #[tokio::test]
@@ -996,6 +1072,7 @@ mod tests {
             ask_request: std::sync::Mutex::new(None),
             plan: std::sync::Mutex::new(None),
             rate_limit: std::sync::Mutex::new(None),
+            ingress: Default::default(),
             lifecycle: None,
         });
 
@@ -1043,6 +1120,7 @@ mod tests {
             ask_request: std::sync::Mutex::new(None),
             plan: std::sync::Mutex::new(None),
             rate_limit: std::sync::Mutex::new(None),
+            ingress: Default::default(),
             lifecycle: None,
         });
 
@@ -1258,6 +1336,7 @@ mod tests {
             ask_request: std::sync::Mutex::new(None),
             plan: std::sync::Mutex::new(None),
             rate_limit: std::sync::Mutex::new(None),
+            ingress: Default::default(),
             lifecycle: Some(tx),
         });
 
