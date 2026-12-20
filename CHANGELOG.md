@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.123.0 - 2026-12-20
+#### Features
+- 在侧边栏显示当前项目并固定工具面板 - (af17648) - HttpAnimations
+- 添加流水线取消按钮 - (42451be) - HttpAnimations
+#### Bug Fixes
+- 空间不足时隐藏侧边栏版本号 - (bca8928) - HttpAnimations
+
+- - -
+
 ## v0.122.0 - 2026-12-20
 #### Features
 - slide sidebar project and thread views - (45bf962) - HttpAnimations
