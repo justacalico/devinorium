@@ -11,6 +11,7 @@ import '../views/editor/agent_panel.dart';
 import '../views/editor/editor_page.dart';
 import '../views/files_panel.dart';
 import '../views/git_panel.dart';
+import '../views/review_panel.dart';
 import '../views/settings_page.dart';
 import '../views/sidebar.dart';
 import '../views/thread_page.dart';
@@ -115,6 +116,7 @@ class _WorkspaceDockState extends State<WorkspaceDock> {
       DockPanel.chat => const ThreadPage(embedBrowser: false),
       DockPanel.files => const FilesPanel(),
       DockPanel.git => const GitPanel(),
+      DockPanel.review => const ReviewPanel(),
       DockPanel.terminal => TerminalPanel(
         store: state.terminalStore,
         allowRemote: !local,

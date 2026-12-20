@@ -4,6 +4,8 @@ mixin GitPanelStore on AppStateBase {
   @override
   bool _gitPanelOpen = false;
   @override
+  bool _reviewPanelOpen = false;
+  @override
   GitChanges? _gitPanelChanges;
   @override
   GitRepoInfo? _gitPanelRepoInfo;
@@ -63,11 +65,11 @@ mixin GitPanelStore on AppStateBase {
   @override
   bool _gitRemoteLoading = false;
   @override
+  String _gitRemoteError = '';
+  @override
   int _gitRemoteSeq = 0;
   @override
   List<MergeRequestLink> _gitMergeRequests = [];
-  @override
-  bool _gitMrsOpen = true;
   @override
   bool _gitMrsLoading = false;
   @override
@@ -75,14 +77,14 @@ mixin GitPanelStore on AppStateBase {
   @override
   List<GitIssueSummary> _gitIssues = [];
   @override
-  bool _gitIssuesOpen = true;
-  @override
   bool _gitIssuesLoading = false;
   @override
   String _gitIssuesError = '';
 
   @override
   bool get gitPanelOpen => _gitPanelOpen;
+  @override
+  bool get reviewPanelOpen => _reviewPanelOpen;
   @override
   GitChanges? get gitPanelChanges => _gitPanelChanges;
   @override
@@ -129,17 +131,15 @@ mixin GitPanelStore on AppStateBase {
   @override
   bool get gitRemoteLoading => _gitRemoteLoading;
   @override
-  List<MergeRequestLink> get gitMergeRequests => _gitMergeRequests;
+  String get gitRemoteError => _gitRemoteError;
   @override
-  bool get gitMrsOpen => _gitMrsOpen;
+  List<MergeRequestLink> get gitMergeRequests => _gitMergeRequests;
   @override
   bool get gitMrsLoading => _gitMrsLoading;
   @override
   String get gitMrsError => _gitMrsError;
   @override
   List<GitIssueSummary> get gitIssues => _gitIssues;
-  @override
-  bool get gitIssuesOpen => _gitIssuesOpen;
   @override
   bool get gitIssuesLoading => _gitIssuesLoading;
   @override
@@ -163,12 +163,10 @@ mixin GitPanelStore on AppStateBase {
   Future<void> openGitPanel() async {
     _gitPanelOpen = true;
     _filesPanelOpen = false;
+    _reviewPanelOpen = false;
     _gitPanelError = '';
-    // The history and remote sections open with the panel; the forced
-    // reload below refetches them for the current scope.
+    // History opens with the panel; the forced reload refetches it.
     _gitHistoryOpen = true;
-    _gitMrsOpen = true;
-    _gitIssuesOpen = true;
     notifyListeners();
     await _loadGitPanel(force: true);
   }
@@ -176,6 +174,22 @@ mixin GitPanelStore on AppStateBase {
   @override
   void closeGitPanel() {
     _gitPanelOpen = false;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> openReviewPanel() async {
+    _reviewPanelOpen = true;
+    _filesPanelOpen = false;
+    _gitPanelOpen = false;
+    _gitPanelError = '';
+    notifyListeners();
+    await _loadGitPanel(force: true);
+  }
+
+  @override
+  void closeReviewPanel() {
+    _reviewPanelOpen = false;
     notifyListeners();
   }
 
@@ -242,9 +256,12 @@ mixin GitPanelStore on AppStateBase {
       _gitHistoryError = '';
       _gitHistorySeq++;
       _gitHistoryLoading = false;
-      // Same refill contract as history: the loaded lists stay visible
-      // until the new fetch lands.
+    }
+    // Same refill contract as history: the loaded lists stay visible
+    // until the new fetch lands. The git panel never asks for them.
+    if (force && _reviewPanelOpen) {
       _gitRemoteLoaded = false;
+      _gitRemoteError = '';
       _gitMrsError = '';
       _gitIssuesError = '';
       _gitRemoteSeq++;
@@ -310,9 +327,10 @@ mixin GitPanelStore on AppStateBase {
         _gitHistoryError.isEmpty) {
       unawaited(_loadGitHistory());
     }
-    // The remote sections load once per scope and on explicit reloads;
-    // the periodic tick passes loaded lists through untouched.
-    if (_gitPanelOpen &&
+    // Merge requests and issues load with the review panel, once per
+    // scope and on an explicit reload. The git panel and the periodic
+    // tick leave them alone.
+    if (_reviewPanelOpen &&
         _gitPanelChanges != null &&
         !_gitRemoteLoaded &&
         !_gitRemoteLoading) {
@@ -633,16 +651,17 @@ mixin GitPanelStore on AppStateBase {
 
   // ---- Remote sections (git host: GitLab) ----
 
-  /// Resolve the scope's remote and, when it is GitLab, fill the merge
-  /// request and issue lists. A null or non-GitLab remote — or a failed
-  /// probe — simply hides the sections; they only exist for supported
-  /// hosts.
+  /// Resolve the scope's remote and, when it is GitHub or GitLab, fill the
+  /// merge request and issue lists. A null or unsupported remote hides
+  /// the lists. A failed probe keeps a remote that already loaded and
+  /// records the error; the next explicit reload retries.
   Future<void> _loadGitRemote() async {
     final projectId = _gitPanelProjectId;
     if (projectId == null || _gitRemoteLoading) return;
     final scopeKey = _gitPanelScopeKey;
     final seq = ++_gitRemoteSeq;
     _gitRemoteLoading = true;
+    _gitRemoteError = '';
     _gitMrsError = '';
     _gitIssuesError = '';
     notifyListeners();
@@ -661,13 +680,13 @@ mixin GitPanelStore on AppStateBase {
         _loadGitMergeRequests(seq, scopeKey),
         _loadGitIssues(seq, scopeKey),
       ]);
-    } catch (_) {
-      // A failed probe hides the sections like a missing remote would;
-      // the next explicit reload retries.
+    } catch (e) {
       if (seq != _gitRemoteSeq || _gitPanelScopeKey != scopeKey) return;
-      _gitPanelRemote = null;
-      _gitMergeRequests = [];
-      _gitIssues = [];
+      _gitRemoteError = '$e';
+      if (_gitPanelRemote == null) {
+        _gitMergeRequests = [];
+        _gitIssues = [];
+      }
       _gitRemoteLoaded = true;
     } finally {
       if (seq == _gitRemoteSeq) _gitRemoteLoading = false;
@@ -690,7 +709,6 @@ mixin GitPanelStore on AppStateBase {
       _gitMrsError = '';
     } catch (e) {
       if (seq != _gitRemoteSeq || _gitPanelScopeKey != scopeKey) return;
-      _gitMergeRequests = [];
       _gitMrsError = '$e';
     } finally {
       if (seq == _gitRemoteSeq) _gitMrsLoading = false;
@@ -710,24 +728,11 @@ mixin GitPanelStore on AppStateBase {
       _gitIssuesError = '';
     } catch (e) {
       if (seq != _gitRemoteSeq || _gitPanelScopeKey != scopeKey) return;
-      _gitIssues = [];
       _gitIssuesError = '$e';
     } finally {
       if (seq == _gitRemoteSeq) _gitIssuesLoading = false;
       notifyListeners();
     }
-  }
-
-  @override
-  void toggleGitMrsSection() {
-    _gitMrsOpen = !_gitMrsOpen;
-    notifyListeners();
-  }
-
-  @override
-  void toggleGitIssuesSection() {
-    _gitIssuesOpen = !_gitIssuesOpen;
-    notifyListeners();
   }
 
   void _clearGitRemote() {
@@ -736,6 +741,7 @@ mixin GitPanelStore on AppStateBase {
     _gitIssues = [];
     _gitMrsError = '';
     _gitIssuesError = '';
+    _gitRemoteError = '';
     _gitRemoteLoaded = false;
     _gitRemoteLoading = false;
     _gitMrsLoading = false;

@@ -61,6 +61,15 @@ void main() {
       expect((side.second as DockLeaf).tabs, [DockPanel.git]);
     });
 
+    test('review is allowed in both workspaces and docks on the right', () {
+      expect(panelAllowed(DockWorkspace.agents, DockPanel.review), isTrue);
+      expect(panelAllowed(DockWorkspace.editor, DockPanel.review), isTrue);
+      final slot = defaultSlot(DockWorkspace.agents, DockPanel.review);
+      expect(slot.edge, DockEdge.right);
+      final layout = DockLayout.agents().ensure(DockPanel.review, slot);
+      expect(layout.contains(DockPanel.review), isTrue);
+    });
+
     test('dropping on an edge splits, dropping on the center tabs', () {
       final layout = DockLayout.agents().move(
         DockPanel.chat,

@@ -1102,6 +1102,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noIssues => '没有打开的议题';
 
   @override
+  String get review => '审查';
+
+  @override
+  String get reviewNoRemote => '此仓库没有 GitHub 或 GitLab 远程';
+
+  @override
   String get noDiffAvailable => '无可用差异预览';
 
   @override

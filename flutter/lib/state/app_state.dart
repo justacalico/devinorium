@@ -448,6 +448,7 @@ class AppState extends AppStateBase
     if (_appMode == AppMode.editor) {
       _filesPanelOpen = store != null;
       _gitPanelOpen = false;
+      _reviewPanelOpen = false;
     }
     // Keep _planOverlayExpanded and _planOverlayUserDismissed as user
     // preferences so they survive thread switches and app restarts.

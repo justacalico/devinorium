@@ -2,7 +2,7 @@ import 'package:flutter/painting.dart';
 
 enum DockWorkspace { agents, editor }
 
-enum DockPanel { threads, chat, files, git, terminal, browser, editor, agent }
+enum DockPanel { threads, chat, files, git, review, terminal, browser, editor, agent }
 
 enum DockEdge { left, right, top, bottom, center }
 

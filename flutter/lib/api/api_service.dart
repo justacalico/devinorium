@@ -382,8 +382,7 @@ class ApiService {
     }
   }
 
-  /// The repo's open merge requests on its git host, for the git panel's
-  /// remote sections.
+  /// The repo's open merge requests on its git host, for the review panel.
   Future<List<MergeRequestLink>> gitMergeRequests(
     int projectId, {
     String? threadId,
@@ -398,8 +397,7 @@ class ApiService {
     return list.map(MergeRequestLink.fromJson).toList();
   }
 
-  /// The repo's open issues on its git host, for the git panel's remote
-  /// sections.
+  /// The repo's open issues on its git host, for the review panel.
   Future<List<GitIssueSummary>> gitIssues(
     int projectId, {
     String? threadId,

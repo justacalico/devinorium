@@ -1157,6 +1157,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noIssues => 'No open issues';
 
   @override
+  String get review => 'Review';
+
+  @override
+  String get reviewNoRemote => 'This repository has no GitHub or GitLab remote';
+
+  @override
   String get noDiffAvailable => 'No diff preview available';
 
   @override
