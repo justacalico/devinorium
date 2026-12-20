@@ -276,6 +276,7 @@ class _BranchToolbarState extends State<BranchToolbar> {
     items.add(const PopupMenuDivider(height: 8));
     items.add(
       PopupMenuItem<String?>(
+        key: const Key('branch_create_menu_item'),
         value: _kCreateBranch,
         child: Row(
           children: [
