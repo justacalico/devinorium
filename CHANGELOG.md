@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.122.0 - 2026-12-20
+#### Features
+- slide sidebar project and thread views - (45bf962) - HttpAnimations
+
+- - -
+
 ## v0.121.1 - 2026-12-20
 #### Bug Fixes
 - hide sidebar account chip on the bundled local server - (48fcd1c) - HttpAnimations
