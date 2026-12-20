@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.121.0 - 2026-12-20
+#### Features
+- 将议题和合并请求移到独立的审查页 - (5741faf) - HttpAnimations
+- 侧边栏改为项目与线程两个视图 - (fa6d1fa) - HttpAnimations
+
+- - -
+
 ## v0.120.0 - 2026-12-20
 #### Features
 - 添加可拖拽的面板布局 - (36c1f1a) - HttpAnimations
