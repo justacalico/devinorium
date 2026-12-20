@@ -118,14 +118,6 @@ class _PanelLayoutSyncState extends State<PanelLayoutSync> {
     _syncing = true;
     try {
       var layout = store.layoutFor(workspace).sanitize(workspace);
-      layout = _align(layout, workspace, DockPanel.files, state.filesPanelOpen);
-      layout = _align(layout, workspace, DockPanel.git, state.gitPanelOpen);
-      layout = _align(
-        layout,
-        workspace,
-        DockPanel.review,
-        state.reviewPanelOpen,
-      );
       layout = _align(
         layout,
         workspace,

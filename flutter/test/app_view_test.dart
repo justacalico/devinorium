@@ -149,7 +149,9 @@ void main() {
       expect(state.filesPanelOpen, isFalse);
     });
 
-    testWidgets('files view is its own panel on wide screens', (tester) async {
+    testWidgets('files view stays inside the sidebar on wide screens', (
+      tester,
+    ) async {
       final state = _baseState(api: _clientFor([_json(200, [])]));
       addTearDown(state.dispose);
       await tester.pumpWidget(
@@ -166,9 +168,9 @@ void main() {
           of: find.byType(Sidebar),
           matching: find.byType(FilesPanel),
         ),
-        findsNothing,
+        findsOneWidget,
       );
-      expect(find.text('My thread'), findsWidgets);
+      expect(find.text('My thread'), findsNothing);
       expect(find.byType(Drawer), findsNothing);
     });
 
@@ -195,7 +197,7 @@ void main() {
           of: find.byType(Sidebar),
           matching: find.byType(ReviewPanel),
         ),
-        findsNothing,
+        findsOneWidget,
       );
       expect(find.byType(GitPanel), findsNothing);
 
@@ -210,7 +212,7 @@ void main() {
           of: find.byType(Sidebar),
           matching: find.byType(GitPanel),
         ),
-        findsNothing,
+        findsOneWidget,
       );
       expect(find.byType(ReviewPanel), findsNothing);
 
@@ -527,9 +529,7 @@ void main() {
   });
 
   group('AppShell dock follows the mode you are in', () {
-    testWidgets('editor mode does not park files in the agents layout', (
-      tester,
-    ) async {
+    testWidgets('editor mode keeps files inside the sidebar', (tester) async {
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -557,16 +557,37 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final agentsLayout = jsonEncode(
+        store.layoutFor(DockWorkspace.agents).toJson(),
+      );
+      final editorLayout = jsonEncode(
+        store.layoutFor(DockWorkspace.editor).toJson(),
+      );
+
       state.setAppMode(AppMode.editor);
       await tester.pumpAndSettle();
 
+      expect(state.filesPanelOpen, isTrue);
       expect(
-        store.layoutFor(DockWorkspace.agents).contains(DockPanel.files),
-        isFalse,
+        jsonEncode(store.layoutFor(DockWorkspace.agents).toJson()),
+        agentsLayout,
       );
       expect(
-        store.layoutFor(DockWorkspace.editor).contains(DockPanel.files),
-        isTrue,
+        jsonEncode(store.layoutFor(DockWorkspace.editor).toJson()),
+        editorLayout,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(Sidebar),
+          matching: find.byType(FilesPanel),
+        ),
+        findsOneWidget,
+      );
+      final projectContext = find.byKey(const Key('sidebar_project_context'));
+      expect(projectContext, findsOneWidget);
+      expect(
+        find.descendant(of: projectContext, matching: find.text('p')),
+        findsOneWidget,
       );
     });
   });

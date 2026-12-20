@@ -14,7 +14,7 @@ void main() {
       final layout = DockLayout.agents();
       expect(layout.contains(DockPanel.threads), isTrue);
       expect(layout.contains(DockPanel.chat), isTrue);
-      expect(layout.contains(DockPanel.files), isFalse);
+      expect(layout.contains(DockPanel.terminal), isFalse);
       final root = layout.root as DockSplit;
       expect(root.axis, Axis.horizontal);
       expect(root.ratio, 0.28);
@@ -26,7 +26,7 @@ void main() {
             DockPanel.terminal,
             defaultSlot(DockWorkspace.agents, DockPanel.terminal),
           )
-          .floatAt(DockPanel.files, const PanelRect(40, 50, 420, 300));
+          .floatAt(DockPanel.browser, const PanelRect(40, 50, 420, 300));
       final decoded = DockLayout.fromJson(
         jsonDecode(jsonEncode(moved.toJson())),
         DockWorkspace.agents,
@@ -35,39 +35,76 @@ void main() {
     });
 
     test('opening a panel docks it on the remembered edge', () {
-      final slot = defaultSlot(DockWorkspace.agents, DockPanel.files);
-      final layout = DockLayout.agents().ensure(DockPanel.files, slot);
+      final slot = defaultSlot(DockWorkspace.agents, DockPanel.browser);
+      final layout = DockLayout.agents().ensure(DockPanel.browser, slot);
       final root = layout.root as DockSplit;
       final main = root.second as DockSplit;
-      expect(main.axis, Axis.horizontal);
-      expect((main.second as DockLeaf).tabs, [DockPanel.files]);
+      expect(main.axis, Axis.vertical);
+      expect((main.second as DockLeaf).tabs, [DockPanel.browser]);
       expect(layout.contains(DockPanel.chat), isTrue);
     });
 
     test('closing a panel restores that spot the next time it opens', () {
-      final slot = defaultSlot(DockWorkspace.agents, DockPanel.git);
-      final opened = DockLayout.agents().ensure(DockPanel.git, slot);
+      final slot = defaultSlot(DockWorkspace.agents, DockPanel.browser);
+      final opened = DockLayout.agents().ensure(DockPanel.browser, slot);
       final moved = opened.move(
-        DockPanel.git,
+        DockPanel.browser,
         DockPanel.threads,
         DockEdge.bottom,
       );
-      final closed = moved.close(DockPanel.git);
-      expect(closed.contains(DockPanel.git), isFalse);
-      final again = closed.ensure(DockPanel.git, slot);
+      final closed = moved.close(DockPanel.browser);
+      expect(closed.contains(DockPanel.browser), isFalse);
+      final again = closed.ensure(DockPanel.browser, slot);
       final root = again.root as DockSplit;
       final side = root.first as DockSplit;
       expect(side.axis, Axis.vertical);
-      expect((side.second as DockLeaf).tabs, [DockPanel.git]);
+      expect((side.second as DockLeaf).tabs, [DockPanel.browser]);
     });
 
-    test('review is allowed in both workspaces and docks on the right', () {
-      expect(panelAllowed(DockWorkspace.agents, DockPanel.review), isTrue);
-      expect(panelAllowed(DockWorkspace.editor, DockPanel.review), isTrue);
-      final slot = defaultSlot(DockWorkspace.agents, DockPanel.review);
-      expect(slot.edge, DockEdge.right);
-      final layout = DockLayout.agents().ensure(DockPanel.review, slot);
-      expect(layout.contains(DockPanel.review), isTrue);
+    test('legacy sidebar tool panels are dropped from saved layouts', () {
+      final decoded = DockLayout.fromJson({
+        'root': {
+          'split': 'h',
+          'ratio': 0.28,
+          'first': {
+            'tabs': ['files', 'threads', 'terminal'],
+            'active': 1,
+          },
+          'second': {
+            'split': 'v',
+            'ratio': 0.66,
+            'first': {
+              'tabs': ['chat'],
+              'active': 0,
+            },
+            'second': {
+              'tabs': ['files'],
+              'active': 0,
+            },
+          },
+        },
+        'floating': [
+          {
+            'tabs': ['git'],
+            'active': 0,
+            'x': 20.0,
+            'y': 20.0,
+            'w': 420.0,
+            'h': 300.0,
+          },
+        ],
+        'slots': {
+          'review': {'anchor': 'chat', 'edge': 'right', 'share': 0.32},
+        },
+      }, DockWorkspace.agents);
+
+      final root = decoded!.root as DockSplit;
+      final side = root.first as DockLeaf;
+      expect(side.tabs, [DockPanel.threads, DockPanel.terminal]);
+      expect(side.active, 0);
+      expect((root.second as DockLeaf).tabs, [DockPanel.chat]);
+      expect(decoded.floating, isEmpty);
+      expect(decoded.slots, isEmpty);
     });
 
     test('dropping on an edge splits, dropping on the center tabs', () {
