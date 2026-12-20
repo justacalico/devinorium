@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'utils/debug_log.dart';
 import 'services/pwa_chrome.dart';
 import 'services/quit_handler.dart';
 import 'services/window_service.dart';
+import 'layout/layout_store.dart';
 import 'state/app_state.dart';
 import 'state/zoom_controller.dart';
 import 'theme/theme.dart';
@@ -29,17 +31,26 @@ Future<void> main() async {
     await zoomController.load();
   }
 
+  final layoutStore = LayoutStore();
+  await layoutStore.load();
+
   final appState = AppState();
   appState.bootstrap().catchError((Object e, StackTrace _) {
     debugLogFailure('main.bootstrap', e);
   });
-  await installQuitHandler(appState.shutdown);
+  await installQuitHandler(() async {
+    try {
+      await layoutStore.flush().timeout(const Duration(seconds: 2));
+    } catch (_) {}
+    await appState.shutdown();
+  });
 
   runApp(
     DevinoriumApp(
       appState: appState,
       themeProvider: themeProvider,
       zoomController: zoomController,
+      layoutStore: layoutStore,
     ),
   );
 }
@@ -48,12 +59,14 @@ class DevinoriumApp extends StatefulWidget {
   final AppState appState;
   final ThemeProvider themeProvider;
   final ZoomController zoomController;
+  final LayoutStore? layoutStore;
 
   const DevinoriumApp({
     super.key,
     required this.appState,
     required this.themeProvider,
     required this.zoomController,
+    this.layoutStore,
   });
 
   @override
@@ -63,10 +76,20 @@ class DevinoriumApp extends StatefulWidget {
 class _DevinoriumAppState extends State<DevinoriumApp>
     with WidgetsBindingObserver {
   AppLifecycleState? _lastLifecycleState;
+  late final LayoutStore _layouts;
+  var _ownsLayouts = false;
 
   @override
   void initState() {
     super.initState();
+    final provided = widget.layoutStore;
+    if (provided == null) {
+      _layouts = LayoutStore();
+      _ownsLayouts = true;
+      unawaited(_layouts.load());
+    } else {
+      _layouts = provided;
+    }
     _updateBrightness();
     widget.themeProvider.addListener(_syncPwaChrome);
     _syncPwaChrome();
@@ -77,6 +100,7 @@ class _DevinoriumAppState extends State<DevinoriumApp>
   void dispose() {
     widget.themeProvider.removeListener(_syncPwaChrome);
     WidgetsBinding.instance.removeObserver(this);
+    if (_ownsLayouts) _layouts.dispose();
     super.dispose();
   }
 
@@ -84,6 +108,9 @@ class _DevinoriumAppState extends State<DevinoriumApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final previous = _lastLifecycleState;
     _lastLifecycleState = state;
+    if (state == AppLifecycleState.detached) {
+      unawaited(_layouts.flush());
+    }
     widget.appState.noteLifecycleState(state);
     if (state == AppLifecycleState.resumed &&
         previous != null &&
@@ -96,6 +123,9 @@ class _DevinoriumAppState extends State<DevinoriumApp>
   Future<AppExitResponse> didRequestAppExit() async {
     // Quit gestures that bypass the window close path (Cmd+Q on macOS) land
     // here instead; still run the orderly cleanup before exiting.
+    try {
+      await _layouts.flush().timeout(const Duration(seconds: 2));
+    } catch (_) {}
     try {
       await widget.appState.shutdown().timeout(const Duration(seconds: 5));
     } catch (_) {}
@@ -140,6 +170,7 @@ class _DevinoriumAppState extends State<DevinoriumApp>
         ChangeNotifierProvider<ZoomController>.value(
           value: widget.zoomController,
         ),
+        ChangeNotifierProvider<LayoutStore>.value(value: _layouts),
       ],
       child: Builder(
         builder: (context) {

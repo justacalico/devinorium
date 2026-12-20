@@ -64,11 +64,12 @@ part 'thread/linked_mr_chip.dart';
 part 'thread/plan_overlay.dart';
 
 class ThreadPage extends StatelessWidget {
-  const ThreadPage({super.key, this.openInLauncher});
+  const ThreadPage({super.key, this.openInLauncher, this.embedBrowser = true});
 
   /// Injectable editor launcher for tests; the real one probes the desktop
   /// for installed editors.
   final EditorLauncher? openInLauncher;
+  final bool embedBrowser;
 
   @override
   Widget build(BuildContext context) {
@@ -173,7 +174,7 @@ class ThreadPage extends StatelessWidget {
           body: Column(
             children: [
               const Expanded(child: ChatView()),
-              BrowserPanel(store: state.browserPanelStore),
+              if (embedBrowser) BrowserPanel(store: state.browserPanelStore),
             ],
           ),
         );

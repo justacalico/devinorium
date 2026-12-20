@@ -1947,5 +1947,57 @@
   "browserHide": "Hide browser",
   "@browserHide": {
     "description": "Tooltip for hiding the browser panel"
+  },
+  "panelLayout": "Panel layout",
+  "@panelLayout": {
+    "description": "Title for the movable panel layout controls"
+  },
+  "panelLayoutHint": "Layouts stay on this device. They are not synced.",
+  "@panelLayoutHint": {
+    "description": "Explains that panel positions are local to this client"
+  },
+  "threadsPanel": "Threads",
+  "@threadsPanel": {
+    "description": "Title of the threads and projects panel"
+  },
+  "agentPanel": "Agent",
+  "@agentPanel": {
+    "description": "Title of the editor agent panel"
+  },
+  "floatPanel": "Float",
+  "@floatPanel": {
+    "description": "Tooltip for detaching a panel into a floating window"
+  },
+  "dockPanel": "Dock",
+  "@dockPanel": {
+    "description": "Tooltip for docking a floating panel back into the layout"
+  },
+  "resetLayout": "Reset layout",
+  "@resetLayout": {
+    "description": "Restores the default panel arrangement"
+  },
+  "saveLayout": "Save layout",
+  "@saveLayout": {
+    "description": "Saves the current panel arrangement under a name"
+  },
+  "savedLayouts": "Saved layouts",
+  "@savedLayouts": {
+    "description": "Heading for the list of saved panel layouts"
+  },
+  "noSavedLayouts": "No saved layouts yet.",
+  "@noSavedLayouts": {
+    "description": "Empty state for the saved panel layouts list"
+  },
+  "layoutName": "Layout name",
+  "@layoutName": {
+    "description": "Text field label when saving a panel layout"
+  },
+  "loadLayout": "Load",
+  "@loadLayout": {
+    "description": "Loads a saved panel layout"
+  },
+  "emptyPanels": "Every panel is hidden.",
+  "@emptyPanels": {
+    "description": "Shown when the user has closed every panel"
   }
 }

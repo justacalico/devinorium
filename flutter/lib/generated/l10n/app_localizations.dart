@@ -4207,6 +4207,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hide browser'**
   String get browserHide;
+
+  /// Title for the movable panel layout controls
+  ///
+  /// In en, this message translates to:
+  /// **'Panel layout'**
+  String get panelLayout;
+
+  /// Explains that panel positions are local to this client
+  ///
+  /// In en, this message translates to:
+  /// **'Layouts stay on this device. They are not synced.'**
+  String get panelLayoutHint;
+
+  /// Title of the threads and projects panel
+  ///
+  /// In en, this message translates to:
+  /// **'Threads'**
+  String get threadsPanel;
+
+  /// Title of the editor agent panel
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get agentPanel;
+
+  /// Tooltip for detaching a panel into a floating window
+  ///
+  /// In en, this message translates to:
+  /// **'Float'**
+  String get floatPanel;
+
+  /// Tooltip for docking a floating panel back into the layout
+  ///
+  /// In en, this message translates to:
+  /// **'Dock'**
+  String get dockPanel;
+
+  /// Restores the default panel arrangement
+  ///
+  /// In en, this message translates to:
+  /// **'Reset layout'**
+  String get resetLayout;
+
+  /// Saves the current panel arrangement under a name
+  ///
+  /// In en, this message translates to:
+  /// **'Save layout'**
+  String get saveLayout;
+
+  /// Heading for the list of saved panel layouts
+  ///
+  /// In en, this message translates to:
+  /// **'Saved layouts'**
+  String get savedLayouts;
+
+  /// Empty state for the saved panel layouts list
+  ///
+  /// In en, this message translates to:
+  /// **'No saved layouts yet.'**
+  String get noSavedLayouts;
+
+  /// Text field label when saving a panel layout
+  ///
+  /// In en, this message translates to:
+  /// **'Layout name'**
+  String get layoutName;
+
+  /// Loads a saved panel layout
+  ///
+  /// In en, this message translates to:
+  /// **'Load'**
+  String get loadLayout;
+
+  /// Shown when the user has closed every panel
+  ///
+  /// In en, this message translates to:
+  /// **'Every panel is hidden.'**
+  String get emptyPanels;
 }
 
 class _AppLocalizationsDelegate

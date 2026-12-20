@@ -2412,4 +2412,44 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get browserHide => 'Hide browser';
+
+  @override
+  String get panelLayout => 'Panel layout';
+
+  @override
+  String get panelLayoutHint =>
+      'Layouts stay on this device. They are not synced.';
+
+  @override
+  String get threadsPanel => 'Threads';
+
+  @override
+  String get agentPanel => 'Agent';
+
+  @override
+  String get floatPanel => 'Float';
+
+  @override
+  String get dockPanel => 'Dock';
+
+  @override
+  String get resetLayout => 'Reset layout';
+
+  @override
+  String get saveLayout => 'Save layout';
+
+  @override
+  String get savedLayouts => 'Saved layouts';
+
+  @override
+  String get noSavedLayouts => 'No saved layouts yet.';
+
+  @override
+  String get layoutName => 'Layout name';
+
+  @override
+  String get loadLayout => 'Load';
+
+  @override
+  String get emptyPanels => 'Every panel is hidden.';
 }

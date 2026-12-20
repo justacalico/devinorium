@@ -1878,5 +1878,57 @@
   "browserHide": "隐藏浏览器",
   "@browserHide": {
     "description": "Tooltip for hiding the browser panel"
+  },
+  "panelLayout": "面板布局",
+  "@panelLayout": {
+    "description": "Title for the movable panel layout controls"
+  },
+  "panelLayoutHint": "布局只保存在这台设备上，不会同步到其他设备。",
+  "@panelLayoutHint": {
+    "description": "Explains that panel positions are local to this client"
+  },
+  "threadsPanel": "会话",
+  "@threadsPanel": {
+    "description": "Title of the threads and projects panel"
+  },
+  "agentPanel": "助手",
+  "@agentPanel": {
+    "description": "Title of the editor agent panel"
+  },
+  "floatPanel": "浮动",
+  "@floatPanel": {
+    "description": "Tooltip for detaching a panel into a floating window"
+  },
+  "dockPanel": "停靠",
+  "@dockPanel": {
+    "description": "Tooltip for docking a floating panel back into the layout"
+  },
+  "resetLayout": "重置布局",
+  "@resetLayout": {
+    "description": "Restores the default panel arrangement"
+  },
+  "saveLayout": "保存布局",
+  "@saveLayout": {
+    "description": "Saves the current panel arrangement under a name"
+  },
+  "savedLayouts": "已保存的布局",
+  "@savedLayouts": {
+    "description": "Heading for the list of saved panel layouts"
+  },
+  "noSavedLayouts": "还没有保存的布局。",
+  "@noSavedLayouts": {
+    "description": "Empty state for the saved panel layouts list"
+  },
+  "layoutName": "布局名称",
+  "@layoutName": {
+    "description": "Text field label when saving a panel layout"
+  },
+  "loadLayout": "载入",
+  "@loadLayout": {
+    "description": "Loads a saved panel layout"
+  },
+  "emptyPanels": "所有面板都已隐藏。",
+  "@emptyPanels": {
+    "description": "Shown when the user has closed every panel"
   }
 }

@@ -157,7 +157,9 @@ bool _matchesStatusFilter(String? tag, _ThreadStatusFilter filter) {
 /// When the user is on the Settings page, the sidebar shows settings topics
 /// with a back button instead of the project/thread list.
 class Sidebar extends StatefulWidget {
-  const Sidebar({super.key});
+  const Sidebar({super.key, this.embedTools = true});
+
+  final bool embedTools;
 
   @override
   State<Sidebar> createState() => _SidebarState();
@@ -269,8 +271,10 @@ class _SidebarState extends State<Sidebar> {
                   ? username[0].toUpperCase()
                   : '?';
               final isSettings = model.page == MainPage.settings;
-              final filesOpen = !isSettings && model.filesPanelOpen;
-              final gitOpen = !isSettings && model.gitPanelOpen;
+              final filesOpen =
+                  widget.embedTools && !isSettings && model.filesPanelOpen;
+              final gitOpen =
+                  widget.embedTools && !isSettings && model.gitPanelOpen;
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

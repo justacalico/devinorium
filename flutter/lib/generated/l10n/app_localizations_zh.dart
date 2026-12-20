@@ -2292,4 +2292,43 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get browserHide => '隐藏浏览器';
+
+  @override
+  String get panelLayout => '面板布局';
+
+  @override
+  String get panelLayoutHint => '布局只保存在这台设备上，不会同步到其他设备。';
+
+  @override
+  String get threadsPanel => '会话';
+
+  @override
+  String get agentPanel => '助手';
+
+  @override
+  String get floatPanel => '浮动';
+
+  @override
+  String get dockPanel => '停靠';
+
+  @override
+  String get resetLayout => '重置布局';
+
+  @override
+  String get saveLayout => '保存布局';
+
+  @override
+  String get savedLayouts => '已保存的布局';
+
+  @override
+  String get noSavedLayouts => '还没有保存的布局。';
+
+  @override
+  String get layoutName => '布局名称';
+
+  @override
+  String get loadLayout => '载入';
+
+  @override
+  String get emptyPanels => '所有面板都已隐藏。';
 }

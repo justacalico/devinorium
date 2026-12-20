@@ -26,6 +26,7 @@ class BrowserPanel extends StatefulWidget {
     required this.store,
     this.onClose,
     this.feedFactory,
+    this.fitted = false,
   });
 
   final BrowserPanelStore store;
@@ -35,6 +36,7 @@ class BrowserPanel extends StatefulWidget {
 
   /// Injectable feed factory for tests.
   final BrowserFeedClient Function(Uri uri, String? token)? feedFactory;
+  final bool fitted;
 
   static const _maxHeightRatio = 0.5;
 
@@ -100,6 +102,13 @@ class _BrowserPanelState extends State<BrowserPanel> {
       builder: (context, _) {
         _syncFeed(state);
         if (!widget.store.open) return const SizedBox.shrink();
+        if (widget.fitted) {
+          return _FeedView(
+            feed: _feed,
+            webAccessEnabled: state.webAccessEnabled,
+            onClose: widget.onClose ?? () => widget.store.setOpen(false),
+          );
+        }
 
         return LayoutBuilder(
           builder: (context, constraints) {
