@@ -1,3 +1,4 @@
+export 'app_fonts.dart';
 export 'built_in_themes.dart';
 export 'semantic_colors.dart';
 export 'theme_model.dart';

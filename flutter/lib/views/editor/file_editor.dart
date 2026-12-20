@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../l10n/l10n.dart';
 import '../../models/models.dart';
 import '../../state/app_state.dart';
+import '../../theme/theme.dart';
 import '../file_viewer.dart';
 import '../image_file_view.dart';
 import '../syntax_highlighter.dart';
@@ -167,7 +168,12 @@ class _FileEditorState extends State<FileEditor> {
             textAlignVertical: TextAlignVertical.top,
             style: TextStyle(
               fontFamily: 'monospace',
-              fontFamilyFallback: const ['Consolas', 'Monaco', 'Courier New'],
+              fontFamilyFallback: const [
+                'Consolas',
+                'Monaco',
+                'Courier New',
+                AppFonts.cjkFamily,
+              ],
               fontSize: 14,
               color: Theme.of(context).colorScheme.onSurface,
             ),

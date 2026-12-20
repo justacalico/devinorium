@@ -49,6 +49,10 @@ flutter:
   assets:
     - assets/icon.png
     - assets/providers/
+  fonts:
+    - family: NotoSansSC
+      fonts:
+        - asset: assets/fonts/NotoSansSC-Regular.otf
 
 flutter_launcher_icons:
   image_path: "assets/icon.png"

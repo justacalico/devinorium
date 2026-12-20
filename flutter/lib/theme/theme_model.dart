@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_fonts.dart';
 import 'semantic_colors.dart';
 
 /// A color-only theme.
@@ -71,6 +72,7 @@ class ColorTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
       brightness: brightness,
+      fontFamilyFallback: AppFonts.fallback,
       extensions: <ThemeExtension<dynamic>>[toSemanticColors(brightness)],
     );
   }

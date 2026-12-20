@@ -4,6 +4,7 @@ import 'package:devinorium_frontend/api/api_client.dart';
 import 'package:devinorium_frontend/api/api_service.dart';
 import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
+import 'package:devinorium_frontend/theme/theme.dart';
 import 'package:devinorium_frontend/views/editor/file_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -100,6 +101,25 @@ void main() {
       await state.openEditorFile('a.txt');
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('text style falls back to the bundled CJK font',
+        (tester) async {
+      final state = stateFor({
+        'path': '/x/a.txt',
+        'mime': 'text/plain',
+        'size': 5,
+        'base64': null,
+        'text': 'hello',
+        'sha256': 'abc',
+      });
+      await state.openEditorFile('a.txt');
+
+      await tester.pumpWidget(_buildWithState(state));
+      await tester.pumpAndSettle();
+
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.style?.fontFamilyFallback, contains(AppFonts.cjkFamily));
     });
   });
 }

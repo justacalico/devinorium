@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:xterm/ui.dart';
 import 'package:xterm/xterm.dart';
 
+import '../theme/theme.dart';
 import 'terminal_session.dart';
 
 /// Renders a [TerminalSession] using `xterm`.
@@ -130,6 +131,17 @@ class _TerminalViewWidgetState extends State<TerminalViewWidget> {
     final deleteDetection = !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.iOS ||
             defaultTargetPlatform == TargetPlatform.android);
+    const baseTerminalStyle = TerminalStyle();
+    final terminalStyle = baseTerminalStyle.copyWith(
+      fontFamilyFallback: [
+        ...baseTerminalStyle.fontFamilyFallback.where(
+          (name) => name != 'monospace' && name != 'sans-serif',
+        ),
+        AppFonts.cjkFamily,
+        'monospace',
+        'sans-serif',
+      ],
+    );
 
     return Container(
       color: colorScheme.surface,
@@ -146,6 +158,7 @@ class _TerminalViewWidgetState extends State<TerminalViewWidget> {
               backgroundOpacity: 1,
               deleteDetection: deleteDetection,
               onKeyEvent: _handleKeyEvent,
+              textStyle: terminalStyle,
             ),
           ),
         ],
@@ -175,10 +188,7 @@ class _TerminalToolbar extends StatelessWidget {
             color: colorScheme.onSurfaceVariant,
           ),
           const SizedBox(width: 8),
-          Text(
-            session.id,
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
+          Text(session.id, style: Theme.of(context).textTheme.labelSmall),
         ],
       ),
     );
