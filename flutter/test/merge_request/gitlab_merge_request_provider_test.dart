@@ -1048,5 +1048,68 @@ void main() {
         contains('Not a supported GitLab merge request URL'),
       );
     });
+
+    test('cancels a pipeline and refreshes the merge request', () async {
+      Map<String, dynamic>? cancelBody;
+      var canceled = false;
+      final mock = MockClient((req) async {
+        if (req.url.path == '/api/git-connections/gitlab/pipelines/cancel') {
+          cancelBody = jsonDecode(req.body) as Map<String, dynamic>;
+          canceled = true;
+          return _json(204, <String, dynamic>{});
+        }
+        if (req.url.path == '/api/git-connections/gitlab/pipelines') {
+          return _json(200, [
+            {
+              'id': 42,
+              'can_cancel': !canceled,
+              'status': canceled ? 'canceled' : 'running',
+              'name': 'test-and-build',
+            },
+          ]);
+        }
+        final path = req.url.queryParameters['path'] ?? '';
+        if (path.endsWith('/merge_requests/1')) {
+          return _json(200, {
+            'iid': 1,
+            'title': 'Add feature',
+            'state': 'opened',
+            'source_branch': 'feature',
+            'target_branch': 'main',
+          });
+        }
+        return _json(200, <Object>[]);
+      });
+
+      final provider = GitLabMergeRequestProvider(ApiClient.withClient(mock));
+      await provider.load(
+        'https://gitlab.com/group/project/-/merge_requests/1',
+      );
+      expect(provider.value.valueOrNull!.pipelines.first.canCancel, isTrue);
+
+      await provider.cancelPipeline(
+        provider.value.valueOrNull!.pipelines.first,
+      );
+
+      expect(cancelBody, isNotNull);
+      expect(cancelBody!['project'], 'group/project');
+      expect(cancelBody!['pipeline_id'], 42);
+      expect(cancelBody!['hostname'], 'gitlab.com');
+      expect(provider.value.valueOrNull!.pipelines.first.canCancel, isFalse);
+      expect(provider.value.valueOrNull!.pipelines.first.status, 'canceled');
+    });
+
+    test('rejects cancellation for an invalid pipeline id', () async {
+      final provider = GitLabMergeRequestProvider(
+        ApiClient.withClient(MockClient((_) async => _json(200, {}))),
+      );
+
+      await expectLater(
+        provider.cancelPipeline(
+          const MergeRequestPipeline(id: 0, status: 'running'),
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
   });
 }

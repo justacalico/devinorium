@@ -1,5 +1,7 @@
 //! CI/CD pipeline and workflow run fetching for GitLab and GitHub.
 
+use std::time::Duration;
+
 use chrono::{DateTime, Utc};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
@@ -10,6 +12,8 @@ use super::{GitRemoteService, RemoteError};
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct RemotePipeline {
     pub id: i64,
+    pub iid: i64,
+    pub can_cancel: bool,
     pub status: String,
     pub name: String,
     pub web_url: String,
@@ -74,7 +78,66 @@ impl GitRemoteService {
             let b_time = parse_timestamp(&b.updated_at);
             b_time.cmp(&a_time)
         });
+
+        let checks = pipelines
+            .iter()
+            .filter(|pipeline| pipeline_is_active(&pipeline.status) && pipeline.iid > 0)
+            .map(|pipeline| async move {
+                let can_cancel = self
+                    .gitlab_pipeline_can_cancel(user_id, hostname, project_path, pipeline.iid)
+                    .await
+                    .unwrap_or(false);
+                (pipeline.id, can_cancel)
+            })
+            .collect::<Vec<_>>();
+        for (id, can_cancel) in futures::future::join_all(checks).await {
+            if let Some(pipeline) = pipelines.iter_mut().find(|pipeline| pipeline.id == id) {
+                pipeline.can_cancel = can_cancel;
+            }
+        }
         Ok(pipelines)
+    }
+
+    async fn gitlab_pipeline_can_cancel(
+        &self,
+        user_id: i64,
+        hostname: &str,
+        project_path: &str,
+        pipeline_iid: i64,
+    ) -> Result<bool, RemoteError> {
+        let query = "query($fullPath: ID!, $iid: ID!) { project(fullPath: $fullPath) { pipeline(iid: $iid) { cancelable userPermissions { cancelPipeline } } } }";
+        let iid = pipeline_iid.to_string();
+        let output = self
+            .gitlab_api_write(
+                user_id,
+                hostname,
+                "POST",
+                "graphql",
+                &[("query", query), ("fullPath", project_path), ("iid", &iid)],
+                Duration::from_secs(30),
+            )
+            .await?;
+        let value = Self::parse_merge_request_json(&output)?;
+        if let Some(errors) = value["errors"]
+            .as_array()
+            .filter(|errors| !errors.is_empty())
+        {
+            let msg = errors
+                .iter()
+                .filter_map(|error| error["message"].as_str())
+                .collect::<Vec<_>>()
+                .join("; ");
+            return Err(RemoteError::StatusFailed(if msg.is_empty() {
+                "gitlab graphql request failed".into()
+            } else {
+                msg
+            }));
+        }
+        let pipeline = &value["data"]["project"]["pipeline"];
+        Ok(pipeline["cancelable"].as_bool().unwrap_or(false)
+            && pipeline["userPermissions"]["cancelPipeline"]
+                .as_bool()
+                .unwrap_or(false))
     }
 
     /// Fetch the CI/CD jobs for a GitLab pipeline.
@@ -106,6 +169,34 @@ impl GitRemoteService {
         jobs.into_iter()
             .map(parse_pipeline_job)
             .collect::<Result<Vec<_>, _>>()
+    }
+
+    pub async fn gitlab_cancel_pipeline(
+        &self,
+        user_id: i64,
+        hostname: &str,
+        project_path: &str,
+        pipeline_id: i64,
+    ) -> Result<(), RemoteError> {
+        validate_project_path(project_path)?;
+        if pipeline_id <= 0 {
+            return Err(RemoteError::StatusFailed(
+                "pipeline id must be positive".into(),
+            ));
+        }
+
+        let encoded_project = utf8_percent_encode(project_path, NON_ALPHANUMERIC).to_string();
+        let path = format!("projects/{encoded_project}/pipelines/{pipeline_id}/cancel");
+        self.gitlab_api_write(
+            user_id,
+            hostname,
+            "POST",
+            &path,
+            &[],
+            Duration::from_secs(30),
+        )
+        .await?;
+        Ok(())
     }
 
     /// Fetch a single CI/CD job for a GitLab project.
@@ -208,7 +299,17 @@ impl GitRemoteService {
         }
 
         let path = format!("{repo}/actions/runs?head_sha={head_sha}&per_page=30");
-        let output = self.github_api(user_id, hostname, &path).await?;
+        let (runs_output, repo_output) = futures::future::join(
+            self.github_api(user_id, hostname, &path),
+            self.github_api(user_id, hostname, &repo),
+        )
+        .await;
+        let output = runs_output?;
+        let can_write = repo_output
+            .ok()
+            .and_then(|output| serde_json::from_str::<serde_json::Value>(&output).ok())
+            .map(|repo| github_repo_write_access(&repo))
+            .unwrap_or(false);
         let value: serde_json::Value = serde_json::from_str(&output).map_err(|e| {
             RemoteError::StatusFailed(format!("github returned invalid workflow json: {e}"))
         })?;
@@ -226,6 +327,9 @@ impl GitRemoteService {
             let b_time = parse_timestamp(&b.updated_at);
             b_time.cmp(&a_time)
         });
+        for pipeline in &mut pipelines {
+            pipeline.can_cancel = can_write && pipeline_is_active(&pipeline.status);
+        }
         Ok(pipelines)
     }
 
@@ -256,6 +360,34 @@ impl GitRemoteService {
         jobs.into_iter()
             .map(parse_workflow_job)
             .collect::<Result<Vec<_>, _>>()
+    }
+
+    pub async fn github_cancel_pipeline(
+        &self,
+        user_id: i64,
+        hostname: &str,
+        project_path: &str,
+        pipeline_id: i64,
+    ) -> Result<(), RemoteError> {
+        validate_project_path(project_path)?;
+        if pipeline_id <= 0 {
+            return Err(RemoteError::StatusFailed(
+                "pipeline id must be positive".into(),
+            ));
+        }
+
+        let repo = Self::github_repo_path(project_path)?;
+        let path = format!("{repo}/actions/runs/{pipeline_id}/cancel");
+        self.github_api_write(
+            user_id,
+            hostname,
+            "POST",
+            &path,
+            &[],
+            Duration::from_secs(30),
+        )
+        .await?;
+        Ok(())
     }
 
     /// Fetch a single GitHub Actions job for a repository.
@@ -350,6 +482,26 @@ fn parse_timestamp(s: &str) -> DateTime<Utc> {
         .unwrap_or(DateTime::UNIX_EPOCH)
 }
 
+fn pipeline_is_active(status: &str) -> bool {
+    matches!(
+        status.to_ascii_lowercase().as_str(),
+        "created"
+            | "waiting_for_resource"
+            | "preparing"
+            | "waiting_for_callback"
+            | "pending"
+            | "running"
+            | "scheduled"
+    )
+}
+
+fn github_repo_write_access(repo: &serde_json::Value) -> bool {
+    let permissions = &repo["permissions"];
+    permissions["push"].as_bool().unwrap_or(false)
+        || permissions["maintain"].as_bool().unwrap_or(false)
+        || permissions["admin"].as_bool().unwrap_or(false)
+}
+
 fn parse_pipeline(value: serde_json::Value) -> Result<RemotePipeline, RemoteError> {
     let id = value["id"]
         .as_i64()
@@ -361,6 +513,11 @@ fn parse_pipeline(value: serde_json::Value) -> Result<RemotePipeline, RemoteErro
             "gitlab returned an invalid pipeline id".into(),
         ));
     }
+
+    let iid = value["iid"]
+        .as_i64()
+        .or_else(|| value["iid"].as_str().and_then(|s| s.parse().ok()))
+        .unwrap_or(0);
 
     let status = value["status"]
         .as_str()
@@ -385,6 +542,8 @@ fn parse_pipeline(value: serde_json::Value) -> Result<RemotePipeline, RemoteErro
 
     Ok(RemotePipeline {
         id,
+        iid,
+        can_cancel: false,
         status: status.to_string(),
         name: name.to_string(),
         web_url: web_url.to_string(),
@@ -472,6 +631,8 @@ fn parse_workflow_run(value: serde_json::Value) -> Result<RemotePipeline, Remote
 
     Ok(RemotePipeline {
         id,
+        iid: 0,
+        can_cancel: false,
         status,
         name,
         web_url: value["html_url"].as_str().unwrap_or("").to_string(),
@@ -532,6 +693,8 @@ mod tests {
         });
         let p = parse_pipeline(value).unwrap();
         assert_eq!(p.id, 7);
+        assert_eq!(p.iid, 0);
+        assert!(!p.can_cancel);
         assert_eq!(p.status, "unknown");
         assert_eq!(p.name, "feature");
         assert_eq!(p.ref_name, "feature");
@@ -542,6 +705,7 @@ mod tests {
     fn parse_pipeline_uses_detailed_status_group() {
         let value = serde_json::json!({
             "id": 1,
+            "iid": 3,
             "status": null,
             "detailed_status": { "group": "success" },
             "name": "build",
@@ -552,8 +716,43 @@ mod tests {
         });
         let p = parse_pipeline(value).unwrap();
         assert_eq!(p.id, 1);
+        assert_eq!(p.iid, 3);
         assert_eq!(p.status, "success");
         assert_eq!(p.name, "build");
+    }
+
+    #[test]
+    fn github_repo_write_access_requires_write_maintain_or_admin() {
+        assert!(github_repo_write_access(&serde_json::json!({
+            "permissions": {"push": true, "maintain": false, "admin": false}
+        })));
+        assert!(github_repo_write_access(&serde_json::json!({
+            "permissions": {"push": false, "maintain": true, "admin": false}
+        })));
+        assert!(github_repo_write_access(&serde_json::json!({
+            "permissions": {"push": false, "maintain": false, "admin": true}
+        })));
+        assert!(!github_repo_write_access(&serde_json::json!({
+            "permissions": {"push": false, "maintain": false, "admin": false}
+        })));
+        assert!(!github_repo_write_access(&serde_json::json!({})));
+    }
+
+    #[test]
+    fn pipeline_is_active_only_for_unfinished_statuses() {
+        for status in [
+            "created",
+            "waiting_for_resource",
+            "preparing",
+            "pending",
+            "running",
+            "scheduled",
+        ] {
+            assert!(pipeline_is_active(status), "{status}");
+        }
+        for status in ["success", "failed", "canceled", "canceling", "skipped", ""] {
+            assert!(!pipeline_is_active(status), "{status}");
+        }
     }
 
     #[test]
@@ -689,6 +888,8 @@ mod tests {
         let mut pipelines = [
             RemotePipeline {
                 id: 1,
+                iid: 0,
+                can_cancel: false,
                 status: "success".into(),
                 name: "old".into(),
                 web_url: "".into(),
@@ -698,6 +899,8 @@ mod tests {
             },
             RemotePipeline {
                 id: 2,
+                iid: 0,
+                can_cancel: false,
                 status: "failed".into(),
                 name: "new".into(),
                 web_url: "".into(),
@@ -720,6 +923,8 @@ mod tests {
         let mut pipelines = [
             RemotePipeline {
                 id: 1,
+                iid: 0,
+                can_cancel: false,
                 status: "failed".into(),
                 name: "missing".into(),
                 web_url: "".into(),
@@ -729,6 +934,8 @@ mod tests {
             },
             RemotePipeline {
                 id: 2,
+                iid: 0,
+                can_cancel: false,
                 status: "success".into(),
                 name: "has".into(),
                 web_url: "".into(),

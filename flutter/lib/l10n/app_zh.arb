@@ -876,6 +876,7 @@
   "merge": "合并",
   "mergeWhenPipelineSucceeds": "流水线成功后合并",
   "cancelAutoMerge": "取消自动合并",
+  "cancelPipeline": "取消流水线",
   "closeMergeRequest": "关闭合并请求",
   "reopenMergeRequest": "重新打开合并请求",
   "mergeRequestDraftBlocked": "合并前请将合并请求标记为可合并",

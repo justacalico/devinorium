@@ -33,6 +33,9 @@ class MergeRequestView extends StatelessWidget {
   /// to opening the job in the browser.
   final PipelineJobTap? onJobTap;
 
+  /// Cancels a CI/CD pipeline. When null, no cancel action is shown.
+  final PipelineCancel? onCancelPipeline;
+
   /// Applies a state change to the merge request. When null, no action
   /// buttons are shown.
   final Future<void> Function(MergeRequestAction action)? onAction;
@@ -49,6 +52,7 @@ class MergeRequestView extends StatelessWidget {
     this.onLinkTap,
     this.onLoadJobs,
     this.onJobTap,
+    this.onCancelPipeline,
     this.onAction,
     this.onLoadFile,
   });
@@ -62,6 +66,7 @@ class MergeRequestView extends StatelessWidget {
         onLinkTap: onLinkTap,
         onLoadJobs: onLoadJobs,
         onJobTap: onJobTap,
+        onCancelPipeline: onCancelPipeline,
         onAction: onAction,
         onLoadFile: onLoadFile,
       );
@@ -82,6 +87,7 @@ class _MergeRequestBody extends StatefulWidget {
   final ValueChanged<String>? onLinkTap;
   final PipelineJobsLoader? onLoadJobs;
   final PipelineJobTap? onJobTap;
+  final PipelineCancel? onCancelPipeline;
   final Future<void> Function(MergeRequestAction action)? onAction;
   final MergeRequestFileLoader? onLoadFile;
 
@@ -91,6 +97,7 @@ class _MergeRequestBody extends StatefulWidget {
     this.onLinkTap,
     this.onLoadJobs,
     this.onJobTap,
+    this.onCancelPipeline,
     this.onAction,
     this.onLoadFile,
   });
@@ -146,6 +153,7 @@ class _MergeRequestBodyState extends State<_MergeRequestBody>
                 onLinkTap: widget.onLinkTap,
                 onLoadJobs: widget.onLoadJobs,
                 onJobTap: widget.onJobTap,
+                onCancelPipeline: widget.onCancelPipeline,
               ),
               _ChangesTab(
                 changes: detail.changes,
@@ -169,6 +177,7 @@ class _MergeRequestBodyState extends State<_MergeRequestBody>
                 onLinkTap: widget.onLinkTap,
                 onLoadJobs: widget.onLoadJobs,
                 onJobTap: widget.onJobTap,
+                onCancelPipeline: widget.onCancelPipeline,
               ),
             ],
           ),
@@ -296,12 +305,14 @@ class _OverviewTab extends StatelessWidget {
   final ValueChanged<String>? onLinkTap;
   final PipelineJobsLoader? onLoadJobs;
   final PipelineJobTap? onJobTap;
+  final PipelineCancel? onCancelPipeline;
 
   const _OverviewTab({
     required this.detail,
     this.onLinkTap,
     this.onLoadJobs,
     this.onJobTap,
+    this.onCancelPipeline,
   });
 
   @override
@@ -337,6 +348,7 @@ class _OverviewTab extends StatelessWidget {
               onLinkTap: onLinkTap,
               onLoadJobs: onLoadJobs,
               onJobTap: onJobTap,
+              onCancelPipeline: onCancelPipeline,
               margin: EdgeInsets.zero,
             ),
             const SizedBox(height: 16),
@@ -370,6 +382,7 @@ class _PipelineTile extends StatefulWidget {
   final ValueChanged<String>? onLinkTap;
   final PipelineJobsLoader? onLoadJobs;
   final PipelineJobTap? onJobTap;
+  final PipelineCancel? onCancelPipeline;
   final EdgeInsetsGeometry margin;
 
   const _PipelineTile({
@@ -378,6 +391,7 @@ class _PipelineTile extends StatefulWidget {
     this.onLinkTap,
     this.onLoadJobs,
     this.onJobTap,
+    this.onCancelPipeline,
     this.margin = const EdgeInsets.symmetric(vertical: 4),
   });
 
@@ -390,6 +404,8 @@ class _PipelineTileState extends State<_PipelineTile> {
   bool _loading = false;
   List<MergeRequestPipelineJob>? _jobs;
   Object? _error;
+  Object? _cancelError;
+  bool _canceling = false;
   int _requestGeneration = 0;
 
   bool get _canExpand => widget.onLoadJobs != null && widget.pipeline.id > 0;
@@ -423,6 +439,22 @@ class _PipelineTileState extends State<_PipelineTile> {
 
   void _retry() {
     _loadJobs();
+  }
+
+  Future<void> _cancelPipeline() async {
+    final cancel = widget.onCancelPipeline;
+    if (cancel == null || _canceling) return;
+    setState(() {
+      _canceling = true;
+      _cancelError = null;
+    });
+    try {
+      await cancel(widget.pipeline);
+    } catch (e) {
+      if (mounted) setState(() => _cancelError = e);
+    } finally {
+      if (mounted) setState(() => _canceling = false);
+    }
   }
 
   Future<void> _loadJobs() async {
@@ -460,6 +492,10 @@ class _PipelineTileState extends State<_PipelineTile> {
       _jobs = null;
       _error = null;
     }
+    if (widget.pipeline.status != oldWidget.pipeline.status ||
+        widget.pipeline.canCancel != oldWidget.pipeline.canCancel) {
+      _cancelError = null;
+    }
   }
 
   @override
@@ -471,7 +507,29 @@ class _PipelineTileState extends State<_PipelineTile> {
         isOpenableLink(widget.pipeline.webUrl);
 
     final trailingChildren = <Widget>[];
+    if (widget.pipeline.canCancel && widget.onCancelPipeline != null) {
+      trailingChildren.add(
+        _canceling
+            ? const Padding(
+                padding: EdgeInsets.all(10),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            : IconButton(
+                icon: const Icon(Icons.cancel_outlined, size: 18),
+                color: theme.colorScheme.error,
+                tooltip: l10n(context).cancelPipeline,
+                onPressed: _cancelPipeline,
+              ),
+      );
+    }
     if (openable) {
+      if (trailingChildren.isNotEmpty) {
+        trailingChildren.add(const SizedBox(width: 4));
+      }
       trailingChildren.add(
         IconButton(
           icon: const Icon(Icons.open_in_new, size: 18),
@@ -532,6 +590,16 @@ class _PipelineTileState extends State<_PipelineTile> {
                     )
                   : null,
             ),
+            if (_cancelError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Text(
+                  '$_cancelError',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ),
             if (_expanded) _buildJobs(context),
           ],
         ),
@@ -710,12 +778,14 @@ class _PipelinesTab extends StatelessWidget {
   final ValueChanged<String>? onLinkTap;
   final PipelineJobsLoader? onLoadJobs;
   final PipelineJobTap? onJobTap;
+  final PipelineCancel? onCancelPipeline;
 
   const _PipelinesTab({
     required this.pipelines,
     this.onLinkTap,
     this.onLoadJobs,
     this.onJobTap,
+    this.onCancelPipeline,
   });
 
   @override
@@ -744,6 +814,7 @@ class _PipelinesTab extends StatelessWidget {
           onLinkTap: onLinkTap,
           onLoadJobs: onLoadJobs,
           onJobTap: onJobTap,
+          onCancelPipeline: onCancelPipeline,
         );
       },
     );
@@ -852,8 +923,8 @@ class _ChangesTabState extends State<_ChangesTab> {
                 margin: const EdgeInsets.symmetric(vertical: 4),
                 child: InkWell(
                   onTap: () => setState(
-                    () => _expandedPath =
-                        isExpanded ? null : change.displayPath,
+                    () =>
+                        _expandedPath = isExpanded ? null : change.displayPath,
                   ),
                   borderRadius: BorderRadius.circular(12),
                   child: Padding(
@@ -1248,7 +1319,8 @@ class _DiffView extends StatelessWidget {
         ),
       if (truncated)
         TextSpan(
-          text: '\n${l10n(context).diffViewMoreLines(lines.length - _maxLines)}',
+          text:
+              '\n${l10n(context).diffViewMoreLines(lines.length - _maxLines)}',
           style: baseStyle.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
             fontStyle: FontStyle.italic,

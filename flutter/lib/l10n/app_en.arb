@@ -945,6 +945,7 @@
   "merge": "Merge",
   "mergeWhenPipelineSucceeds": "Merge when pipeline succeeds",
   "cancelAutoMerge": "Cancel auto merge",
+  "cancelPipeline": "Cancel pipeline",
   "closeMergeRequest": "Close merge request",
   "reopenMergeRequest": "Reopen merge request",
   "mergeRequestDraftBlocked": "Mark the merge request ready before merging.",

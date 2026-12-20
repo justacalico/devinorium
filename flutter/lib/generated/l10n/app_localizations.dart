@@ -2696,6 +2696,12 @@ abstract class AppLocalizations {
   /// **'Cancel auto merge'**
   String get cancelAutoMerge;
 
+  /// No description provided for @cancelPipeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel pipeline'**
+  String get cancelPipeline;
+
   /// No description provided for @closeMergeRequest.
   ///
   /// In en, this message translates to:

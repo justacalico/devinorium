@@ -28,6 +28,10 @@ pub fn router() -> Router<AppState> {
             get(gitlab_job_log),
         )
         .route(
+            "/api/git-connections/gitlab/pipelines/cancel",
+            post(gitlab_cancel_pipeline),
+        )
+        .route(
             "/api/git-connections/gitlab/pipelines",
             get(gitlab_pipelines),
         )
@@ -45,6 +49,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/git-connections/github/pipelines/jobs/logs",
             get(github_job_log),
+        )
+        .route(
+            "/api/git-connections/github/pipelines/cancel",
+            post(github_cancel_pipeline),
         )
         .route(
             "/api/git-connections/github/pipelines",
@@ -248,6 +256,13 @@ pub struct JobLogQuery {
     pub hostname: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct PipelineCancelRequest {
+    pub project: String,
+    pub pipeline_id: i64,
+    pub hostname: Option<String>,
+}
+
 fn bad_request(msg: &str) -> Response {
     (StatusCode::BAD_REQUEST, Json(ApiError::new(msg))).into_response()
 }
@@ -296,6 +311,30 @@ async fn gitlab_job_log(
         .await
     {
         Ok(log) => Json(log).into_response(),
+        Err(e) => remote_error(e, GitHost::GitLab),
+    }
+}
+
+async fn gitlab_cancel_pipeline(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(req): Json<PipelineCancelRequest>,
+) -> Response {
+    let hostname = optional_hostname(req.hostname.as_ref()).unwrap_or("gitlab.com");
+
+    if req.project.is_empty() {
+        return bad_request("project is required");
+    }
+    if req.pipeline_id <= 0 {
+        return bad_request("pipeline_id must be positive");
+    }
+
+    match state
+        .git_remote
+        .gitlab_cancel_pipeline(user.id, hostname, &req.project, req.pipeline_id)
+        .await
+    {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => remote_error(e, GitHost::GitLab),
     }
 }
@@ -368,6 +407,30 @@ async fn github_job_log(
         .await
     {
         Ok(log) => Json(log).into_response(),
+        Err(e) => remote_error(e, GitHost::GitHub),
+    }
+}
+
+async fn github_cancel_pipeline(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(req): Json<PipelineCancelRequest>,
+) -> Response {
+    let hostname = optional_hostname(req.hostname.as_ref()).unwrap_or("github.com");
+
+    if req.project.is_empty() {
+        return bad_request("project is required");
+    }
+    if req.pipeline_id <= 0 {
+        return bad_request("pipeline_id must be positive");
+    }
+
+    match state
+        .git_remote
+        .github_cancel_pipeline(user.id, hostname, &req.project, req.pipeline_id)
+        .await
+    {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => remote_error(e, GitHost::GitHub),
     }
 }

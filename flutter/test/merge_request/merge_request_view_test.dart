@@ -252,7 +252,10 @@ void main() {
       expect(find.text('Before'), findsOneWidget);
       expect(find.text('After'), findsOneWidget);
       expect(
-        find.textContaining('Binary files a/icon.png and b/icon.png differ', findRichText: true),
+        find.textContaining(
+          'Binary files a/icon.png and b/icon.png differ',
+          findRichText: true,
+        ),
         findsNothing,
       );
       expect(calls, [('icon.png', 'base1'), ('icon.png', 'head2')]);
@@ -430,7 +433,10 @@ void main() {
 
       expect(find.byType(Image), findsNothing);
       expect(
-        find.textContaining('Binary files a/icon.png and b/icon.png differ', findRichText: true),
+        find.textContaining(
+          'Binary files a/icon.png and b/icon.png differ',
+          findRichText: true,
+        ),
         findsOneWidget,
       );
     });
@@ -475,7 +481,10 @@ void main() {
 
       expect(find.byType(Image), findsNothing);
       expect(
-        find.textContaining('Binary files a/icon.png and b/icon.png differ', findRichText: true),
+        find.textContaining(
+          'Binary files a/icon.png and b/icon.png differ',
+          findRichText: true,
+        ),
         findsOneWidget,
       );
     });
@@ -780,6 +789,133 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('cargo test'), findsNothing);
+    });
+
+    testWidgets('cancel button invokes callback when cancellation is allowed', (
+      tester,
+    ) async {
+      const detailWithPipeline = MergeRequestDetail(
+        title: 'Add feature',
+        state: 'opened',
+        sourceBranch: 'feature',
+        targetBranch: 'main',
+        iid: 1,
+        webUrl: '',
+        pipelines: [
+          MergeRequestPipeline(
+            id: 42,
+            canCancel: true,
+            status: 'running',
+            name: 'test-and-build',
+          ),
+        ],
+      );
+      var canceledId = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MergeRequestView(
+              detail: const AsyncValue.ready(detailWithPipeline),
+              url: '',
+              onCancelPipeline: (pipeline) async => canceledId = pipeline.id,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Pipelines (1)'));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.cancel_outlined), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.cancel_outlined));
+      await tester.pumpAndSettle();
+
+      expect(canceledId, 42);
+    });
+
+    testWidgets('cancel button is hidden without pipeline permission', (
+      tester,
+    ) async {
+      const detailWithPipeline = MergeRequestDetail(
+        title: 'Add feature',
+        state: 'opened',
+        sourceBranch: 'feature',
+        targetBranch: 'main',
+        iid: 1,
+        webUrl: '',
+        pipelines: [
+          MergeRequestPipeline(
+            id: 42,
+            status: 'running',
+            name: 'test-and-build',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MergeRequestView(
+              detail: const AsyncValue.ready(detailWithPipeline),
+              url: '',
+              onCancelPipeline: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Pipelines (1)'));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.cancel_outlined), findsNothing);
+    });
+
+    testWidgets('cancel failure is shown inline', (tester) async {
+      const detailWithPipeline = MergeRequestDetail(
+        title: 'Add feature',
+        state: 'opened',
+        sourceBranch: 'feature',
+        targetBranch: 'main',
+        iid: 1,
+        webUrl: '',
+        pipelines: [
+          MergeRequestPipeline(
+            id: 42,
+            canCancel: true,
+            status: 'running',
+            name: 'test-and-build',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MergeRequestView(
+              detail: const AsyncValue.ready(detailWithPipeline),
+              url: '',
+              onCancelPipeline: (_) async => throw Exception('cancel failed'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Pipelines (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.cancel_outlined));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('cancel failed'), findsOneWidget);
     });
 
     testWidgets('switches to empty pipelines tab', (tester) async {

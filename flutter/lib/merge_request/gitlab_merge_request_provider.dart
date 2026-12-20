@@ -100,6 +100,27 @@ class GitLabMergeRequestProvider extends MergeRequestProvider {
     await _refresh(ref, url, generation, keepOnError: true);
   }
 
+  @override
+  Future<void> cancelPipeline(MergeRequestPipeline pipeline) async {
+    if (pipeline.id <= 0) {
+      throw ArgumentError('pipeline id must be positive');
+    }
+    final ref = _ref;
+    final url = _url;
+    if (ref == null || url == null) {
+      throw StateError('No merge request loaded');
+    }
+
+    await _client.post('/api/git-connections/gitlab/pipelines/cancel', {
+      'project': ref.projectPath,
+      'pipeline_id': pipeline.id,
+      'hostname': ref.hostname,
+    });
+
+    final generation = ++_generation;
+    await _refresh(ref, url, generation, keepOnError: true);
+  }
+
   /// Load the jobs for a pipeline.
   ///
   /// Throws [StateError] if no merge request is loaded, or forwards backend

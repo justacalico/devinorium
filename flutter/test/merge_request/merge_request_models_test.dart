@@ -6,6 +6,7 @@ void main() {
     test('parses from JSON', () {
       final pipeline = MergeRequestPipeline.fromJson({
         'id': 7,
+        'can_cancel': true,
         'status': 'failed',
         'name': 'lint-and-test',
         'web_url': 'https://gitlab.com/group/project/-/pipelines/7',
@@ -15,6 +16,7 @@ void main() {
       });
 
       expect(pipeline.id, 7);
+      expect(pipeline.canCancel, isTrue);
       expect(pipeline.status, 'failed');
       expect(pipeline.name, 'lint-and-test');
       expect(pipeline.webUrl, 'https://gitlab.com/group/project/-/pipelines/7');
@@ -28,6 +30,7 @@ void main() {
       final pipeline = MergeRequestPipeline.fromJson({});
 
       expect(pipeline.status, '');
+      expect(pipeline.canCancel, isFalse);
       expect(pipeline.isPresent, isFalse);
     });
 

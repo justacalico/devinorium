@@ -1450,6 +1450,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cancelAutoMerge => '取消自动合并';
 
   @override
+  String get cancelPipeline => '取消流水线';
+
+  @override
   String get closeMergeRequest => '关闭合并请求';
 
   @override

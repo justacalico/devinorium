@@ -16,6 +16,8 @@ typedef MergeRequestFileLoader =
 /// Opens the live log view for a single CI/CD job.
 typedef PipelineJobTap = void Function(MergeRequestPipelineJob job);
 
+typedef PipelineCancel = Future<void> Function(MergeRequestPipeline pipeline);
+
 /// The log output and latest status for a CI/CD job.
 class JobLog {
   final MergeRequestPipelineJob job;
@@ -135,6 +137,7 @@ class MergeRequestChange {
 /// CI/CD pipeline attached to a merge request.
 class MergeRequestPipeline {
   final int id;
+  final bool canCancel;
   final String status;
   final String name;
   final String webUrl;
@@ -144,6 +147,7 @@ class MergeRequestPipeline {
 
   const MergeRequestPipeline({
     this.id = 0,
+    this.canCancel = false,
     required this.status,
     this.name = '',
     this.webUrl = '',
@@ -155,6 +159,7 @@ class MergeRequestPipeline {
   factory MergeRequestPipeline.fromJson(Map<String, dynamic> j) =>
       MergeRequestPipeline(
         id: (j['id'] as num?)?.toInt() ?? 0,
+        canCancel: j['can_cancel'] as bool? ?? false,
         status: j['status'] as String? ?? '',
         name: j['name'] as String? ?? '',
         webUrl: j['web_url'] as String? ?? '',
