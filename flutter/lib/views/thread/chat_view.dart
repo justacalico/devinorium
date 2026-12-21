@@ -159,19 +159,15 @@ class _ChatViewState extends State<ChatView> {
 
   void _loadMore() {
     if (!mounted || !_scrollController.hasClients) return;
-    final state = context.read<AppState>();
-    final threadId = state.activeThreadId;
-    if (threadId == null) return;
+    final store = context.read<ThreadStore?>();
     _loadingMore = true;
     final oldMax = _scrollController.position.maxScrollExtent;
-    state.loadMoreMessages().whenComplete(() {
+    final future = store != null
+        ? store.loadMoreMessages()
+        : context.read<AppState>().loadMoreMessages();
+    future.whenComplete(() {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_scrollController.hasClients) {
-          _loadingMore = false;
-          return;
-        }
-        final newState = context.read<AppState>();
-        if (newState.activeThreadId != threadId) {
           _loadingMore = false;
           return;
         }
@@ -222,23 +218,38 @@ class _ChatViewState extends State<ChatView> {
 
   @override
   Widget build(BuildContext context) {
+    final threadStore = context.read<ThreadStore?>();
     return Selector<AppState, _ChatModel>(
-      selector: (_, state) => _ChatModel(
-        activeThreadId: state.activeThreadId,
-        detail: state.activeThreadDetail,
-        loading: state.activeThreadLoading,
-        messageCount: state.activeThreadDetail?.messages.length ?? 0,
-        streamingDigest: state.streamingDigest,
-        streamingThinkingActive: state.streamingThinkingActive,
-        pendingAskRequestId: state.pendingAskRequest?.requestId,
-        sending: state.sending,
-        sendPending: state.sendPending,
-        startedAt: state.startedAt,
-        rateLimit: state.rateLimit,
-        hasServer: state.activeServerId != null,
-        connectionStatus: state.connectionStatus,
-        serverName: _serverDisplayName(state),
-      ),
+      selector: (_, state) {
+        final store = threadStore;
+        final detail = store == null
+            ? state.activeThreadDetail
+            : store.displayDetail;
+        return _ChatModel(
+          activeThreadId: store?.threadId ?? state.activeThreadId,
+          detail: detail,
+          loading:
+              (store?.status ?? ThreadStoreStatus.empty) ==
+                  ThreadStoreStatus.loading ||
+              (store == null && state.activeThreadLoading),
+          messageCount: detail?.messages.length ?? 0,
+          streamingDigest: store?.streamingDigest ?? state.streamingDigest,
+          streamingThinkingActive:
+              store?.streamingThinkingActive ?? state.streamingThinkingActive,
+          pendingAskRequestId:
+              (store == null
+                      ? state.pendingAskRequest
+                      : store.pendingAskRequest)
+                  ?.requestId,
+          sending: store?.sending ?? state.sending,
+          sendPending: store?.sendPending ?? state.sendPending,
+          startedAt: store == null ? state.startedAt : store.startedAt,
+          rateLimit: store == null ? state.rateLimit : store.rateLimit,
+          hasServer: state.activeServerId != null,
+          connectionStatus: state.connectionStatus,
+          serverName: _serverDisplayName(state),
+        );
+      },
       shouldRebuild: (prev, next) => prev != next,
       builder: (context, model, child) {
         final state = context.read<AppState>();
@@ -248,8 +259,8 @@ class _ChatViewState extends State<ChatView> {
         final newParts = model.streamingDigest != _lastStreamingDigest;
         if (newMessage || newParts) {
           // Keep the view at the bottom while the user is actively sending.
-          if (newMessage && state.sending) _autoScroll = true;
-          _maybeScrollToBottom(force: newMessage && state.sending);
+          if (newMessage && model.sending) _autoScroll = true;
+          _maybeScrollToBottom(force: newMessage && model.sending);
         }
         _lastMessageCount = msgCount;
         _lastStreamingDigest = model.streamingDigest;
@@ -284,7 +295,8 @@ class _ChatViewState extends State<ChatView> {
                   _MessagesPanel(
                     detail: model.detail,
                     loading: model.loading,
-                    streamingParts: state.streamingParts,
+                    streamingParts:
+                        threadStore?.streamingParts ?? state.streamingParts,
                     streamingDigest: model.streamingDigest,
                     streamingThinkingActive: model.streamingThinkingActive,
                     sending: model.sending,
@@ -299,7 +311,8 @@ class _ChatViewState extends State<ChatView> {
                   // bottom so the list extent does not churn while the user
                   // is scrolled up.
                   if ((model.sending || model.sendPending) &&
-                      state.streamingParts.isEmpty)
+                      (threadStore?.streamingParts ?? state.streamingParts)
+                          .isEmpty)
                     Positioned(
                       bottom: 8,
                       left: 24,

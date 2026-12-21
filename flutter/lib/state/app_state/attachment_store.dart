@@ -11,10 +11,11 @@ mixin AttachmentStore on AppStateBase {
       _activeStore?.attachments ?? _attachments;
   @override
   void addAttachments(
-    List<({String filename, String mime, Uint8List bytes})> files,
-  ) {
+    List<({String filename, String mime, Uint8List bytes})> files, {
+    ThreadStore? threadStore,
+  }) {
     if (files.isEmpty) return;
-    final store = _activeStore;
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.attachments = [...store.attachments, ...files];
     } else {
@@ -24,8 +25,8 @@ mixin AttachmentStore on AppStateBase {
   }
 
   @override
-  void removeAttachment(int index) {
-    final store = _activeStore;
+  void removeAttachment(int index, {ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.attachments = [...store.attachments]..removeAt(index);
     } else {
@@ -35,8 +36,8 @@ mixin AttachmentStore on AppStateBase {
   }
 
   @override
-  void clearAttachments() {
-    final store = _activeStore;
+  void clearAttachments({ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.attachments = [];
     } else {

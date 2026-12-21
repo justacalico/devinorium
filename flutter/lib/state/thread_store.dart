@@ -99,6 +99,7 @@ class ThreadStore {
 
   ThreadStoreStatus _status;
   AsyncValue<ThreadDetail> _detail;
+  bool _suspended = false;
   StreamingSnapshot _streaming;
   String _globalError = '';
   String? _lastRunStatus;
@@ -190,6 +191,7 @@ class ThreadStore {
 
   ThreadStoreStatus get status => _status;
   AsyncValue<ThreadDetail> get detail => _detail;
+  bool get isSuspended => _suspended;
 
   /// The persisted detail merged with any optimistic user messages that have
   /// not yet been echoed back by the server. This is the view the UI should
@@ -298,40 +300,54 @@ class ThreadStore {
   Future<void> reloadDetail() async {
     try {
       final fresh = await api.getThread(threadId, includeMessages: false);
-      final current = _detail.valueOrNull;
-      if (current != null && current.messages.isNotEmpty) {
-        // Merge fresh metadata into the existing detail, keeping the loaded
-        // messages and paging cursors intact so the view does not flicker.
-        _detail = AsyncValue.ready(
-          current.copyWith(
-            thread: fresh.thread,
-            totalMessages: fresh.totalMessages,
-            plan: fresh.plan,
-            clearPlan: fresh.plan == null,
-          ),
-        );
-      } else {
-        // No messages loaded yet: adopt the fresh detail and load the first
-        // page in the background.
-        _detail = AsyncValue.ready(
-          current != null
-              ? current.copyWith(
-                  thread: fresh.thread,
-                  totalMessages: fresh.totalMessages,
-                  plan: fresh.plan,
-                  clearPlan: fresh.plan == null,
-                )
-              : fresh,
-        );
-        unawaited(_loadInitialMessages());
-      }
-      _globalError = '';
-      _emit();
+      adoptDetail(fresh);
     } catch (e) {
       debugLogFailure('thread.reloadDetail', e, threadId: threadId);
       _globalError = '$e';
       _emit();
     }
+  }
+
+  void adoptDetail(ThreadDetail fresh) {
+    _suspended = false;
+    final current = _detail.valueOrNull;
+    if (current != null && current.messages.isNotEmpty) {
+      // Merge fresh metadata into the existing detail, keeping the loaded
+      // messages and paging cursors intact so the view does not flicker.
+      _detail = AsyncValue.ready(
+        current.copyWith(
+          thread: fresh.thread,
+          totalMessages: fresh.totalMessages,
+          plan: fresh.plan,
+          clearPlan: fresh.plan == null,
+        ),
+      );
+    } else {
+      // No messages loaded yet: adopt the fresh detail and load the first
+      // page in the background.
+      _detail = AsyncValue.ready(
+        current != null
+            ? current.copyWith(
+                thread: fresh.thread,
+                totalMessages: fresh.totalMessages,
+                plan: fresh.plan,
+                clearPlan: fresh.plan == null,
+              )
+            : fresh,
+      );
+      unawaited(_loadInitialMessages());
+    }
+    if (selectedModel.isEmpty) selectedModel = fresh.thread.model;
+    if (selectedReasoning.isEmpty) {
+      selectedReasoning = fresh.thread.reasoningEffort;
+    }
+    if (selectedPermission == 'normal') {
+      selectedPermission = fresh.thread.permissionMode;
+    }
+    if (selectedProvider.isEmpty) selectedProvider = fresh.thread.providerId;
+    _status = ThreadStoreStatus.ready;
+    _globalError = '';
+    _emit();
   }
 
   /// Resume a run that is already in progress on the server.
@@ -647,6 +663,14 @@ class ThreadStore {
     onComposerTextChanged?.call(value);
   }
 
+  void markLoadFailed(String error) {
+    if (_detail.valueOrNull == null) {
+      _status = ThreadStoreStatus.error;
+    }
+    _globalError = error;
+    _emit();
+  }
+
   // Serializes aborts: a stop press and a thread switch can both reach
   // abortPendingSend at once, and two concurrent reconciles could read
   // different tails and disagree about the send's fate.
@@ -864,6 +888,10 @@ class ThreadStore {
   /// the cached running state.
   void cancelStream() {
     _cancelStream();
+  }
+
+  void markSuspended() {
+    _suspended = true;
   }
 
   /// Clear the transient streaming state (parts, thinking, status).
@@ -1274,7 +1302,8 @@ class ThreadStore {
       _resendAnchorId = null;
       unawaited(_resyncMessages());
     }
-    final settled = !_streaming.isActive &&
+    final settled =
+        !_streaming.isActive &&
         _pendingSend == null &&
         (_streaming.phase == StreamPhase.idle || _runFinishedFired);
     if (settled) {
@@ -1320,11 +1349,7 @@ class ThreadStore {
     unawaited(
       _recoverStream(token, error)
           .catchError((Object e) {
-            debugLogFailure(
-              'thread.stream.recover',
-              e,
-              threadId: threadId,
-            );
+            debugLogFailure('thread.stream.recover', e, threadId: threadId);
           })
           .whenComplete(() {
             if (_recoveringToken == token) _recoveringToken = null;
@@ -1354,11 +1379,7 @@ class ThreadStore {
             .timeout(const Duration(seconds: 15));
         break;
       } catch (e) {
-        debugLogFailure(
-          'thread.stream.recover',
-          e,
-          threadId: threadId,
-        );
+        debugLogFailure('thread.stream.recover', e, threadId: threadId);
         if (e is ApiException) {
           // Auth failures are handled upstream by onAuthFailure; probing
           // further just delays the inevitable login redirect.
@@ -1471,9 +1492,7 @@ class ThreadStore {
     final plan = runSnapshotFromJson(run).plan ?? streamedPlan;
     final d = _detail.valueOrNull;
     if (d == null) return;
-    _detail = AsyncValue.ready(
-      d.copyWith(plan: plan, clearPlan: plan == null),
-    );
+    _detail = AsyncValue.ready(d.copyWith(plan: plan, clearPlan: plan == null));
   }
 
   /// A stream that dropped mid-send may have missed the `user_message`

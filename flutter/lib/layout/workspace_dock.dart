@@ -11,12 +11,12 @@ import '../views/editor/agent_panel.dart';
 import '../views/editor/editor_page.dart';
 import '../views/settings_page.dart';
 import '../views/sidebar.dart';
-import '../views/thread_page.dart';
 import 'dock_layout.dart';
 import 'dock_view.dart';
 import 'layout_menu.dart';
 import 'layout_store.dart';
 import 'panel_actions.dart';
+import 'thread_dock_workspace.dart';
 
 class WorkspaceDock extends StatefulWidget {
   const WorkspaceDock({super.key, required this.workspace, this.chatKey});
@@ -110,7 +110,7 @@ class _WorkspaceDockState extends State<WorkspaceDock> {
     final local = state.multiServerState.activeProfile?.isLocal ?? false;
     return switch (panel) {
       DockPanel.threads => const Sidebar(),
-      DockPanel.chat => const ThreadPage(embedBrowser: false),
+      DockPanel.chat => const ThreadDockWorkspace(embedBrowser: false),
       DockPanel.terminal => TerminalPanel(
         store: state.terminalStore,
         allowRemote: !local,

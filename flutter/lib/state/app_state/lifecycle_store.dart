@@ -39,21 +39,27 @@ mixin LifecycleStore on AppStateBase {
   Future<void> _resumeActiveThread() async {
     if (view != AppView.app) return;
     await refreshRunningThreads();
+    final ids = <String>{..._visibleThreadIds};
     final active = _activeStore;
-    if (active != null) {
-      await active.resume();
-    }
+    if (active != null) ids.add(active.threadId);
+    await Future.wait([
+      for (final id in ids)
+        if (_threadStores[id] case final store?) store.resume(),
+    ]);
   }
 
   @override
   void _onConnectionRestored() {
     _ensureRunEvents();
     if (!_wantsResume || _resumeThreadFuture != null) return;
-    _resumeThreadFuture = _resumeActiveThread().then((_) {
-      _wantsResume = false;
-    }).catchError((Object e) {
-      debugLogFailure('appState.resumeActiveThread', e);
-    }).whenComplete(() => _resumeThreadFuture = null);
+    _resumeThreadFuture = _resumeActiveThread()
+        .then((_) {
+          _wantsResume = false;
+        })
+        .catchError((Object e) {
+          debugLogFailure('appState.resumeActiveThread', e);
+        })
+        .whenComplete(() => _resumeThreadFuture = null);
     unawaited(_resumeThreadFuture!);
   }
 }

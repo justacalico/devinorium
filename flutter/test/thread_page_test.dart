@@ -1327,8 +1327,9 @@ void main() {
     expect(find.text('Hide thinking'), findsOneWidget);
   });
 
-  testWidgets('shows a placeholder between send and first part',
-      (tester) async {
+  testWidgets('shows a placeholder between send and first part', (
+    tester,
+  ) async {
     final state = AppState.test(
       user: User(
         id: 1,
@@ -1567,119 +1568,115 @@ void main() {
     expect(launched, ['https://example.com']);
   });
 
-  testWidgets(
-    'input is refocused after sending a message on desktop',
-    (tester) async {
-      final state = AppState.test(
-        api: _FakeApiService(),
-        user: User(
-          id: 1,
-          username: 'owner',
-          role: 'user',
-          totpEnabled: false,
-          isOwner: true,
-          providerId: 'devin-cli',
-          providerCommand: 'devin',
+  testWidgets('input is refocused after sending a message on desktop', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      activeThreadId: 't1',
+      activeThreadDetail: ThreadDetail(
+        thread: Thread(
+          id: 't1',
+          title: 'Test thread',
+          projectId: 1,
+          model: 'm1',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
         ),
-        activeThreadId: 't1',
-        activeThreadDetail: ThreadDetail(
-          thread: Thread(
-            id: 't1',
-            title: 'Test thread',
-            projectId: 1,
-            model: 'm1',
-            permissionMode: 'normal',
-            createdAt: '',
-            updatedAt: '',
-          ),
-          messages: [],
+        messages: [],
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+
+    final textField = find.byType(TextField);
+    expect(textField, findsOneWidget);
+
+    await tester.tap(textField);
+    await tester.pump();
+    final focusNode = tester.widget<TextField>(textField).focusNode;
+    expect(focusNode?.hasFocus, isTrue);
+
+    state.setComposerText('hello');
+    await tester.pump();
+    FocusScope.of(tester.element(textField)).unfocus();
+    await tester.pump();
+
+    final send = find.widgetWithIcon(IconButton, Icons.send);
+    expect(send, findsOneWidget);
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+
+    final focusNodeAfter = tester.widget<TextField>(textField).focusNode;
+    expect(state.sending, isFalse);
+    expect(focusNodeAfter?.hasFocus, isTrue);
+  }, variant: TargetPlatformVariant.desktop());
+
+  testWidgets('input is not refocused after sending a message on mobile', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      activeThreadId: 't1',
+      activeThreadDetail: ThreadDetail(
+        thread: Thread(
+          id: 't1',
+          title: 'Test thread',
+          projectId: 1,
+          model: 'm1',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
         ),
-      );
+        messages: [],
+      ),
+    );
 
-      await tester.pumpWidget(_buildWithState(state));
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
 
-      final textField = find.byType(TextField);
-      expect(textField, findsOneWidget);
+    final textField = find.byType(TextField);
+    expect(textField, findsOneWidget);
 
-      await tester.tap(textField);
-      await tester.pump();
-      final focusNode = tester.widget<TextField>(textField).focusNode;
-      expect(focusNode?.hasFocus, isTrue);
+    await tester.tap(textField);
+    await tester.pump();
+    final focusNode = tester.widget<TextField>(textField).focusNode;
+    expect(focusNode?.hasFocus, isTrue);
 
-      state.setComposerText('hello');
-      await tester.pump();
-      FocusScope.of(tester.element(textField)).unfocus();
-      await tester.pump();
+    state.setComposerText('hello');
+    await tester.pump();
+    FocusScope.of(tester.element(textField)).unfocus();
+    await tester.pump();
 
-      final send = find.widgetWithIcon(IconButton, Icons.send);
-      expect(send, findsOneWidget);
-      await tester.tap(send);
-      await tester.pumpAndSettle();
+    final send = find.widgetWithIcon(IconButton, Icons.send);
+    expect(send, findsOneWidget);
+    await tester.tap(send);
+    await tester.pumpAndSettle();
 
-      final focusNodeAfter = tester.widget<TextField>(textField).focusNode;
-      expect(state.sending, isFalse);
-      expect(focusNodeAfter?.hasFocus, isTrue);
-    },
-    variant: TargetPlatformVariant.desktop(),
-  );
-
-  testWidgets(
-    'input is not refocused after sending a message on mobile',
-    (tester) async {
-      final state = AppState.test(
-        api: _FakeApiService(),
-        user: User(
-          id: 1,
-          username: 'owner',
-          role: 'user',
-          totpEnabled: false,
-          isOwner: true,
-          providerId: 'devin-cli',
-          providerCommand: 'devin',
-        ),
-        activeThreadId: 't1',
-        activeThreadDetail: ThreadDetail(
-          thread: Thread(
-            id: 't1',
-            title: 'Test thread',
-            projectId: 1,
-            model: 'm1',
-            permissionMode: 'normal',
-            createdAt: '',
-            updatedAt: '',
-          ),
-          messages: [],
-        ),
-      );
-
-      await tester.pumpWidget(_buildWithState(state));
-      await tester.pumpAndSettle();
-
-      final textField = find.byType(TextField);
-      expect(textField, findsOneWidget);
-
-      await tester.tap(textField);
-      await tester.pump();
-      final focusNode = tester.widget<TextField>(textField).focusNode;
-      expect(focusNode?.hasFocus, isTrue);
-
-      state.setComposerText('hello');
-      await tester.pump();
-      FocusScope.of(tester.element(textField)).unfocus();
-      await tester.pump();
-
-      final send = find.widgetWithIcon(IconButton, Icons.send);
-      expect(send, findsOneWidget);
-      await tester.tap(send);
-      await tester.pumpAndSettle();
-
-      final focusNodeAfter = tester.widget<TextField>(textField).focusNode;
-      expect(state.sending, isFalse);
-      expect(focusNodeAfter?.hasFocus, isFalse);
-    },
-    variant: TargetPlatformVariant.mobile(),
-  );
+    final focusNodeAfter = tester.widget<TextField>(textField).focusNode;
+    expect(state.sending, isFalse);
+    expect(focusNodeAfter?.hasFocus, isFalse);
+  }, variant: TargetPlatformVariant.mobile());
 
   testWidgets('enter sends message and clears composer', (tester) async {
     final state = AppState.test(
@@ -2044,8 +2041,9 @@ void main() {
     expect(state.composerMode, ComposerMode.code);
   });
 
-  testWidgets('arrow up on an empty composer recalls the last prompt',
-      (tester) async {
+  testWidgets('arrow up on an empty composer recalls the last prompt', (
+    tester,
+  ) async {
     final state = AppState.test(
       activeThreadId: 't1',
       activeThreadDetail: ThreadDetail(
@@ -2363,6 +2361,59 @@ void main() {
     expect(state.composerText, 'typed while loading');
   });
 
+  testWidgets('a loading scoped thread does not mirror the active thread', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _BlockingApi();
+    final active = Thread(
+      id: 'a',
+      title: 'Active thread title',
+      projectId: 1,
+      model: 'm1',
+      permissionMode: 'normal',
+      createdAt: '',
+      updatedAt: '',
+    );
+    final state = AppState.test(
+      api: api,
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+      ],
+      activeProjectId: 1,
+      activeThreadId: 'a',
+      activeThreadDetail: ThreadDetail(thread: active),
+    );
+    addTearDown(state.dispose);
+
+    final loading = state.ensureThreadStoreLoaded('b');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangeNotifierProvider<AppState>.value(
+          value: state,
+          child: const ThreadPage(threadId: 'b'),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Active thread title'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    api.gate.complete();
+    await tester.pumpAndSettle();
+    await loading;
+  });
+
   testWidgets('composer renders while openThread is in flight', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final api = _BlockingApi();
@@ -2393,18 +2444,21 @@ void main() {
     expect(input, findsOneWidget);
     expect(tester.widget<TextField>(input).enabled, isTrue);
 
-    // Actions that need a live store stay disabled until it is attached.
+    // The store object exists as soon as the open starts, so actions are
+    // enabled through the load window just like before the dock refactor.
     final send = find.widgetWithIcon(IconButton, Icons.send);
-    expect(tester.widget<IconButton>(send).onPressed, isNull);
+    expect(tester.widget<IconButton>(send).onPressed, isNotNull);
     final attach = find.widgetWithIcon(IconButton, Icons.attach_file);
-    expect(tester.widget<IconButton>(attach).onPressed, isNull);
+    expect(tester.widget<IconButton>(attach).onPressed, isNotNull);
 
     await tester.enterText(input, 'queued while opening');
     await tester.pump();
     expect(state.composerText, 'queued while opening');
 
     api.gate.complete();
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     await openFuture;
     await tester.pump();
 

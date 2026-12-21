@@ -350,6 +350,7 @@ mixin AuthStore on AppStateBase {
             store.dispose();
           }
           _threadStores.clear();
+          _visibleThreadIds.clear();
           _setActiveStore(null);
           // Remote terminal sessions point at the dead process as well.
           await terminalStore.clear();
@@ -522,6 +523,7 @@ mixin AuthStore on AppStateBase {
         store.dispose();
       }
       _threadStores.clear();
+      _visibleThreadIds.clear();
       _setActiveStore(null);
       // Kill terminals while the old connection is still authenticated —
       // after logout/server removal the kills would be rejected. Same for
@@ -984,6 +986,7 @@ mixin AuthStore on AppStateBase {
       store.dispose();
     }
     _threadStores.clear();
+    _visibleThreadIds.clear();
     _setActiveStore(null);
     await terminalStore.clear();
     browserPanelStore.clear();

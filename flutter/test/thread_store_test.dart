@@ -1327,6 +1327,74 @@ void main() {
       expect(api.getThreadMessagesCalls, 0);
     });
 
+    test('keeps composer selections when metadata refreshes', () async {
+      final api = _ReloadApiService();
+      final store = ThreadStore(
+        api: api,
+        threadId: 't1',
+        projectId: 1,
+        detail: AsyncValue.ready(
+          ThreadDetail(
+            thread: Thread(
+              id: 't1',
+              title: 'Old title',
+              projectId: 1,
+              model: 'm1',
+              permissionMode: 'normal',
+              createdAt: '',
+              updatedAt: '',
+            ),
+            messages: const [],
+            totalMessages: 0,
+          ),
+        ),
+        selectedModel: 'local-model',
+        selectedReasoning: 'high',
+        selectedPermission: 'bypass',
+        selectedProvider: 'local-provider',
+      );
+      store.onStateChanged = () {};
+
+      await store.reloadDetail();
+
+      expect(store.selectedModel, 'local-model');
+      expect(store.selectedReasoning, 'high');
+      expect(store.selectedPermission, 'bypass');
+      expect(store.selectedProvider, 'local-provider');
+    });
+
+    test('fills empty composer selections from refreshed metadata', () {
+      final store = ThreadStore(
+        api: _ReloadApiService(),
+        threadId: 't1',
+        projectId: 1,
+      );
+      store.onStateChanged = () {};
+
+      store.adoptDetail(
+        ThreadDetail(
+          thread: Thread(
+            id: 't1',
+            title: 'New title',
+            projectId: 1,
+            providerId: 'local-provider',
+            model: 'm2',
+            reasoningEffort: 'medium',
+            permissionMode: 'bypass',
+            createdAt: '',
+            updatedAt: '',
+          ),
+          messages: const [],
+          totalMessages: 0,
+        ),
+      );
+
+      expect(store.selectedModel, 'm2');
+      expect(store.selectedReasoning, 'medium');
+      expect(store.selectedPermission, 'bypass');
+      expect(store.selectedProvider, 'local-provider');
+    });
+
     test('updates thread metadata without dropping messages', () async {
       final api = _ReloadApiService();
       final store = ThreadStore(

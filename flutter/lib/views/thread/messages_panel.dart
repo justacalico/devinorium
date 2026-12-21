@@ -130,10 +130,9 @@ class _MessagesPanel extends StatelessWidget {
     // selectedProvider tracks the live picker value, so it stays correct when
     // the provider is switched on a thread that has no session yet; the
     // persisted thread.providerId would go stale until the next reload.
-    final providerId = context.select<AppState, String>(
-      (s) => s.selectedProvider,
-    );
-    final model = context.select<AppState, String>((s) => s.selectedModel);
+    final threadStore = context.read<ThreadStore>();
+    final providerId = threadStore.selectedProvider;
+    final model = threadStore.selectedModel;
     final username = context.select<AppState, String>(
       (s) => s.user?.username ?? '',
     );

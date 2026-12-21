@@ -215,10 +215,10 @@ class _MessageItemState extends State<_MessageItem> {
 
     while (mounted && _isVisible) {
       final state = context.read<AppState>();
-      final threadId = state.activeThreadId;
+      final threadId = context.read<ThreadStore>().threadId;
       final messageId = _message.id;
       final total = _message.totalChars;
-      if (threadId == null || messageId == null || total == null) break;
+      if (messageId == null || total == null) break;
 
       final offset = _message.content.runes.length;
       if (offset >= total) {
@@ -245,9 +245,7 @@ class _MessageItemState extends State<_MessageItem> {
           return;
         }
 
-        final currentState = context.read<AppState>();
-        if (currentState.activeThreadId != threadId ||
-            _message.id != messageId) {
+        if (_message.id != messageId) {
           setState(() => _loadingMore = false);
           return;
         }
@@ -282,9 +280,7 @@ class _MessageItemState extends State<_MessageItem> {
         if (_loadToken != token) {
           return;
         }
-        final currentState = context.read<AppState>();
-        if (currentState.activeThreadId != threadId ||
-            _message.id != messageId) {
+        if (_message.id != messageId) {
           setState(() => _loadingMore = false);
           return;
         }
@@ -594,8 +590,8 @@ class _MessageContextMenu extends StatelessWidget {
     return null;
   }
 
-  bool _isLinkedToActiveThread(LinkedMergeRequestRef ref, AppState state) {
-    final thread = state.activeThreadDetail?.thread;
+  bool _isLinkedToActiveThread(LinkedMergeRequestRef ref, ThreadStore store) {
+    final thread = store.displayDetail?.thread;
     final linked = thread?.linkedMr;
     if (linked == null) return false;
     return linked.hostname == ref.hostname &&
@@ -646,13 +642,16 @@ class _MessageContextMenu extends StatelessWidget {
       if (canRegenerate)
         PopupMenuItem(
           child: Text(l.regenerate),
-          onTap: () => state.resendMessage(message),
+          onTap: () => context.read<ThreadStore>().resendMessage(message),
         ),
     ];
 
     if (ref != null) {
-      final isLinked = _isLinkedToActiveThread(ref, state);
-      final threadId = state.activeThreadId;
+      final isLinked = _isLinkedToActiveThread(
+        ref,
+        context.read<ThreadStore>(),
+      );
+      final threadId = context.read<ThreadStore>().threadId;
       items.addAll([
         PopupMenuItem(
           child: Text(l.openLink),
@@ -664,17 +663,16 @@ class _MessageContextMenu extends StatelessWidget {
             await Clipboard.setData(ClipboardData(text: ref.webUrl));
           },
         ),
-        if (threadId != null)
-          PopupMenuItem(
-            child: Text(isLinked ? l.unlinkFromThread : l.linkToThread),
-            onTap: () {
-              if (isLinked) {
-                state.unlinkThreadLinkedMr(threadId);
-              } else {
-                state.setThreadLinkedMr(threadId, ref.webUrl);
-              }
-            },
-          ),
+        PopupMenuItem(
+          child: Text(isLinked ? l.unlinkFromThread : l.linkToThread),
+          onTap: () {
+            if (isLinked) {
+              state.unlinkThreadLinkedMr(threadId);
+            } else {
+              state.setThreadLinkedMr(threadId, ref.webUrl);
+            }
+          },
+        ),
       ]);
     }
     if (items.isEmpty) return;

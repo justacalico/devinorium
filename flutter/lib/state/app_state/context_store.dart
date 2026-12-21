@@ -9,8 +9,8 @@ mixin ContextStore on AppStateBase {
 
   /// Drop the provider session and move the usage watermark to now.
   @override
-  Future<void> resetThreadContext() async {
-    final store = _activeStore;
+  Future<void> resetThreadContext({ThreadStore? threadStore}) async {
+    final store = threadStore ?? _activeStore;
     if (store == null) return;
     await store.resetContext();
   }

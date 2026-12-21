@@ -84,7 +84,8 @@ mixin ComposerStore on AppStateBase {
     // a pending draft.
     final now = DateTime.now();
     final last = _lastDraftPersist;
-    final throttled = text.isNotEmpty &&
+    final throttled =
+        text.isNotEmpty &&
         last != null &&
         _lastDraftPersistKey == key &&
         !_lastDraftPersistWasDelete &&
@@ -107,8 +108,7 @@ mixin ComposerStore on AppStateBase {
       _draftTailFlushScheduled = false;
       final last = _lastDraftPersist;
       if (last == null || !_composerDrafts.containsKey(key)) return;
-      if (DateTime.now().difference(last) <
-          const Duration(milliseconds: 400)) {
+      if (DateTime.now().difference(last) < const Duration(milliseconds: 400)) {
         _scheduleDraftTailFlush(key);
         return;
       }
@@ -164,8 +164,8 @@ mixin ComposerStore on AppStateBase {
   }
 
   @override
-  void setComposerText(String t) {
-    final store = _activeStore;
+  void setComposerText(String t, {ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.setComposerText(t);
     } else {
@@ -179,8 +179,12 @@ mixin ComposerStore on AppStateBase {
   }
 
   @override
-  void setComposerMode(ComposerMode m, {bool persist = true}) {
-    final store = _activeStore;
+  void setComposerMode(
+    ComposerMode m, {
+    bool persist = true,
+    ThreadStore? threadStore,
+  }) {
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.composerMode = m;
     } else {

@@ -35,10 +35,7 @@ class _ThreadTileState extends State<_ThreadTile>
     _slide = Tween<Offset>(
       begin: Offset.zero,
       end: const Offset(-1.0, 0.0),
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeInOut,
-    ));
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
     _controller.addStatusListener(_onStatus);
   }
 
@@ -68,92 +65,108 @@ class _ThreadTileState extends State<_ThreadTile>
     final theme = Theme.of(context);
     final l = l10n(context);
     final time = _timeAgo(widget.thread.updatedAt, l);
+    final dockStore = context.read<ThreadDockStore?>();
 
     final tile =
-        Selector<AppState, ({Color? dotColor, String? dotLabel, bool isRunning})>(
-      selector: (_, state) {
-        final s = _threadStatus(context, state, widget.thread);
-        return (
-          dotColor: s?.color,
-          dotLabel: s?.label,
-          isRunning: state.runningThreadIds.contains(widget.thread.id),
-        );
-      },
-      builder: (context, model, _) {
-        final status = model.dotColor != null && model.dotLabel != null
-            ? (color: model.dotColor!, label: model.dotLabel!)
-            : null;
+        Selector<
+          AppState,
+          ({Color? dotColor, String? dotLabel, bool isRunning})
+        >(
+          selector: (_, state) {
+            final s = _threadStatus(context, state, widget.thread);
+            return (
+              dotColor: s?.color,
+              dotLabel: s?.label,
+              isRunning: state.runningThreadIds.contains(widget.thread.id),
+            );
+          },
+          builder: (context, model, _) {
+            final status = model.dotColor != null && model.dotLabel != null
+                ? (color: model.dotColor!, label: model.dotLabel!)
+                : null;
 
-        return SlideTransition(
-          position: _slide,
-          transformHitTests: false,
-          child: Container(
-            margin: const EdgeInsets.symmetric(vertical: 1),
-            decoration: BoxDecoration(
-              color: widget.isActive
-                  ? theme.colorScheme.primaryContainer.withValues(alpha: 0.15)
-                  : theme.colorScheme.surfaceContainer.withValues(alpha: 0.5),
-              border: widget.isActive
-                  ? Border.all(color: theme.colorScheme.primary, width: 1.5)
-                  : (widget.thread.pinned
-                      ? Border(
-                          left: BorderSide(
-                              color: theme.colorScheme.primary, width: 3))
-                      : null),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Material(
-              color: Colors.transparent,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+            return SlideTransition(
+              position: _slide,
+              transformHitTests: false,
+              child: Container(
+                margin: const EdgeInsets.symmetric(vertical: 1),
+                decoration: BoxDecoration(
+                  color: widget.isActive
+                      ? theme.colorScheme.primaryContainer.withValues(
+                          alpha: 0.15,
+                        )
+                      : theme.colorScheme.surfaceContainer.withValues(
+                          alpha: 0.5,
+                        ),
+                  border: widget.isActive
+                      ? Border.all(color: theme.colorScheme.primary, width: 1.5)
+                      : (widget.thread.pinned
+                            ? Border(
+                                left: BorderSide(
+                                  color: theme.colorScheme.primary,
+                                  width: 3,
+                                ),
+                              )
+                            : null),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading: _StatusDot(status: status),
+                    title: _ThreadTitle(
+                      thread: widget.thread,
+                      status: status,
+                      isActive: widget.isActive,
+                    ),
+                    trailing: _ThreadActions(
+                      time: time,
+                      isDeleting: _deleting,
+                      thread: widget.thread,
+                      isRunning: model.isRunning,
+                      onDelete: _delete,
+                    ),
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 2,
+                    ),
+                    horizontalTitleGap: 8,
+                    minLeadingWidth: 0,
+                    minVerticalPadding: 0,
+                    onTap: _deleting
+                        ? null
+                        : () {
+                            context.read<AppState>().closeSidebar();
+                            widget.onTap();
+                          },
+                  ),
+                ),
               ),
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
-                leading: _StatusDot(status: status),
-                title: _ThreadTitle(
-                  thread: widget.thread,
-                  status: status,
-                  isActive: widget.isActive,
-                ),
-                trailing: _ThreadActions(
-                  time: time,
-                  isDeleting: _deleting,
-                  thread: widget.thread,
-                  isRunning: model.isRunning,
-                  onDelete: _delete,
-                ),
-                dense: true,
-                visualDensity: VisualDensity.compact,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 2,
-                ),
-                horizontalTitleGap: 8,
-                minLeadingWidth: 0,
-                minVerticalPadding: 0,
-                onTap: _deleting
-                    ? null
-                    : () {
-                        context.read<AppState>().closeSidebar();
-                        widget.onTap();
-                      },
-              ),
-            ),
-          ),
+            );
+          },
         );
-      },
-    );
 
     // Horizontal drags carry the thread to the composer as a reference; the
     // enclosing list keeps vertical scroll.
-    return Draggable<Thread>(
-      data: widget.thread,
+    return Draggable<ThreadDrag>(
+      data: ThreadDrag(thread: widget.thread, source: ThreadDragSource.sidebar),
       affinity: Axis.horizontal,
       maxSimultaneousDrags: 1,
       // On narrow screens the sidebar is a slide-over covering the composer;
       // sliding it closed exposes the drop target while the drag continues.
-      onDragStarted: () => context.read<AppState>().closeSidebar(),
+      onDragStarted: () {
+        dockStore?.setDraggedThread(widget.thread.id);
+        context.read<AppState>().closeSidebar();
+      },
+      onDragEnd: (_) => dockStore?.setDraggedThread(null),
+      onDraggableCanceled: (_, _) => dockStore?.setDraggedThread(null),
       feedback: Opacity(
         opacity: 0.85,
         child: Material(
@@ -193,10 +206,7 @@ class _StatusDot extends StatelessWidget {
     return Container(
       width: 8,
       height: 8,
-      decoration: BoxDecoration(
-        color: status!.color,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: status!.color, shape: BoxShape.circle),
     );
   }
 }
@@ -214,10 +224,9 @@ class _ThreadMrBadge extends StatelessWidget {
     }
 
     return Selector<AppState, MergeRequestLink?>(
-      selector: (_, state) =>
-          isActive && state.activeThreadId == thread.id
-              ? state.linkedMergeRequest
-              : null,
+      selector: (_, state) => isActive && state.activeThreadId == thread.id
+          ? state.linkedMergeRequest
+          : null,
       builder: (context, live, _) {
         final ref = thread.linkedMr;
         if (ref == null && live == null) {
@@ -255,25 +264,25 @@ class _MrChipBody extends StatelessWidget {
 
     final ({Color fg, Color bg}) style = switch (state) {
       _ when isDraft => (
-          fg: colorScheme.error,
-          bg: colorScheme.errorContainer.withValues(alpha: 0.3)
-        ),
+        fg: colorScheme.error,
+        bg: colorScheme.errorContainer.withValues(alpha: 0.3),
+      ),
       'merged' => (
-          fg: colorScheme.tertiary,
-          bg: colorScheme.tertiaryContainer.withValues(alpha: 0.3)
-        ),
+        fg: colorScheme.tertiary,
+        bg: colorScheme.tertiaryContainer.withValues(alpha: 0.3),
+      ),
       'closed' => (
-          fg: colorScheme.error,
-          bg: colorScheme.errorContainer.withValues(alpha: 0.3)
-        ),
+        fg: colorScheme.error,
+        bg: colorScheme.errorContainer.withValues(alpha: 0.3),
+      ),
       'opened' || 'open' => (
-          fg: colorScheme.primary,
-          bg: colorScheme.primaryContainer.withValues(alpha: 0.3)
-        ),
+        fg: colorScheme.primary,
+        bg: colorScheme.primaryContainer.withValues(alpha: 0.3),
+      ),
       _ => (
-          fg: colorScheme.secondary,
-          bg: colorScheme.secondaryContainer.withValues(alpha: 0.5)
-        )
+        fg: colorScheme.secondary,
+        bg: colorScheme.secondaryContainer.withValues(alpha: 0.5),
+      ),
     };
 
     final title = live?.title;
@@ -281,7 +290,10 @@ class _MrChipBody extends StatelessWidget {
     final target = live?.targetBranch;
     final parts = [label];
     if (title != null && title.isNotEmpty) parts.add(title);
-    if (source != null && source.isNotEmpty && target != null && target.isNotEmpty) {
+    if (source != null &&
+        source.isNotEmpty &&
+        target != null &&
+        target.isNotEmpty) {
       parts.add('$source → $target');
     }
     parts.add(url);
@@ -308,9 +320,7 @@ class _MrChipBody extends StatelessWidget {
           decoration: BoxDecoration(
             color: style.bg,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: style.fg.withValues(alpha: 0.4),
-            ),
+            border: Border.all(color: style.fg.withValues(alpha: 0.4)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -390,10 +400,7 @@ class _ThreadTitle extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.max,
-          children: children,
-        ),
+        Row(mainAxisSize: MainAxisSize.max, children: children),
         if (worktreeName != null) ...[
           const SizedBox(height: 2),
           _ThreadWorktreeLabel(
@@ -410,10 +417,7 @@ class _ThreadWorktreeLabel extends StatelessWidget {
   final String name;
   final String tooltip;
 
-  const _ThreadWorktreeLabel({
-    required this.name,
-    required this.tooltip,
-  });
+  const _ThreadWorktreeLabel({required this.name, required this.tooltip});
 
   @override
   Widget build(BuildContext context) {
@@ -455,11 +459,7 @@ Future<void> _shareAndCopy(BuildContext context, Thread thread) async {
   if (!context.mounted) return;
   if (url == null) {
     if (state.globalError.isNotEmpty) {
-      showAppMessage(
-        context,
-        state.globalError,
-        kind: MessageKind.error,
-      );
+      showAppMessage(context, state.globalError, kind: MessageKind.error);
     }
     return;
   }
@@ -518,8 +518,9 @@ class _ThreadActions extends StatelessWidget {
             padding: const EdgeInsets.only(right: 8),
             child: Text(
               time,
-              style: theme.textTheme.labelSmall
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         _ThreadOptionsMenu(
@@ -554,9 +555,7 @@ class _ThreadOptionsMenu extends StatelessWidget {
       menuChildren: [
         MenuItemButton(
           leadingIcon: Icon(
-            thread.pinned
-                ? Icons.push_pin_outlined
-                : Icons.push_pin,
+            thread.pinned ? Icons.push_pin_outlined : Icons.push_pin,
             size: 18,
             color: theme.colorScheme.primary,
           ),
@@ -566,8 +565,11 @@ class _ThreadOptionsMenu extends StatelessWidget {
           child: Text(thread.pinned ? l.unpin : l.pin),
         ),
         MenuItemButton(
-          leadingIcon: Icon(Icons.edit_outlined,
-              size: 18, color: theme.colorScheme.onSurface),
+          leadingIcon: Icon(
+            Icons.edit_outlined,
+            size: 18,
+            color: theme.colorScheme.onSurface,
+          ),
           onPressed: isDeleting
               ? null
               : () => state.openRenameThreadDialog(thread.id, thread.title),
@@ -575,8 +577,11 @@ class _ThreadOptionsMenu extends StatelessWidget {
         ),
         if (thread.linkedMr != null)
           MenuItemButton(
-            leadingIcon: Icon(Icons.link_off,
-                size: 18, color: theme.colorScheme.onSurface),
+            leadingIcon: Icon(
+              Icons.link_off,
+              size: 18,
+              color: theme.colorScheme.onSurface,
+            ),
             onPressed: isDeleting
                 ? null
                 : () => state.unlinkThreadLinkedMr(thread.id),
@@ -584,8 +589,11 @@ class _ThreadOptionsMenu extends StatelessWidget {
           )
         else
           MenuItemButton(
-            leadingIcon: Icon(Icons.merge,
-                size: 18, color: theme.colorScheme.primary),
+            leadingIcon: Icon(
+              Icons.merge,
+              size: 18,
+              color: theme.colorScheme.primary,
+            ),
             onPressed: isDeleting
                 ? null
                 : () async {
@@ -609,26 +617,31 @@ class _ThreadOptionsMenu extends StatelessWidget {
           ),
         if (thread.shareId != null)
           MenuItemButton(
-            leadingIcon: Icon(Icons.link,
-                size: 18, color: theme.colorScheme.primary),
-            onPressed: isDeleting
-                ? null
-                : () => _shareAndCopy(context, thread),
+            leadingIcon: Icon(
+              Icons.link,
+              size: 18,
+              color: theme.colorScheme.primary,
+            ),
+            onPressed: isDeleting ? null : () => _shareAndCopy(context, thread),
             child: Text(l.copyShareLink),
           )
         else
           MenuItemButton(
-            leadingIcon: Icon(Icons.share_outlined,
-                size: 18, color: theme.colorScheme.primary),
-            onPressed: isDeleting
-                ? null
-                : () => _shareAndCopy(context, thread),
+            leadingIcon: Icon(
+              Icons.share_outlined,
+              size: 18,
+              color: theme.colorScheme.primary,
+            ),
+            onPressed: isDeleting ? null : () => _shareAndCopy(context, thread),
             child: Text(l.share),
           ),
         if (thread.shareId != null)
           MenuItemButton(
-            leadingIcon: Icon(Icons.link_off,
-                size: 18, color: theme.colorScheme.onSurface),
+            leadingIcon: Icon(
+              Icons.link_off,
+              size: 18,
+              color: theme.colorScheme.onSurface,
+            ),
             onPressed: isDeleting
                 ? null
                 : () async {
@@ -652,8 +665,11 @@ class _ThreadOptionsMenu extends StatelessWidget {
             child: Text(l.stopSharing),
           ),
         MenuItemButton(
-          leadingIcon: Icon(Icons.delete_outline,
-              size: 18, color: theme.colorScheme.error),
+          leadingIcon: Icon(
+            Icons.delete_outline,
+            size: 18,
+            color: theme.colorScheme.error,
+          ),
           onPressed: isDeleting
               ? null
               : () async {
@@ -669,8 +685,11 @@ class _ThreadOptionsMenu extends StatelessWidget {
       builder: (context, controller, child) {
         return IconButton(
           tooltip: l.options,
-          icon: Icon(Icons.more_vert,
-              size: 18, color: theme.colorScheme.onSurfaceVariant),
+          icon: Icon(
+            Icons.more_vert,
+            size: 18,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
           onPressed: isDeleting
               ? null
               : () {

@@ -15,8 +15,7 @@ class _MessageActions extends StatelessWidget {
 
   bool get _canCopy => message.content.isNotEmpty;
 
-  bool get _canEdit =>
-      message.role == 'user' && message.id != null && !sending;
+  bool get _canEdit => message.role == 'user' && message.id != null && !sending;
 
   bool get _canRegenerate =>
       (message.role == 'assistant' || message.role == 'error') &&
@@ -54,7 +53,7 @@ class _MessageActions extends StatelessWidget {
           _MessageActionButton(
             icon: Icons.refresh,
             tooltip: l.regenerate,
-            onTap: () => context.read<AppState>().resendMessage(message),
+            onTap: () => context.read<ThreadStore>().resendMessage(message),
           ),
       ],
     );
@@ -112,7 +111,7 @@ Future<void> _editAndResend(BuildContext context, Message message) async {
   final text = submitted?.trim() ?? '';
   if (text.isEmpty || !context.mounted) return;
   unawaited(
-    context.read<AppState>().resendMessage(message, editedPrompt: text),
+    context.read<ThreadStore>().resendMessage(message, editedPrompt: text),
   );
 }
 

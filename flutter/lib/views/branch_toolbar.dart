@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
+import '../state/thread_store.dart';
 
 part 'branch_toolbar_items.dart';
 
@@ -43,7 +44,8 @@ class _BranchToolbarState extends State<BranchToolbar> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final state = context.read<AppState>();
-    final projectId = state.activeProjectId;
+    final store = context.read<ThreadStore?>();
+    final projectId = store?.projectId ?? state.activeProjectId;
     if (projectId != null && projectId != _lastProjectId) {
       _lastProjectId = projectId;
       unawaited(state.loadGitBranchData(projectId));
@@ -55,19 +57,23 @@ class _BranchToolbarState extends State<BranchToolbar> {
     final theme = Theme.of(context);
     final l = l10n(context);
     final state = context.read<AppState>();
+    final scopedThreadStore = context.read<ThreadStore?>();
 
     return Selector<AppState, _BranchToolbarModel>(
       selector: (_, s) {
-        final projectId = s.activeProjectId;
-        final threadId = s.activeThreadId;
-        final thread = s.activeThreadDetail?.thread;
+        final store = scopedThreadStore;
+        final projectId = store?.projectId ?? s.activeProjectId;
+        final threadId = store?.threadId ?? s.activeThreadId;
+        final thread = store == null
+            ? s.activeThreadDetail?.thread
+            : store.displayDetail?.thread;
         final repo = projectId != null ? s.gitRepoInfo(projectId) : null;
         final branches = projectId != null ? s.gitBranches(projectId) : null;
         final worktrees = projectId != null ? s.gitWorktrees(projectId) : null;
         return (
           projectId: projectId,
           threadId: threadId,
-          sending: s.sending,
+          sending: store?.sending ?? s.sending,
           thread: thread,
           repo: repo,
           branches: branches,

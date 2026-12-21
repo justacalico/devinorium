@@ -250,6 +250,7 @@ abstract class AppStateBase extends ChangeNotifier {
   ComposerMode get _composerMode;
   set _composerMode(ComposerMode value);
   Map<String, ThreadStore> get _threadStores;
+  Set<String> get _visibleThreadIds;
   ThreadStore? get _activeStore;
   set _activeStore(ThreadStore? value);
   String get _globalError;
@@ -485,6 +486,8 @@ abstract class AppStateBase extends ChangeNotifier {
   bool get isLoadingMoreProjects;
   bool get hasMoreThreads;
   bool get isLoadingMoreThreads;
+  ThreadStore? get activeThreadStore;
+  bool get creatingThread;
   bool get hasMoreFiles;
   bool get isLoadingMoreFiles;
   String? get cloneRoot;
@@ -504,12 +507,13 @@ abstract class AppStateBase extends ChangeNotifier {
   String get renameInitialName;
   void _setActiveStore(ThreadStore? store);
   void _clearLinkedMergeRequest();
-  void _onThreadStoreChanged();
+  void _onThreadStoreChanged(ThreadStore store);
   void _syncFromActiveStore();
   ThreadStore _createStore(
     String id, {
     int? projectId,
     ThreadDetail? detail,
+    ThreadStoreStatus? status,
     StreamingSnapshot? streaming,
     String? composerText,
     List<({String filename, String mime, Uint8List bytes})>? attachments,
@@ -536,27 +540,32 @@ abstract class AppStateBase extends ChangeNotifier {
   void setUserMenuOpen(bool v);
   void openSidebar();
   void closeSidebar();
-  void setComposerText(String t);
+  void setComposerText(String t, {ThreadStore? threadStore});
   void addAttachments(
-    List<({String filename, String mime, Uint8List bytes})> files,
-  );
-  void removeAttachment(int index);
-  void clearAttachments();
-  void addPathRef(String path, {required bool isDir});
-  void removePathRef(int index);
-  void addThreadReference(ThreadReference ref);
-  void removeThreadReference(int index);
-  void clearThreadReferences();
-  void addMachineReference(MachineReference ref);
-  void removeMachineReference(int index);
-  void clearMachineReferences();
-  void setSelectedModel(String m);
-  void setSelectedReasoning(String effort);
-  void setSelectedPermission(String p);
+    List<({String filename, String mime, Uint8List bytes})> files, {
+    ThreadStore? threadStore,
+  });
+  void removeAttachment(int index, {ThreadStore? threadStore});
+  void clearAttachments({ThreadStore? threadStore});
+  void addPathRef(String path, {required bool isDir, ThreadStore? threadStore});
+  void removePathRef(int index, {ThreadStore? threadStore});
+  void addThreadReference(ThreadReference ref, {ThreadStore? threadStore});
+  void removeThreadReference(int index, {ThreadStore? threadStore});
+  void clearThreadReferences({ThreadStore? threadStore});
+  void addMachineReference(MachineReference ref, {ThreadStore? threadStore});
+  void removeMachineReference(int index, {ThreadStore? threadStore});
+  void clearMachineReferences({ThreadStore? threadStore});
+  void setSelectedModel(String m, {ThreadStore? threadStore});
+  void setSelectedReasoning(String effort, {ThreadStore? threadStore});
+  void setSelectedPermission(String p, {ThreadStore? threadStore});
   void setDefaultPermission(String p);
-  Future<void> setSelectedProvider(String id);
-  Future<void> ensureModelsFor(String providerId);
-  void setComposerMode(ComposerMode m, {bool persist});
+  Future<void> setSelectedProvider(String id, {ThreadStore? threadStore});
+  Future<void> ensureModelsFor(String providerId, {ThreadStore? threadStore});
+  void setComposerMode(
+    ComposerMode m, {
+    bool persist,
+    ThreadStore? threadStore,
+  });
   void _saveDraft(String threadId, String text);
   Future<void> _loadComposerDrafts();
   Future<void> _saveComposerMode(ComposerMode m);
@@ -710,6 +719,10 @@ abstract class AppStateBase extends ChangeNotifier {
   Future<void> unshareThread(String id);
   Future<void> createNewThread({int? projectId});
   Future<void> openThread(String id);
+  ThreadStore? threadStoreFor(String id);
+  Future<ThreadStore?> ensureThreadStoreLoaded(String id);
+  void clearActiveThread();
+  void setVisibleThreadIds(Set<String> ids);
   Future<void> saveProvider({
     String? providerId,
     String? providerCommand,
@@ -721,15 +734,19 @@ abstract class AppStateBase extends ChangeNotifier {
     required String providerId,
     required String command,
   });
-  Future<void> saveThreadSettings();
+  Future<void> saveThreadSettings({ThreadStore? threadStore});
   Future<bool> deleteThread(String id);
   Future<void> deleteThreadGroup(int id);
   Future<void> loadMoreMessages();
   Future<void> resumeThread(String id);
-  Future<void> sendMessage();
-  Future<void> resendMessage(Message message, {String? editedPrompt});
-  Future<void> stopThread();
-  Future<void> resetThreadContext();
+  Future<void> sendMessage({ThreadStore? threadStore});
+  Future<void> resendMessage(
+    Message message, {
+    String? editedPrompt,
+    ThreadStore? threadStore,
+  });
+  Future<void> stopThread({ThreadStore? threadStore});
+  Future<void> resetThreadContext({ThreadStore? threadStore});
   Future<void> openTotpSetup(String proof);
   Future<void> verifyTotp(String code);
   Future<void> disableTotp(String proof);

@@ -37,6 +37,9 @@ mixin ThreadListStore on AppStateBase {
   @override
   final Map<String, ThreadStore> _threadStores = {};
   @override
+  final Set<String> _visibleThreadIds = {};
+  final Map<String, Future<ThreadStore?>> _threadStoreLoads = {};
+  @override
   ThreadStore? _activeStore;
   @override
   List<Thread> get threads => _threads;
@@ -53,6 +56,13 @@ mixin ThreadListStore on AppStateBase {
       _threadOpening || _activeStore?.status == ThreadStoreStatus.loading;
   @override
   bool get hasActiveThreadStore => _activeStore != null;
+  @override
+  bool get creatingThread => _creatingThread;
+  bool _creatingThread = false;
+  @override
+  ThreadStore? get activeThreadStore => _activeStore;
+  @override
+  ThreadStore? threadStoreFor(String id) => _threadStores[id];
   @override
   bool get sending => _activeStore?.sending ?? false;
   @override
@@ -288,6 +298,122 @@ mixin ThreadListStore on AppStateBase {
   }
 
   @override
+  void setVisibleThreadIds(Set<String> ids) {
+    if (ids.length == _visibleThreadIds.length &&
+        ids.every(_visibleThreadIds.contains)) {
+      return;
+    }
+    _visibleThreadIds
+      ..clear()
+      ..addAll(ids);
+  }
+
+  @override
+  void clearActiveThread() {
+    _setActiveStore(null);
+  }
+
+  @override
+  Future<ThreadStore?> ensureThreadStoreLoaded(String id) {
+    final existing = _threadStores[id];
+    if (existing != null &&
+        existing.status != ThreadStoreStatus.deleted &&
+        existing.detail.valueOrNull != null &&
+        !existing.isSuspended) {
+      return Future.value(existing);
+    }
+    final running = _threadStoreLoads[id];
+    if (running != null) return running;
+    if (existing == null) {
+      _threadStores[id] = _createStore(id, status: ThreadStoreStatus.loading);
+    }
+    final future = _loadThreadStore(id);
+    _threadStoreLoads[id] = future;
+    return future.whenComplete(() {
+      if (identical(_threadStoreLoads[id], future)) {
+        _threadStoreLoads.remove(id);
+      }
+    });
+  }
+
+  Future<ThreadStore?> _loadThreadStore(String id) async {
+    final gen = _serverSeq;
+    try {
+      final results = await Future.wait([
+        api.getThread(id, includeMessages: false),
+        api.getThreadProject(id),
+      ]);
+      if (gen != _serverSeq) return null;
+      final detail = results[0] as ThreadDetail;
+      var projectId = detail.thread.projectId;
+      final info = results[1] as Map<String, dynamic>;
+      final apiProjectId = (info['project_id'] as num?)?.toInt();
+      if (apiProjectId != null && apiProjectId != 0) {
+        projectId = apiProjectId;
+      }
+      var store = _threadStores[id];
+      final reusable =
+          store != null &&
+          store.status != ThreadStoreStatus.deleted &&
+          (store.detail.valueOrNull != null || store.projectId == projectId);
+      if (reusable) {
+        store.adoptDetail(detail);
+      } else {
+        final previous = store;
+        previous?.dispose();
+        store = _createStore(
+          id,
+          detail: detail,
+          projectId: projectId,
+          composerText: previous?.composerText ?? '',
+          attachments: previous?.attachments,
+          pathRefs: previous?.pathRefs,
+          threadReferences: previous?.threadReferences,
+          machineReferences: previous?.machineReferences,
+          composerMode: previous?.composerMode ?? _composerMode,
+          selectedModel: previous?.selectedModel.isNotEmpty == true
+              ? previous!.selectedModel
+              : detail.thread.model,
+          selectedReasoning: previous?.selectedReasoning.isNotEmpty == true
+              ? previous!.selectedReasoning
+              : detail.thread.reasoningEffort,
+          selectedPermission:
+              previous != null && previous.selectedPermission != 'normal'
+              ? previous.selectedPermission
+              : detail.thread.permissionMode,
+          selectedProvider: previous?.selectedProvider.isNotEmpty == true
+              ? previous!.selectedProvider
+              : detail.thread.providerId,
+        );
+        _threadStores[id] = store;
+      }
+      _mergeThreads([detail.thread]);
+      await store.resume();
+      if (gen != _serverSeq) return null;
+      final current = store.detail.valueOrNull;
+      if (current != null &&
+          current.totalMessages > 0 &&
+          current.messages.isEmpty) {
+        await store.ensureInitialMessagesLoaded();
+      }
+      notifyListeners();
+      return store;
+    } catch (e) {
+      if (gen == _serverSeq) {
+        debugLogFailure('threadList.ensureThreadStoreLoaded', e, threadId: id);
+        final store = _threadStores[id];
+        if (e is ApiException && e.statusCode == 404) {
+          store?.markDeleted();
+        } else {
+          store?.markLoadFailed('$e');
+        }
+        notifyListeners();
+      }
+      return null;
+    }
+  }
+
+  @override
   Future<void> openRenameThreadDialog(String id, String title) async {
     _renameProjectId = null;
     _renameThreadId = id;
@@ -427,6 +553,7 @@ mixin ThreadListStore on AppStateBase {
     _pathRefs = [];
     _threadReferences = [];
     _machineReferences = [];
+    _creatingThread = true;
     notifyListeners();
     final nav = ++_threadNavSeq;
     final gen = _serverSeq;
@@ -466,6 +593,9 @@ mixin ThreadListStore on AppStateBase {
       debugLogFailure('threadList.createNewThread', e);
       _globalError = '$e';
       notifyListeners();
+    } finally {
+      _creatingThread = false;
+      notifyListeners();
     }
   }
 
@@ -473,8 +603,15 @@ mixin ThreadListStore on AppStateBase {
   Future<void> openThread(String id) async {
     final stopwatch = kDebugMode ? (Stopwatch()..start()) : null;
     final previous = _threadStores[id];
-    _setActiveStore(null);
-    _activeThreadId = id;
+    final reusable =
+        previous != null && previous.status != ThreadStoreStatus.deleted;
+    if (reusable) {
+      _setActiveStore(previous);
+    } else {
+      final pending = _createStore(id, status: ThreadStoreStatus.loading);
+      _threadStores[id] = pending;
+      _setActiveStore(pending);
+    }
     _threadOpening = true;
     notifyListeners();
     final nav = ++_threadNavSeq;
@@ -510,29 +647,46 @@ mixin ThreadListStore on AppStateBase {
       await refreshThreadsAndGroups();
       if (nav != _threadNavSeq || gen != _serverSeq) return;
 
-      // Dispose the outgoing store first: a still-pending send restores its
-      // text into previous.composerText and the draft map, so the
-      // replacement below adopts it instead of diverging from disk.
-      previous?.dispose();
-      // Create or replace the thread store with the latest detail.
-      // Preserve the user's draft from a previous visit so switching
-      // threads does not lose in-progress input.
-      final store = _createStore(
-        id,
-        detail: detail,
-        projectId: projectId,
-        composerText: previous?.composerText ?? '',
-        attachments: previous?.attachments,
-        pathRefs: previous?.pathRefs,
-        threadReferences: previous?.threadReferences,
-        machineReferences: previous?.machineReferences,
-        composerMode: previous?.composerMode ?? _composerMode,
-        selectedModel: detail.thread.model,
-        selectedReasoning: detail.thread.reasoningEffort,
-        selectedPermission: detail.thread.permissionMode,
-        selectedProvider: detail.thread.providerId,
-      );
-      _threadStores[id] = store;
+      final loadedPrevious = _threadStores[id];
+      final canReuse =
+          loadedPrevious != null &&
+          loadedPrevious.status != ThreadStoreStatus.deleted &&
+          (loadedPrevious.detail.valueOrNull != null ||
+              loadedPrevious.projectId == projectId);
+      final ThreadStore store;
+      if (canReuse) {
+        loadedPrevious.adoptDetail(detail);
+        store = loadedPrevious;
+      } else {
+        loadedPrevious?.dispose();
+        store = _createStore(
+          id,
+          detail: detail,
+          projectId: projectId,
+          composerText: loadedPrevious?.composerText ?? '',
+          attachments: loadedPrevious?.attachments,
+          pathRefs: loadedPrevious?.pathRefs,
+          threadReferences: loadedPrevious?.threadReferences,
+          machineReferences: loadedPrevious?.machineReferences,
+          composerMode: loadedPrevious?.composerMode ?? _composerMode,
+          selectedModel: loadedPrevious?.selectedModel.isNotEmpty == true
+              ? loadedPrevious!.selectedModel
+              : detail.thread.model,
+          selectedReasoning:
+              loadedPrevious?.selectedReasoning.isNotEmpty == true
+              ? loadedPrevious!.selectedReasoning
+              : detail.thread.reasoningEffort,
+          selectedPermission:
+              loadedPrevious != null &&
+                  loadedPrevious.selectedPermission != 'normal'
+              ? loadedPrevious.selectedPermission
+              : detail.thread.permissionMode,
+          selectedProvider: loadedPrevious?.selectedProvider.isNotEmpty == true
+              ? loadedPrevious!.selectedProvider
+              : detail.thread.providerId,
+        );
+        _threadStores[id] = store;
+      }
       _setActiveStore(store);
       unawaited(ensureModelsFor(detail.thread.providerId));
 
@@ -557,6 +711,7 @@ mixin ThreadListStore on AppStateBase {
       stopwatch?.stop();
       debugLogFailure('threadList.openThread', e, threadId: id);
       if (nav == _threadNavSeq && gen == _serverSeq && !_checkAuthFailure(e)) {
+        _threadStores[id]?.markLoadFailed('$e');
         _globalError = '$e';
         notifyListeners();
       }
@@ -570,8 +725,8 @@ mixin ThreadListStore on AppStateBase {
   }
 
   @override
-  Future<void> saveThreadSettings() async {
-    final store = _activeStore;
+  Future<void> saveThreadSettings({ThreadStore? threadStore}) async {
+    final store = threadStore ?? _activeStore;
     if (store == null) return;
     final gen = _serverSeq;
     try {
@@ -594,8 +749,7 @@ mixin ThreadListStore on AppStateBase {
       if (gen != _serverSeq) return true;
       _saveDraft(id, '');
       _dropRunEventState(id);
-      final store = _threadStores.remove(id);
-      if (store != null) store.markDeleted();
+      _threadStores[id]?.markDeleted();
       if (_activeStore?.threadId == id) {
         _setActiveStore(null);
       }
@@ -661,8 +815,8 @@ mixin ThreadListStore on AppStateBase {
   }
 
   @override
-  Future<void> sendMessage() async {
-    final store = _activeStore;
+  Future<void> sendMessage({ThreadStore? threadStore}) async {
+    final store = threadStore ?? _activeStore;
     if (store == null) return;
     if (store.composerText.trim().isEmpty &&
         store.pathRefs.isEmpty &&
@@ -674,15 +828,19 @@ mixin ThreadListStore on AppStateBase {
   }
 
   @override
-  Future<void> resendMessage(Message message, {String? editedPrompt}) async {
-    final store = _activeStore;
+  Future<void> resendMessage(
+    Message message, {
+    String? editedPrompt,
+    ThreadStore? threadStore,
+  }) async {
+    final store = threadStore ?? _activeStore;
     if (store == null) return;
     await store.resendMessage(message, editedPrompt: editedPrompt);
   }
 
   @override
-  Future<void> stopThread() async {
-    final store = _activeStore;
+  Future<void> stopThread({ThreadStore? threadStore}) async {
+    final store = threadStore ?? _activeStore;
     if (store == null) return;
     if (store.sendPending) {
       await store.abortPendingSend(stopRun: true);

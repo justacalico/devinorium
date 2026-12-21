@@ -10,9 +10,9 @@ mixin ThreadRefsStore on AppStateBase {
       _activeStore?.threadReferences ?? _threadReferences;
 
   @override
-  void addThreadReference(ThreadReference ref) {
+  void addThreadReference(ThreadReference ref, {ThreadStore? threadStore}) {
     if (ref.id.isEmpty) return;
-    final store = _activeStore;
+    final store = threadStore ?? _activeStore;
     final activeId = store?.threadId ?? _activeThreadId;
     // Referencing the thread being composed would only echo the visible
     // conversation back at the model.
@@ -29,8 +29,8 @@ mixin ThreadRefsStore on AppStateBase {
   }
 
   @override
-  void removeThreadReference(int index) {
-    final store = _activeStore;
+  void removeThreadReference(int index, {ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.threadReferences = [...store.threadReferences]..removeAt(index);
     } else {
@@ -40,8 +40,8 @@ mixin ThreadRefsStore on AppStateBase {
   }
 
   @override
-  void clearThreadReferences() {
-    final store = _activeStore;
+  void clearThreadReferences({ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.threadReferences = [];
     } else {
