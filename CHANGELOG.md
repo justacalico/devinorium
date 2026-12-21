@@ -2,6 +2,18 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.124.0 - 2026-12-21
+#### Features
+- 移除代理网页访问开关 - (729fdda) - HttpAnimations
+- 支持关闭和重新打开议题 - (29a4447) - HttpAnimations
+#### Bug Fixes
+- 修复 CI 黄金图差异 - (9c4aec2) - HttpAnimations
+- 兼容 CI 的 clock 版本 - (3e5e884) - HttpAnimations, *Devin*
+- 隐藏关闭侧栏的阴影 - (1ae55ac) - HttpAnimations
+- 修复文件面板加载指示器布局 - (6664333) - HttpAnimations
+
+- - -
+
 ## v0.123.0 - 2026-12-20
 #### Features
 - 在侧边栏显示当前项目并固定工具面板 - (af17648) - HttpAnimations
