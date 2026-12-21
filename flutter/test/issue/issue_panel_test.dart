@@ -26,6 +26,9 @@ class _FakeIssueProvider extends IssueProvider {
   }
 
   @override
+  Future<void> perform(IssueAction action) async {}
+
+  @override
   void dispose() {
     disposedFlag = true;
     super.dispose();

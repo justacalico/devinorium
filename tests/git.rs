@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use tempfile::TempDir;
 
-use devinorium::git::{GitRemoteService, GitService, MergeRequestAction};
+use devinorium::git::{GitRemoteService, GitService, IssueAction, MergeRequestAction};
 
 fn git_cli(args: &[&str], cwd: &Path) {
     let out = Command::new("git")
@@ -1497,6 +1497,91 @@ async fn merge_request_action_args(action: MergeRequestAction) -> String {
         .await
         .unwrap();
     value["args"].as_str().unwrap().to_string()
+}
+
+async fn issue_action_args(action: IssueAction) -> String {
+    let tmp = TempDir::new().unwrap();
+    let glab = write_echoing_glab(tmp.path());
+    let config_root = tmp.path().join("config");
+    std::fs::create_dir_all(&config_root).unwrap();
+    let svc = GitRemoteService::with_glab_bin(config_root, Some(glab));
+
+    let value = svc
+        .gitlab_issue_action(1, "gitlab.example.com", "group/project", 7, action)
+        .await
+        .unwrap();
+    value["args"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn git_remote_issue_close_sends_state_event() {
+    let args = issue_action_args(IssueAction::Close).await;
+    assert!(args.contains("projects/group%2Fproject/issues/7"));
+    assert!(args.contains("--method PUT"));
+    assert!(args.contains("--field state_event=close"));
+    assert!(args.contains("--hostname gitlab.example.com"));
+}
+
+#[tokio::test]
+async fn git_remote_issue_reopen_sends_state_event() {
+    let args = issue_action_args(IssueAction::Reopen).await;
+    assert!(args.contains("--field state_event=reopen"));
+}
+
+fn write_echoing_gh(dir: &Path) -> std::path::PathBuf {
+    let bin_dir = dir.join("bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    let bin = bin_dir.join("gh");
+    let script = r#"#!/bin/sh
+if [ "$1" = "api" ]; then
+  printf '{"args":"%s"}
+' "$*"
+  exit 0
+fi
+echo "unknown gh command: $*" >&2
+exit 1
+"#;
+    std::fs::write(&bin, script).unwrap();
+    let mut perms = std::fs::metadata(&bin).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&bin, perms).unwrap();
+    bin
+}
+
+#[tokio::test]
+async fn git_remote_github_issue_close_patches_closed_state() {
+    let tmp = TempDir::new().unwrap();
+    let gh = write_echoing_gh(tmp.path());
+    let config_root = tmp.path().join("config");
+    std::fs::create_dir_all(&config_root).unwrap();
+    let svc = GitRemoteService::with_bins(config_root, None, Some(gh));
+
+    let value = svc
+        .github_issue_action(1, "corp.ghe.com", "owner/repo", 7, IssueAction::Close)
+        .await
+        .unwrap();
+    let args = value["args"].as_str().unwrap();
+    assert!(args.contains("repos/owner/repo/issues/7"));
+    assert!(args.contains("--method PATCH"));
+    assert!(args.contains("--field state=closed"));
+    assert!(args.contains("--hostname corp.ghe.com"));
+}
+
+#[tokio::test]
+async fn git_remote_github_issue_reopen_patches_open_state() {
+    let tmp = TempDir::new().unwrap();
+    let gh = write_echoing_gh(tmp.path());
+    let config_root = tmp.path().join("config");
+    std::fs::create_dir_all(&config_root).unwrap();
+    let svc = GitRemoteService::with_bins(config_root, None, Some(gh));
+
+    let value = svc
+        .github_issue_action(1, "", "owner/repo", 7, IssueAction::Reopen)
+        .await
+        .unwrap();
+    let args = value["args"].as_str().unwrap();
+    assert!(args.contains("--field state=open"));
+    assert!(args.contains("--hostname github.com"));
 }
 
 #[tokio::test]

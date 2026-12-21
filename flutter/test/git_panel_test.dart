@@ -1267,6 +1267,40 @@ void main() {
       );
     });
 
+    test('invalidating the remote refetches without dropping loaded rows', () async {
+      final h = _Harness(
+        remoteResponse: _gitlabRemote(),
+        mrsResponse: [_mrJson(12, 'Add feature')],
+        issuesResponse: [_issueJson(5, 'Bug')],
+      );
+      final state = _state(h.api);
+      addTearDown(state.dispose);
+      await state.openReviewPanel();
+      await _settleRemote(state);
+
+      state.invalidateGitRemote();
+      expect(state.gitMergeRequests, hasLength(1));
+      expect(state.gitIssues, hasLength(1));
+      await _settleRemote(state);
+
+      expect(
+        h.requests.where((r) => r.url.path.endsWith('/git/remote')).length,
+        2,
+      );
+      expect(
+        h.requests
+            .where((r) => r.url.path.endsWith('/git/merge-requests'))
+            .length,
+        2,
+      );
+      expect(
+        h.requests.where((r) => r.url.path.endsWith('/git/issues')).length,
+        2,
+      );
+      expect(state.gitMergeRequests, hasLength(1));
+      expect(state.gitIssues, hasLength(1));
+    });
+
     test('remote lists send thread_id in a worktree scope', () async {
       final h = _Harness(
         repo: _repoInfo(branch: 'wt-branch'),

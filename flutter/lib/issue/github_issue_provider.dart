@@ -16,6 +16,7 @@ class GitHubIssueProvider extends IssueProvider {
 
   AsyncValue<IssueDetail> _value = const AsyncValue.empty();
   _IssueRef? _ref;
+  String? _url;
 
   /// Incremented on every load so a slow fetch cannot overwrite newer data.
   int _generation = 0;
@@ -44,18 +45,50 @@ class GitHubIssueProvider extends IssueProvider {
     final ref = _parseRef(url);
     if (ref == null) {
       _ref = null;
+      _url = null;
       _emit(AsyncValue.error(appL10n.issueUrlUnsupported('GitHub')));
       return;
     }
 
     _ref = ref;
+    _url = url;
     _emit(const AsyncValue.loading());
 
+    await _refresh(ref, url, generation);
+  }
+
+  @override
+  Future<void> perform(IssueAction action) async {
+    final ref = _ref;
+    final url = _url;
+    if (ref == null || url == null) {
+      throw StateError('No issue loaded');
+    }
+
+    await _client.post('/api/git-connections/github/issues/actions', {
+      'project': ref.projectPath,
+      'iid': ref.iid,
+      'hostname': ref.hostname,
+      'action': action.wire,
+    });
+
+    final generation = ++_generation;
+    await _refresh(ref, url, generation, keepOnError: true);
+  }
+
+  Future<void> _refresh(
+    _IssueRef ref,
+    String url,
+    int generation, {
+    bool keepOnError = false,
+  }) async {
     try {
       final detail = await _fetchDetail(ref, url);
       if (!_stale(generation, ref)) _emit(AsyncValue.ready(detail));
     } catch (e) {
-      if (!_stale(generation, ref)) _emit(AsyncValue.error(e));
+      if (!keepOnError && !_stale(generation, ref)) {
+        _emit(AsyncValue.error(e));
+      }
     }
   }
 

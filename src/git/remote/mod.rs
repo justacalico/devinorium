@@ -16,7 +16,7 @@ pub mod parse;
 pub mod pipelines;
 
 pub use auth::GitHostStatus;
-pub use issues::RemoteIssueSummary;
+pub use issues::{IssueAction, RemoteIssueSummary};
 pub use merge_requests::{MergeRequestAction, MergeRequestSummary};
 pub use parse::{
     detect_remote, first_github_pull_request_url, first_gitlab_merge_request_url,

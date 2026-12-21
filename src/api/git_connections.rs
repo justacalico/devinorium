@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use crate::api::ApiError;
 use crate::auth::session::CurrentUser;
-use crate::git::{GitConnection, GitHost, MergeRequestAction, RemoteError};
+use crate::git::{GitConnection, GitHost, IssueAction, MergeRequestAction, RemoteError};
 use crate::AppState;
 
 pub fn router() -> Router<AppState> {
@@ -39,6 +39,10 @@ pub fn router() -> Router<AppState> {
             "/api/git-connections/gitlab/merge-requests/actions",
             post(gitlab_merge_request_action),
         )
+        .route(
+            "/api/git-connections/gitlab/issues/actions",
+            post(gitlab_issue_action),
+        )
         .route("/api/git-connections/github", post(login_github))
         .route("/api/git-connections/github", delete(logout_github))
         .route("/api/git-connections/github/proxy", get(github_proxy))
@@ -61,6 +65,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/git-connections/github/merge-requests/actions",
             post(github_pull_request_action),
+        )
+        .route(
+            "/api/git-connections/github/issues/actions",
+            post(github_issue_action),
         )
         .route_layer(from_fn(owner_only))
 }
@@ -527,6 +535,66 @@ async fn github_pull_request_action(
         .await
     {
         Ok(pr) => Json(pr).into_response(),
+        Err(e) => remote_error(e, GitHost::GitHub),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct IssueActionRequest {
+    pub project: String,
+    pub iid: i64,
+    pub action: IssueAction,
+    pub hostname: Option<String>,
+}
+
+fn issue_request_error(req: &IssueActionRequest) -> Option<Response> {
+    if req.project.is_empty() {
+        return Some(bad_request("project is required"));
+    }
+    if req.iid <= 0 {
+        return Some(bad_request("iid must be positive"));
+    }
+    None
+}
+
+async fn gitlab_issue_action(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(req): Json<IssueActionRequest>,
+) -> Response {
+    let hostname = optional_hostname(req.hostname.as_ref()).unwrap_or("gitlab.com");
+
+    if let Some(response) = issue_request_error(&req) {
+        return response;
+    }
+
+    match state
+        .git_remote
+        .gitlab_issue_action(user.id, hostname, &req.project, req.iid, req.action)
+        .await
+    {
+        Ok(issue) => Json(issue).into_response(),
+        Err(e) => remote_error(e, GitHost::GitLab),
+    }
+}
+
+async fn github_issue_action(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(req): Json<IssueActionRequest>,
+) -> Response {
+    let hostname = optional_hostname(req.hostname.as_ref()).unwrap_or("github.com");
+
+    if let Some(response) = issue_request_error(&req) {
+        return response;
+    }
+
+    match state
+        .git_remote
+        .github_issue_action(user.id, hostname, &req.project, req.iid, req.action)
+        .await
+    {
+        Ok(issue) => Json(issue).into_response(),
         Err(e) => remote_error(e, GitHost::GitHub),
     }
 }

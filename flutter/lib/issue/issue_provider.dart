@@ -15,4 +15,7 @@ abstract class IssueProvider extends ChangeNotifier {
 
   /// Load the issue at [url] and update [value].
   Future<void> load(String url);
+
+  /// Apply [action] to the loaded issue, then refresh [value].
+  Future<void> perform(IssueAction action);
 }

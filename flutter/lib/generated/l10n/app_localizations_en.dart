@@ -1566,6 +1566,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get issueOpenInBrowser => 'Open in browser';
 
   @override
+  String get closeIssueConfirm => 'Close this issue? You can reopen it later.';
+
+  @override
+  String get closeIssue => 'Close issue';
+
+  @override
+  String get reopenIssue => 'Reopen issue';
+
+  @override
+  String get working => 'Working...';
+
+  @override
   String get cloneRoot => 'Clone root';
 
   @override

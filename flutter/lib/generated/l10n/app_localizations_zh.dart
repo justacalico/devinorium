@@ -1495,6 +1495,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get issueOpenInBrowser => '在浏览器中打开';
 
   @override
+  String get closeIssueConfirm => '确定要关闭此议题吗？之后可以重新打开。';
+
+  @override
+  String get closeIssue => '关闭议题';
+
+  @override
+  String get reopenIssue => '重新打开议题';
+
+  @override
+  String get working => '处理中…';
+
+  @override
   String get cloneRoot => '克隆根目录';
 
   @override

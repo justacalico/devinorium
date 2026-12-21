@@ -1,9 +1,22 @@
-//! Issue listing for GitLab and GitHub.
+//! Issue listing and state actions for GitLab and GitHub.
+
+use std::time::Duration;
 
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
 use super::parse::validate_project_path;
 use super::{GitRemoteService, RemoteError};
+
+/// A state change that can be applied to an issue.
+///
+/// The closed enum keeps the write endpoint scoped instead of exposing
+/// arbitrary issue mutations through the CLI proxy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IssueAction {
+    Close,
+    Reopen,
+}
 
 /// A lightweight issue summary, used to surface a repo's open issues in the
 /// sidebar git panel without loading the full comment payload.
@@ -17,6 +30,66 @@ pub struct RemoteIssueSummary {
 }
 
 impl GitRemoteService {
+    /// Apply a state change to a GitLab issue and return the updated JSON.
+    pub async fn gitlab_issue_action(
+        &self,
+        user_id: i64,
+        hostname: &str,
+        project_path: &str,
+        iid: i64,
+        action: IssueAction,
+    ) -> Result<serde_json::Value, RemoteError> {
+        validate_issue_ref(project_path, iid)?;
+
+        let encoded_project = utf8_percent_encode(project_path, NON_ALPHANUMERIC).to_string();
+        let path = format!("projects/{encoded_project}/issues/{iid}");
+        let state_event = match action {
+            IssueAction::Close => "close",
+            IssueAction::Reopen => "reopen",
+        };
+        let output = self
+            .gitlab_api_write(
+                user_id,
+                hostname,
+                "PUT",
+                &path,
+                &[("state_event", state_event)],
+                Duration::from_secs(30),
+            )
+            .await?;
+        parse_issue_json(&output)
+    }
+
+    /// Apply a state change to a GitHub issue and return the updated JSON.
+    pub async fn github_issue_action(
+        &self,
+        user_id: i64,
+        hostname: &str,
+        project_path: &str,
+        number: i64,
+        action: IssueAction,
+    ) -> Result<serde_json::Value, RemoteError> {
+        validate_issue_ref(project_path, number)?;
+
+        let repo = Self::github_repo_path(project_path)?;
+        let path = format!("{repo}/issues/{number}");
+        let state = match action {
+            IssueAction::Close => "closed",
+            IssueAction::Reopen => "open",
+        };
+        let output = self
+            .github_api_write(
+                user_id,
+                hostname,
+                "PATCH",
+                &path,
+                &[("state", state)],
+                Duration::from_secs(30),
+            )
+            .await?;
+        parse_issue_json(&output)
+    }
+
     /// List a project's open issues, most recently updated first.
     pub async fn gitlab_issues(
         &self,
@@ -70,6 +143,20 @@ impl GitRemoteService {
             .map(parse_github_issue_summary)
             .collect())
     }
+}
+
+fn validate_issue_ref(project_path: &str, iid: i64) -> Result<(), RemoteError> {
+    if project_path.is_empty() || iid <= 0 {
+        return Err(RemoteError::StatusFailed(
+            "issue reference is invalid".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn parse_issue_json(output: &str) -> Result<serde_json::Value, RemoteError> {
+    serde_json::from_str(output)
+        .map_err(|e| RemoteError::StatusFailed(format!("git host returned invalid json: {e}")))
 }
 
 pub(super) fn parse_issue_summary(value: serde_json::Value) -> RemoteIssueSummary {
@@ -192,5 +279,22 @@ mod tests {
         assert_eq!(issue.iid, 5);
         assert_eq!(issue.labels, vec!["wontfix"]);
         assert_eq!(issue.web_url, "");
+    }
+
+    #[test]
+    fn validate_issue_ref_rejects_empty_project_and_nonpositive_iid() {
+        assert!(validate_issue_ref("", 1).is_err());
+        assert!(validate_issue_ref("group/project", 0).is_err());
+        assert!(validate_issue_ref("group/project", -1).is_err());
+        assert!(validate_issue_ref("group/project", 1).is_ok());
+    }
+
+    #[test]
+    fn parse_issue_json_rejects_invalid_json() {
+        assert!(parse_issue_json("not json").is_err());
+        assert_eq!(
+            parse_issue_json(r#"{"state":"closed"}"#).unwrap()["state"],
+            "closed"
+        );
     }
 }

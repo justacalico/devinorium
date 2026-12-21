@@ -3,15 +3,16 @@ import 'dart:convert';
 
 import 'package:devinorium_frontend/api/api_client.dart';
 import 'package:devinorium_frontend/issue/gitlab_issue_provider.dart';
+import 'package:devinorium_frontend/issue/issue_models.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 http.Response _json(int status, Object body) => http.Response(
-      jsonEncode(body),
-      status,
-      headers: {'content-type': 'application/json'},
-    );
+  jsonEncode(body),
+  status,
+  headers: {'content-type': 'application/json'},
+);
 
 void main() {
   group('GitLabIssueProvider', () {
@@ -214,8 +215,110 @@ void main() {
       expect(seen.any((p) => p.contains('/issues/77')), isTrue);
     });
 
+    test('closes the issue and refreshes its state', () async {
+      var issueFetches = 0;
+      Map<String, dynamic>? actionBody;
+      final mock = MockClient((req) async {
+        if (req.method == 'POST') {
+          expect(req.url.path, '/api/git-connections/gitlab/issues/actions');
+          actionBody = jsonDecode(req.body) as Map<String, dynamic>;
+          return _json(200, {'iid': 1, 'state': 'closed'});
+        }
+
+        final path = req.url.queryParameters['path'] ?? '';
+        if (path.endsWith('/issues/1')) {
+          issueFetches++;
+          return _json(200, {
+            'iid': 1,
+            'title': 'Bug in login',
+            'state': issueFetches == 1 ? 'opened' : 'closed',
+            'web_url': 'https://gitlab.com/group/project/-/issues/1',
+          });
+        }
+        if (path.contains('/notes')) {
+          return _json(200, {'_list': []});
+        }
+        return _json(404, {'error': 'unexpected'});
+      });
+
+      final provider = GitLabIssueProvider(ApiClient.withClient(mock));
+      await provider.load(
+        'https://gitlab.example.com/group/project/-/issues/1',
+      );
+      expect(provider.value.valueOrNull?.isOpen, isTrue);
+
+      await provider.perform(IssueAction.close);
+
+      expect(actionBody, {
+        'project': 'group/project',
+        'iid': 1,
+        'hostname': 'gitlab.example.com',
+        'action': 'close',
+      });
+      expect(provider.value.valueOrNull?.isClosed, isTrue);
+      expect(issueFetches, 2);
+    });
+
+    test('a failed refresh after an action keeps the loaded issue', () async {
+      var issueFetches = 0;
+      final mock = MockClient((req) async {
+        if (req.method == 'POST') {
+          return _json(200, {'iid': 1, 'state': 'closed'});
+        }
+        final path = req.url.queryParameters['path'] ?? '';
+        if (path.endsWith('/issues/1')) {
+          issueFetches++;
+          if (issueFetches > 1) return _json(500, {'error': 'refresh failed'});
+          return _json(200, {'iid': 1, 'title': 'x', 'state': 'opened'});
+        }
+        return _json(200, {'_list': []});
+      });
+
+      final provider = GitLabIssueProvider(ApiClient.withClient(mock));
+      await provider.load('https://gitlab.com/group/project/-/issues/1');
+      await provider.perform(IssueAction.close);
+
+      expect(issueFetches, 2);
+      expect(provider.value.isReady, isTrue);
+      expect(provider.value.valueOrNull?.isOpen, isTrue);
+    });
+
+    test('reopening sends the reopen action', () async {
+      Map<String, dynamic>? actionBody;
+      final mock = MockClient((req) async {
+        if (req.method == 'POST') {
+          actionBody = jsonDecode(req.body) as Map<String, dynamic>;
+          return _json(200, {'iid': 1, 'state': 'opened'});
+        }
+        final path = req.url.queryParameters['path'] ?? '';
+        if (path.endsWith('/issues/1')) {
+          return _json(200, {'iid': 1, 'title': 'x', 'state': 'closed'});
+        }
+        return _json(200, {'_list': []});
+      });
+
+      final provider = GitLabIssueProvider(ApiClient.withClient(mock));
+      await provider.load('https://gitlab.com/group/project/-/issues/1');
+      await provider.perform(IssueAction.reopen);
+
+      expect(actionBody?['action'], 'reopen');
+    });
+
+    test('perform throws when no issue is loaded', () async {
+      final provider = GitLabIssueProvider(
+        ApiClient.withClient(MockClient((_) async => _json(200, {}))),
+      );
+
+      expect(
+        () => provider.perform(IssueAction.close),
+        throwsA(isA<StateError>()),
+      );
+    });
+
     test('surfaces fetch errors', () async {
-      final mock = MockClient((_) async => _json(500, {'error': 'gitlab down'}));
+      final mock = MockClient(
+        (_) async => _json(500, {'error': 'gitlab down'}),
+      );
 
       final provider = GitLabIssueProvider(ApiClient.withClient(mock));
       await provider.load('https://gitlab.com/group/project/-/issues/1');
@@ -251,7 +354,9 @@ void main() {
       });
 
       final provider = GitLabIssueProvider(ApiClient.withClient(mock));
-      final loading = provider.load('https://gitlab.com/group/project/-/issues/1');
+      final loading = provider.load(
+        'https://gitlab.com/group/project/-/issues/1',
+      );
       provider.dispose();
       gate.complete();
 
@@ -278,14 +383,22 @@ void main() {
           return _json(200, {'_list': []});
         }
         if (path.contains('/issues/')) {
-          return _json(200, {'iid': iid, 'title': 'Issue $iid', 'state': 'opened'});
+          return _json(200, {
+            'iid': iid,
+            'title': 'Issue $iid',
+            'state': 'opened',
+          });
         }
         return _json(404, {});
       });
 
       final provider = GitLabIssueProvider(ApiClient.withClient(mock));
-      final first = provider.load('https://gitlab.com/group/project/-/issues/1');
-      final second = provider.load('https://gitlab.com/group/project/-/issues/2');
+      final first = provider.load(
+        'https://gitlab.com/group/project/-/issues/1',
+      );
+      final second = provider.load(
+        'https://gitlab.com/group/project/-/issues/2',
+      );
 
       gates[2]!.complete();
       await second;
