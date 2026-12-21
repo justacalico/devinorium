@@ -297,6 +297,7 @@ void main() {
     expect(find.text('Audit log'), findsOneWidget);
     expect(find.text('About'), findsOneWidget);
     expect(find.text('Servers'), findsOneWidget);
+    expect(find.text('Web access'), findsNothing);
     expect(find.text('Owner'), findsNWidgets(2));
   });
 

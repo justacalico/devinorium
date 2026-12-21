@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2125,16 +2124,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpServers => 'MCP 服务器';
 
   @override
-  String get webAccess => '网页访问';
-
-  @override
-  String get webAccessDescription =>
-      '允许代理在运行开始时使用本服务器上的无头 Chromium：打开网址、点击、输入、滚动、截图和读取页面内容。浏览器运行在代理所在机器（本服务器或已配对节点），而不是本设备上。';
-
-  @override
-  String get webAccessToggle => '允许代理访问网页';
-
-  @override
   String get plugins => '插件';
 
   @override
@@ -2311,9 +2300,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get browserEmpty => '代理使用浏览器时，画面会显示在这里。';
-
-  @override
-  String get browserWebAccessOff => '网页访问已关闭，请在设置中开启后可查看代理浏览器。';
 
   @override
   String get browserHide => '隐藏浏览器';

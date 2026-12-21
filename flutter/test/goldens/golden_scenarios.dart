@@ -65,7 +65,6 @@ AppState goldenBaseState(
   String? globalError,
   int? settingsTopicIndex,
   ConnectionStatus connectionStatus = ConnectionStatus.connected,
-  bool webAccessEnabled = true,
   String? startedAt,
   MergeRequestLink? linkedMergeRequest,
   String? lastRunStatus,
@@ -127,7 +126,6 @@ AppState goldenBaseState(
     },
     machines: goldenMachines,
     mcpServers: goldenMcpServers,
-    webAccessEnabled: webAccessEnabled,
     skills: const [
       Skill(
         name: 'release-check',

@@ -82,10 +82,7 @@ Widget _app(AppState state, _Harness h) => MaterialApp(
 
 void main() {
   testWidgets('renders nothing while the store is closed', (tester) async {
-    final state = AppState.test(
-      activeThreadId: 't1',
-      webAccessEnabled: true,
-    );
+    final state = AppState.test(activeThreadId: 't1');
     final h = _Harness();
     addTearDown(state.dispose);
     addTearDown(h.store.dispose);
@@ -98,7 +95,7 @@ void main() {
     expect(h.channels, isEmpty);
   });
 
-  testWidgets('web access off shows its empty state and never connects', (
+  testWidgets('an open panel connects without any web access setting', (
     tester,
   ) async {
     final state = AppState.test(activeThreadId: 't1');
@@ -109,22 +106,14 @@ void main() {
     await tester.pumpWidget(_app(state, h));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text(
-        'Web access is off. Enable it in Settings to watch the agent browse.',
-      ),
-      findsOneWidget,
-    );
-    expect(h.channels, isEmpty);
+    expect(h.channels, hasLength(1));
+    expect(h.uris.single.path, '/api/threads/t1/browser/ws');
   });
 
   testWidgets('idle feed shows the empty state, frame shows the image', (
     tester,
   ) async {
-    final state = AppState.test(
-      activeThreadId: 't1',
-      webAccessEnabled: true,
-    );
+    final state = AppState.test(activeThreadId: 't1');
     final h = _Harness()..store.setOpen(true);
     addTearDown(state.dispose);
     addTearDown(h.store.dispose);
@@ -161,10 +150,7 @@ void main() {
   testWidgets('closing the panel drops the feed and hides the view', (
     tester,
   ) async {
-    final state = AppState.test(
-      activeThreadId: 't1',
-      webAccessEnabled: true,
-    );
+    final state = AppState.test(activeThreadId: 't1');
     final h = _Harness()..store.setOpen(true);
     addTearDown(state.dispose);
     addTearDown(h.store.dispose);

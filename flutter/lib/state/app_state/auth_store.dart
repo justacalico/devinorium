@@ -422,7 +422,6 @@ mixin AuthStore on AppStateBase {
       loadTailscaleStatus(),
       loadMachines(),
       loadMcpServers(),
-      loadWebAccess(),
       loadPlugins(),
       refreshFederationNodes(),
     ];
@@ -1016,12 +1015,10 @@ mixin AuthStore on AppStateBase {
     _tailscaleSeq++;
     _machines = [];
     _machinesSeq++;
-    // MCP servers carry credentials and the web-access flag is
-    // server-scoped: neither may leak into the next server's settings.
+    // MCP servers carry credentials and must not leak into the next
+    // server's settings.
     _mcpServers = [];
     _mcpSeq++;
-    _webAccessEnabled = false;
-    _webAccessSeq++;
     _plugins = [];
     _pluginsSeq++;
     // The node list belongs to the previous hub.

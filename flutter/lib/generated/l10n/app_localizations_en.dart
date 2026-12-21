@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2218,16 +2217,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpServers => 'MCP servers';
 
   @override
-  String get webAccess => 'Web access';
-
-  @override
-  String get webAccessDescription =>
-      'Let agents drive a headless Chromium on this server when a run starts: open URLs, click, type, scroll, take screenshots and read the page. It runs where the agent runs (this server or a paired node), not on this device.';
-
-  @override
-  String get webAccessToggle => 'Allow agents to use the web';
-
-  @override
   String get plugins => 'Plugins';
 
   @override
@@ -2430,10 +2419,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get browserEmpty =>
       'The agent\'s browser shows up here while it browses.';
-
-  @override
-  String get browserWebAccessOff =>
-      'Web access is off. Enable it in Settings to watch the agent browse.';
 
   @override
   String get browserHide => 'Hide browser';

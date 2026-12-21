@@ -50,18 +50,6 @@ List<GoldenScenario> buildGoldenPanelScenarios() {
       },
     ),
     GoldenScenario(
-      id: 'agents-browser-disabled',
-      build: (api, locale) => goldenBaseState(
-        api,
-        locale,
-        detail: goldenThreadDetail(),
-        webAccessEnabled: false,
-      ),
-      arrange: (state, tester) {
-        state.browserPanelStore.setOpen(true);
-      },
-    ),
-    GoldenScenario(
       id: 'agents-files-panel',
       build: (api, locale) =>
           goldenBaseState(api, locale, detail: goldenThreadDetail()),
