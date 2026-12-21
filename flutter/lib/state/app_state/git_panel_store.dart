@@ -365,6 +365,16 @@ mixin GitPanelStore on AppStateBase {
     if (_gitPanelOpen && _gitHistoryOpen) unawaited(_loadGitHistory());
   }
 
+  @override
+  void invalidateGitRemote() {
+    _gitRemoteLoaded = false;
+    _gitRemoteSeq++;
+    _gitRemoteLoading = false;
+    _gitMrsLoading = false;
+    _gitIssuesLoading = false;
+    if (_reviewPanelOpen) unawaited(_loadGitRemote());
+  }
+
   // ---- Inline diff previews ----
 
   /// Expand a change row's inline diff, fetching it on first open; collapse

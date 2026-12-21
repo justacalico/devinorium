@@ -130,6 +130,114 @@ void main() {
       expect(retries, 1);
     });
 
+    testWidgets('closes an open issue after confirmation', (tester) async {
+      final performed = <IssueAction>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: IssueView(
+              detail: const AsyncValue.ready(detail),
+              url: detail.webUrl,
+              onAction: (action) async => performed.add(action),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Close issue'));
+      await tester.pumpAndSettle();
+      expect(performed, isEmpty);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Close issue'));
+      await tester.pumpAndSettle();
+
+      expect(performed, [IssueAction.close]);
+    });
+
+    testWidgets('cancelling close performs no action', (tester) async {
+      final performed = <IssueAction>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: IssueView(
+              detail: const AsyncValue.ready(detail),
+              url: detail.webUrl,
+              onAction: (action) async => performed.add(action),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Close issue'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(performed, isEmpty);
+    });
+
+    testWidgets('reopens a closed issue without confirmation', (tester) async {
+      const closed = IssueDetail(
+        title: 'Done',
+        state: 'closed',
+        iid: 3,
+        webUrl: '',
+      );
+      final performed = <IssueAction>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: IssueView(
+              detail: const AsyncValue.ready(closed),
+              onAction: (action) async => performed.add(action),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Close issue'), findsNothing);
+      await tester.tap(find.text('Reopen issue'));
+      await tester.pumpAndSettle();
+
+      expect(performed, [IssueAction.reopen]);
+    });
+
+    testWidgets('shows action failures without losing the issue', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: IssueView(
+              detail: const AsyncValue.ready(detail),
+              url: detail.webUrl,
+              onAction: (action) async => throw 'Method Not Allowed',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Close issue'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Close issue'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Method Not Allowed'), findsOneWidget);
+      expect(find.text('Bug in login'), findsOneWidget);
+    });
+
     testWidgets('shows closed badge for a closed issue', (tester) async {
       const closed = IssueDetail(
         title: 'Done',

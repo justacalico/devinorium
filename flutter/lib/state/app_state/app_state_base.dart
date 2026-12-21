@@ -402,6 +402,7 @@ abstract class AppStateBase extends ChangeNotifier {
   bool gitDiffLoading(String key);
   List<GitCommit> get gitHistory;
   void invalidateGitHistory();
+  void invalidateGitRemote();
   bool get gitHistoryOpen;
   bool get gitHistoryLoading;
   bool get gitHistoryHasMore;

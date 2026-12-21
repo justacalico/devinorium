@@ -10235,6 +10235,11 @@ async fn git_connections_routes_require_owner() {
             "/api/git-connections/gitlab/merge-requests/actions",
             r#"{"project":"g/p","iid":1,"action":"merge"}"#,
         ),
+        (
+            "POST",
+            "/api/git-connections/gitlab/issues/actions",
+            r#"{"project":"g/p","iid":1,"action":"close"}"#,
+        ),
     ] {
         let status = request_status(app.clone(), &cookie, method, uri, body).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
@@ -10812,6 +10817,77 @@ async fn git_connections_merge_request_action_cancels_auto_merge() {
         .contains("projects/group%2Fproject/merge_requests/7/cancel_merge_when_pipeline_succeeds"));
     assert!(first.contains("--method POST"));
     assert!(first.contains("--hostname gitlab.example.com"));
+}
+
+#[tokio::test]
+async fn git_connections_issue_action_closes_issue() {
+    let (mut state, _db) = app_state().await;
+    let home = state.config.home_dir.clone();
+    let glab = write_echoing_glab(&home);
+    state.git_remote = Arc::new(GitRemoteService::with_glab_bin(home, Some(glab)));
+
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let body =
+        r#"{"project":"group/project","iid":7,"action":"close","hostname":"gitlab.example.com"}"#;
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/git-connections/gitlab/issues/actions",
+            &cookie,
+            body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    let args = v["args"].as_str().unwrap();
+    assert!(args.contains("projects/group%2Fproject/issues/7"));
+    assert!(args.contains("--method PUT"));
+    assert!(args.contains("--field state_event=close"));
+    assert!(args.contains("--hostname gitlab.example.com"));
+}
+
+#[tokio::test]
+async fn git_connections_issue_action_rejects_invalid_input() {
+    let (mut state, _db) = app_state().await;
+    let home = state.config.home_dir.clone();
+    let glab = write_echoing_glab(&home);
+    state.git_remote = Arc::new(GitRemoteService::with_glab_bin(home, Some(glab)));
+
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    for (body, status) in [
+        (
+            r#"{"project":"","iid":7,"action":"close"}"#,
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            r#"{"project":"g/p","iid":0,"action":"close"}"#,
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            r#"{"project":"g/p","iid":7,"action":"delete"}"#,
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(authed(
+                "POST",
+                "/api/git-connections/gitlab/issues/actions",
+                &cookie,
+                body,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), status, "{body}");
+    }
 }
 
 #[tokio::test]
@@ -17361,6 +17437,11 @@ async fn git_connections_github_routes_require_owner() {
             "/api/git-connections/github/merge-requests/actions",
             r#"{"project":"o/r","iid":1,"action":"merge"}"#,
         ),
+        (
+            "POST",
+            "/api/git-connections/github/issues/actions",
+            r#"{"project":"o/r","iid":1,"action":"close"}"#,
+        ),
     ] {
         let status = request_status(app.clone(), &cookie, method, uri, body).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
@@ -17528,6 +17609,58 @@ async fn git_connections_github_cancel_pipeline_rejects_invalid_input() {
             .unwrap();
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{body}");
     }
+}
+
+fn write_echoing_gh(dir: &std::path::Path) -> std::path::PathBuf {
+    let bin_dir = dir.join("bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    let bin = bin_dir.join("gh");
+    let script = r#"#!/bin/sh
+if [ "$1" = "api" ]; then
+  printf '{"args":"%s"}
+' "$*"
+  exit 0
+fi
+echo "unknown gh command: $*" >&2
+exit 1
+"#;
+    std::fs::write(&bin, script).unwrap();
+    let mut perms = std::fs::metadata(&bin).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&bin, perms).unwrap();
+    bin
+}
+
+#[tokio::test]
+async fn git_connections_github_issue_action_closes_issue() {
+    let (mut state, _db) = app_state().await;
+    let home = state.config.home_dir.clone();
+    let gh = write_echoing_gh(&home);
+    state.git_remote = Arc::new(GitRemoteService::with_bins(home, None, Some(gh)));
+
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let body = r#"{"project":"o/r","iid":7,"action":"close","hostname":"corp.ghe.com"}"#;
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/git-connections/github/issues/actions",
+            &cookie,
+            body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    let args = v["args"].as_str().unwrap();
+    assert!(args.contains("repos/o/r/issues/7"));
+    assert!(args.contains("--method PATCH"));
+    assert!(args.contains("--field state=closed"));
+    assert!(args.contains("--hostname corp.ghe.com"));
 }
 
 #[tokio::test]

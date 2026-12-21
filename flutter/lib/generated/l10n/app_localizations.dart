@@ -2786,6 +2786,30 @@ abstract class AppLocalizations {
   /// **'Open in browser'**
   String get issueOpenInBrowser;
 
+  /// No description provided for @closeIssueConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Close this issue? You can reopen it later.'**
+  String get closeIssueConfirm;
+
+  /// No description provided for @closeIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Close issue'**
+  String get closeIssue;
+
+  /// No description provided for @reopenIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Reopen issue'**
+  String get reopenIssue;
+
+  /// No description provided for @working.
+  ///
+  /// In en, this message translates to:
+  /// **'Working...'**
+  String get working;
+
   /// No description provided for @cloneRoot.
   ///
   /// In en, this message translates to:

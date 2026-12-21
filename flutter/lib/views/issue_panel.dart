@@ -114,6 +114,10 @@ class _IssuePanelState extends State<IssuePanel> {
                           detail: _provider.value,
                           url: widget.url,
                           onRetry: () => _provider.load(widget.url),
+                          onAction: (action) async {
+                            await _provider.perform(action);
+                            state.invalidateGitRemote();
+                          },
                           onLinkTap: (url) =>
                               context.read<AppState>().openLink(url),
                         ),

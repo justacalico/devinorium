@@ -7,6 +7,7 @@ import '../issue/issue_models.dart';
 import '../merge_request/merge_request_models.dart';
 import '../state/async_value.dart';
 import '../utils/link_opener.dart';
+import 'issue_action_bar.dart';
 import 'markdown_rendering.dart';
 import 'syntax_highlighter.dart';
 
@@ -19,6 +20,7 @@ class IssueView extends StatelessWidget {
   final String? url;
   final VoidCallback? onRetry;
   final ValueChanged<String>? onLinkTap;
+  final Future<void> Function(IssueAction action)? onAction;
 
   const IssueView({
     super.key,
@@ -26,6 +28,7 @@ class IssueView extends StatelessWidget {
     this.url,
     this.onRetry,
     this.onLinkTap,
+    this.onAction,
   });
 
   @override
@@ -35,6 +38,7 @@ class IssueView extends StatelessWidget {
         detail: detail.valueOrNull!,
         url: url,
         onLinkTap: onLinkTap,
+        onAction: onAction,
       );
     }
     if (detail.isLoading) return const Center(child: CircularProgressIndicator());
@@ -49,11 +53,13 @@ class _IssueBody extends StatefulWidget {
   final IssueDetail detail;
   final String? url;
   final ValueChanged<String>? onLinkTap;
+  final Future<void> Function(IssueAction action)? onAction;
 
   const _IssueBody({
     required this.detail,
     this.url,
     this.onLinkTap,
+    this.onAction,
   });
 
   @override
@@ -84,6 +90,8 @@ class _IssueBodyState extends State<_IssueBody>
           stateChip: stateChip,
           onLinkTap: widget.onLinkTap,
         ),
+        if (widget.onAction != null)
+          IssueActionBar(detail: detail, onAction: widget.onAction!),
         const SizedBox(height: 8),
         TabBar(
           controller: _tabController,

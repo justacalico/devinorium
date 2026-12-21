@@ -1,5 +1,15 @@
 import '../merge_request/merge_request_models.dart';
 
+/// A state change that can be applied to an issue.
+enum IssueAction {
+  close('close'),
+  reopen('reopen');
+
+  final String wire;
+
+  const IssueAction(this.wire);
+}
+
 /// Fully loaded GitLab issue details.
 ///
 /// Reuses [MergeRequestAuthor] and [MergeRequestComment] from the merge

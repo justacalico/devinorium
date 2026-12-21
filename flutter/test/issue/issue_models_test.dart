@@ -3,6 +3,11 @@ import 'package:devinorium_frontend/merge_request/merge_request_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('IssueAction wire values match the backend', () {
+    expect(IssueAction.close.wire, 'close');
+    expect(IssueAction.reopen.wire, 'reopen');
+  });
+
   group('IssueDetail', () {
     test('isOpen / isClosed derive from state', () {
       const open = IssueDetail(title: 't', state: 'opened', iid: 1, webUrl: '');
