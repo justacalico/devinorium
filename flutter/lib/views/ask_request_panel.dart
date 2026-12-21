@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
+import '../state/thread_store.dart';
 
 /// An inline ask form that lives in the chat prompt area instead of a modal.
 ///
@@ -30,7 +31,11 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
   final _otherFocusNodes = <String, FocusNode>{};
   int _currentIndex = 0;
 
-  AskRequest? get _request => context.read<AppState>().pendingAskRequest;
+  AskRequest? get _request {
+    final store = context.read<ThreadStore?>();
+    if (store != null) return store.pendingAskRequest;
+    return context.read<AppState>().pendingAskRequest;
+  }
 
   List<AskQuestion> get _questions => _request?.questions ?? const [];
 
@@ -228,7 +233,12 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
 
     _formKey.currentState?.save();
     final answers = _collectAnswers(req);
-    context.read<AppState>().respondToAskRequest(answers);
+    final store = context.read<ThreadStore?>();
+    if (store != null) {
+      store.respondToAskRequest(answers);
+    } else {
+      context.read<AppState>().respondToAskRequest(answers);
+    }
   }
 
   @override
@@ -237,9 +247,12 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
     final media = MediaQuery.of(context);
     final l = l10n(context);
     final state = context.read<AppState>();
+    final threadStore = context.read<ThreadStore?>();
 
     return Selector<AppState, AskRequest?>(
-      selector: (_, s) => s.pendingAskRequest,
+      selector: (_, s) => threadStore == null
+          ? s.pendingAskRequest
+          : threadStore.pendingAskRequest,
       builder: (context, req, _) {
         if (req == null || req.questions.isEmpty) {
           return const SizedBox.shrink();
@@ -253,89 +266,92 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
         final isLast = _currentIndex == _questions.length - 1;
 
         return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-        child: Material(
-          color: theme.colorScheme.surfaceContainer,
-          elevation: 1,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
-            side: BorderSide(
-              color: theme.colorScheme.primary.withAlpha(120),
-            ),
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: media.size.height * 0.7,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildHeader(context, req, theme),
-                    const SizedBox(height: 16),
-                    Text(
-                      '${_currentIndex + 1} / ${_questions.length}',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: _buildField(context, question),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+            child: Material(
+              color: theme.colorScheme.surfaceContainer,
+              elevation: 1,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
+                side: BorderSide(
+                  color: theme.colorScheme.primary.withAlpha(120),
+                ),
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: media.size.height * 0.7),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        TextButton(
-                          onPressed: () => state.respondToAskRequest(null),
-                          child: Text(l.cancel),
-                        ),
-                        if (!isFirst) ...[
-                          const SizedBox(width: 8),
-                          TextButton(
-                            onPressed: _previous,
-                            child: Text(l.previous),
+                        _buildHeader(context, req, theme),
+                        const SizedBox(height: 16),
+                        Text(
+                          '${_currentIndex + 1} / ${_questions.length}',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
-                        ],
-                        const SizedBox(width: 8),
-                        FilledButton(
-                          onPressed: _nextOrSubmit,
-                          child: Text(isLast ? l.send : l.next),
+                        ),
+                        const SizedBox(height: 16),
+                        Flexible(
+                          child: SingleChildScrollView(
+                            child: _buildField(context, question),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: () {
+                                final store = context.read<ThreadStore?>();
+                                if (store != null) {
+                                  store.respondToAskRequest(null);
+                                } else {
+                                  state.respondToAskRequest(null);
+                                }
+                              },
+                              child: Text(l.cancel),
+                            ),
+                            if (!isFirst) ...[
+                              const SizedBox(width: 8),
+                              TextButton(
+                                onPressed: _previous,
+                                child: Text(l.previous),
+                              ),
+                            ],
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _nextOrSubmit,
+                              child: Text(isLast ? l.send : l.next),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
-  });
   }
 
   Widget _buildHeader(BuildContext context, AskRequest req, ThemeData theme) {
-    final title =
-        req.message.isNotEmpty ? req.message : l10n(context).askRequest;
+    final title = req.message.isNotEmpty
+        ? req.message
+        : l10n(context).askRequest;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          Icons.help_outline,
-          color: theme.colorScheme.primary,
-          size: 20,
-        ),
+        Icon(Icons.help_outline, color: theme.colorScheme.primary, size: 20),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
@@ -386,8 +402,10 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
         controller: _textControllers[q.id],
         textInputAction: isLast ? TextInputAction.done : TextInputAction.next,
         onFieldSubmitted: (_) => _nextOrSubmit(),
-        keyboardType:
-            const TextInputType.numberWithOptions(decimal: true, signed: true),
+        keyboardType: const TextInputType.numberWithOptions(
+          decimal: true,
+          signed: true,
+        ),
         inputFormatters: [
           FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d*$')),
         ],
@@ -499,8 +517,9 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
                 TextFormField(
                   controller: otherController,
                   focusNode: _otherFocusNodes[q.id],
-                  textInputAction:
-                      isLast ? TextInputAction.done : TextInputAction.next,
+                  textInputAction: isLast
+                      ? TextInputAction.done
+                      : TextInputAction.next,
                   onFieldSubmitted: (_) => _nextOrSubmit(),
                   onChanged: (v) => _answers[q.id] = v,
                   decoration: InputDecoration(
@@ -549,8 +568,8 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
     }
 
     if (q.isMultiSelect) {
-      final current = (_answers[q.id] as List?)?.cast<String>().toSet() ??
-          const <String>{};
+      final current =
+          (_answers[q.id] as List?)?.cast<String>().toSet() ?? const <String>{};
       return FormField<Set<String>>(
         initialValue: current,
         builder: (field) => Column(
@@ -571,8 +590,9 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
                   label: Text(o.label),
                   selected: selected,
                   onSelected: (sel) {
-                    final next =
-                        Set<String>.of(field.value ?? const <String>{});
+                    final next = Set<String>.of(
+                      field.value ?? const <String>{},
+                    );
                     if (sel) {
                       next.add(o.value);
                     } else {
@@ -661,17 +681,14 @@ class _OptionTile extends StatelessWidget {
                       color: selected
                           ? theme.colorScheme.onPrimaryContainer
                           : theme.colorScheme.onSurface,
-                      fontWeight:
-                          selected ? FontWeight.w600 : FontWeight.normal,
+                      fontWeight: selected
+                          ? FontWeight.w600
+                          : FontWeight.normal,
                     ),
                   ),
                 ),
                 if (selected)
-                  Icon(
-                    Icons.check,
-                    color: theme.colorScheme.primary,
-                    size: 18,
-                  ),
+                  Icon(Icons.check, color: theme.colorScheme.primary, size: 18),
               ],
             ),
           ),

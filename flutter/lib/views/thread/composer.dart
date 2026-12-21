@@ -117,6 +117,22 @@ class _ComposerState extends State<_Composer> {
   AppState? _appState;
   bool _wasSending = false;
 
+  ThreadStore? get _threadStore => context.read<ThreadStore?>();
+
+  ComposerMode _modeFor(AppState state) =>
+      _threadStore?.composerMode ?? state.composerMode;
+
+  String _textFor(AppState state) =>
+      _threadStore?.composerText ?? state.composerText;
+
+  bool _sendingFor(AppState state) => _threadStore?.sending ?? state.sending;
+
+  bool _sendPendingFor(AppState state) =>
+      _threadStore?.sendPending ?? state.sendPending;
+
+  List<MachineReference> _machineRefsFor(AppState state) =>
+      _threadStore?.machineReferences ?? state.machineReferences;
+
   // `@` machine picker: the text after the active `@` token, or null when
   // the picker is closed.
   String? _machineQuery;
@@ -155,10 +171,6 @@ class _ComposerState extends State<_Composer> {
     final imageBytes = await getClipboardImage();
     if (!mounted) return;
     if (imageBytes != null && imageBytes.isNotEmpty) {
-      if (!state.hasActiveThreadStore) {
-        state.setGlobalError(l.selectOrCreateThread);
-        return;
-      }
       final result = await readAttachment(
         InMemoryAttachmentSource('pasted-image', imageBytes),
       );
@@ -172,7 +184,7 @@ class _ComposerState extends State<_Composer> {
               mime: attachment.mime,
               bytes: attachment.bytes,
             ),
-          ]);
+          ], threadStore: _threadStore);
         case AttachmentTooLarge():
           state.setGlobalError(l.dropZoneFileTooLarge(result.filename));
         case AttachmentReadError():
@@ -186,15 +198,13 @@ class _ComposerState extends State<_Composer> {
     final text = data?.text;
     if (text == null || text.isEmpty) return;
 
-    final result = state.hasActiveThreadStore
-        ? await maybeAttachPath(text)
-        : const PathFallback();
+    final result = await maybeAttachPath(text);
     if (!mounted) return;
     switch (result) {
       case PathAttached():
         state.addAttachments([
           (filename: result.filename, mime: result.mime, bytes: result.bytes),
-        ]);
+        ], threadStore: _threadStore);
       case PathTooLarge():
         state.setGlobalError(l.dropZoneFileTooLarge(result.filename));
       case PathFallback():
@@ -248,7 +258,7 @@ class _ComposerState extends State<_Composer> {
     // Write the text before touching the mode: setComposerMode notifies
     // listeners, and the state->controller sync must already see the fresh
     // text or it would push the stale draft back into the field.
-    state.setComposerText(text);
+    state.setComposerText(text, threadStore: _threadStore);
     _applySlashCommandMode(text, state);
     _updateMachinePicker(text, state);
     _updateSkillPicker(text, state);
@@ -301,7 +311,7 @@ class _ComposerState extends State<_Composer> {
   }
 
   List<Machine> _filteredMachines(AppState state) {
-    final referenced = {for (final r in state.machineReferences) r.id};
+    final referenced = {for (final r in _machineRefsFor(state)) r.id};
     final q = (_machineQuery ?? '').toLowerCase();
     return [
       for (final m in state.machines)
@@ -316,7 +326,7 @@ class _ComposerState extends State<_Composer> {
 
   void _acceptMachine(Machine machine) {
     final state = context.read<AppState>();
-    if (state.machineReferences.length >= maxMachineReferences) {
+    if (_machineRefsFor(state).length >= maxMachineReferences) {
       // At the cap the pick silently no-ops in the store; keep the typed
       // token instead of deleting text for a chip that never appears.
       _dismissMachinePicker();
@@ -342,11 +352,8 @@ class _ComposerState extends State<_Composer> {
     );
     _updateComposerFromText(newText, state);
     state.addMachineReference(
-      MachineReference(
-        id: machine.id,
-        name: machine.name,
-        kind: machine.kind,
-      ),
+      MachineReference(id: machine.id, name: machine.name, kind: machine.kind),
+      threadStore: _threadStore,
     );
     setState(() {
       _machineQuery = null;
@@ -402,7 +409,6 @@ class _ComposerState extends State<_Composer> {
   }
 
   void _updateSkillPicker(String text, AppState state) {
-    if (!state.hasActiveThreadStore) return;
     final sel = widget.controller.selection;
     final caret = sel.isValid ? sel.baseOffset : text.length;
     String? next;
@@ -501,20 +507,28 @@ class _ComposerState extends State<_Composer> {
 
   void _applySlashCommandMode(String text, AppState state) {
     final has = hasAskPrefix(text);
-    if (has && state.composerMode != ComposerMode.ask) {
-      _preAskMode = state.composerMode;
+    if (has && _modeFor(state) != ComposerMode.ask) {
+      _preAskMode = _modeFor(state);
       _promptDrivenAsk = true;
-      state.setComposerMode(ComposerMode.ask, persist: false);
+      state.setComposerMode(
+        ComposerMode.ask,
+        persist: false,
+        threadStore: _threadStore,
+      );
     } else if (!has &&
         _promptDrivenAsk &&
-        state.composerMode == ComposerMode.ask &&
+        _modeFor(state) == ComposerMode.ask &&
         _preAskMode != null) {
       _promptDrivenAsk = false;
-      state.setComposerMode(_preAskMode!, persist: false);
+      state.setComposerMode(
+        _preAskMode!,
+        persist: false,
+        threadStore: _threadStore,
+      );
     }
 
-    if (state.composerMode != ComposerMode.ask) {
-      _preAskMode = state.composerMode;
+    if (_modeFor(state) != ComposerMode.ask) {
+      _preAskMode = _modeFor(state);
     }
   }
 
@@ -537,37 +551,39 @@ class _ComposerState extends State<_Composer> {
   }
 
   void _submit(AppState state) {
+    final store = _threadStore;
     if ((_effectivePrompt(state).isNotEmpty ||
-            state.pathRefs.isNotEmpty ||
-            state.threadReferences.isNotEmpty ||
-            state.machineReferences.isNotEmpty) &&
-        state.hasActiveThreadStore &&
-        !state.sending &&
-        !state.sendPending) {
+            (store?.pathRefs ?? state.pathRefs).isNotEmpty ||
+            (store?.threadReferences ?? state.threadReferences).isNotEmpty ||
+            _machineRefsFor(state).isNotEmpty) &&
+        !_sendingFor(state) &&
+        !_sendPendingFor(state)) {
       widget.controller.clear();
-      state.sendMessage();
+      state.sendMessage(threadStore: _threadStore);
     }
   }
 
   String _effectivePrompt(AppState state) {
-    var prompt = state.composerText.trim();
-    if (state.composerMode == ComposerMode.ask) {
+    var prompt = _textFor(state).trim();
+    if (_modeFor(state) == ComposerMode.ask) {
       prompt = stripAskPrefix(prompt);
     }
     return prompt;
   }
 
   void _cycleComposerMode(AppState state) {
-    if (!state.hasActiveThreadStore) return;
-    state.setComposerMode(state.composerMode.next);
+    state.setComposerMode(_modeFor(state).next, threadStore: _threadStore);
   }
 
   void _recallLastPrompt(AppState state) {
-    final messages = state.activeThreadDetail?.messages;
+    final store = _threadStore;
+    final messages =
+        (store == null ? state.activeThreadDetail : store.displayDetail)
+            ?.messages;
     if (messages == null) return;
     for (final m in messages.reversed) {
       if (m.role == 'user' && m.content.isNotEmpty) {
-        state.setComposerText(m.content);
+        state.setComposerText(m.content, threadStore: _threadStore);
         return;
       }
     }
@@ -579,7 +595,7 @@ class _ComposerState extends State<_Composer> {
   /// switch, a draft restored from disk, or a prompt restored after a failed
   /// send.
   void _syncControllerText(AppState state) {
-    final text = state.composerText;
+    final text = _textFor(state);
     if (widget.controller.text == text) return;
     widget.controller.value = TextEditingValue(
       text: text,
@@ -592,12 +608,12 @@ class _ComposerState extends State<_Composer> {
   /// [_updateComposerFromText] instead; re-deriving the ask bookkeeping on
   /// every notify would read a half-applied mode/text pair.
   void _syncComposerContext(AppState state) {
-    final threadId = state.activeThreadId;
+    final threadId = _threadStore?.threadId ?? state.activeThreadId;
     if (threadId != _lastThreadId) {
       _lastThreadId = threadId;
       _preAskMode = null;
       _promptDrivenAsk = false;
-      _wasSending = state.sending;
+      _wasSending = _sendingFor(state);
       // The `@` and `/` pickers belong to the old thread's text; never
       // carry them across a switch or keys keep getting hijacked.
       _machineQuery = null;
@@ -605,9 +621,9 @@ class _ComposerState extends State<_Composer> {
       _machineDismissedQuery = '';
       _skillQuery = null;
       _skillDismissedQuery = null;
-      _applySlashCommandMode(state.composerText, state);
-      if (state.composerMode == ComposerMode.ask &&
-          hasAskPrefix(state.composerText)) {
+      _applySlashCommandMode(_textFor(state), state);
+      if (_modeFor(state) == ComposerMode.ask &&
+          hasAskPrefix(_textFor(state))) {
         _promptDrivenAsk = true;
         _preAskMode = state.defaultComposerMode;
       }
@@ -629,12 +645,12 @@ class _ComposerState extends State<_Composer> {
     final state = _appState!;
     _syncComposerContext(state);
     _syncControllerText(state);
-    if (_wasSending && !state.sending && !_isMobile) {
+    if (_wasSending && !_sendingFor(state) && !_isMobile) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focusNode.requestFocus();
       });
     }
-    _wasSending = state.sending;
+    _wasSending = _sendingFor(state);
   }
 
   @override
@@ -643,14 +659,14 @@ class _ComposerState extends State<_Composer> {
     final state = context.read<AppState>();
     if (_appState == null) {
       _appState = state;
-      _wasSending = state.sending;
+      _wasSending = _sendingFor(state);
       state.addListener(_onAppStateChanged);
       widget.controller.addListener(_onControllerChanged);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _appState != null) _syncControllerText(_appState!);
-      });
     }
     _syncComposerContext(state);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _appState != null) _syncControllerText(_appState!);
+    });
   }
 
   static Color _modeColor(ComposerMode mode, SemanticColors semantic) =>
@@ -678,29 +694,46 @@ class _ComposerState extends State<_Composer> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final state = context.read<AppState>();
+    final scopedThreadStore = context.watch<ThreadStore?>();
+    if (scopedThreadStore?.threadId != _lastThreadId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final appState = _appState;
+        if (appState == null) return;
+        _syncComposerContext(appState);
+        _syncControllerText(appState);
+      });
+    }
 
     return Selector<AppState, _ComposerModel>(
-      selector: (_, s) => (
-        activeThreadId: s.activeThreadId,
-        sending: s.sending,
-        sendPending: s.sendPending,
-        composerEmpty: s.composerText.isEmpty,
-        hasStore: s.hasActiveThreadStore,
-        composerMode: s.composerMode,
-        attachments: s.attachments,
-        pathRefs: s.pathRefs,
-        threadReferences: s.threadReferences,
-        machineReferences: s.machineReferences,
-        machines: s.machines,
-        skills: s.skills,
-        selectedModel: s.selectedModel,
-        selectedReasoning: s.selectedReasoning,
-        selectedPermission: s.selectedPermission,
-        selectedProvider: s.selectedProvider,
-        providerLocked: s.activeThreadDetail?.thread.devinSessionId != null,
-        models: s.models,
-        providers: s.providers,
-      ),
+      selector: (_, s) {
+        final store = scopedThreadStore;
+        return (
+          activeThreadId: store?.threadId ?? s.activeThreadId,
+          sending: store?.sending ?? s.sending,
+          sendPending: store?.sendPending ?? s.sendPending,
+          composerEmpty: (store?.composerText ?? s.composerText).isEmpty,
+          hasStore: store != null || s.hasActiveThreadStore,
+          composerMode: store?.composerMode ?? s.composerMode,
+          attachments: store?.attachments ?? s.attachments,
+          pathRefs: store?.pathRefs ?? s.pathRefs,
+          threadReferences: store?.threadReferences ?? s.threadReferences,
+          machineReferences: store?.machineReferences ?? s.machineReferences,
+          machines: s.machines,
+          skills: s.skills,
+          selectedModel: store?.selectedModel ?? s.selectedModel,
+          selectedReasoning: store?.selectedReasoning ?? s.selectedReasoning,
+          selectedPermission: store?.selectedPermission ?? s.selectedPermission,
+          selectedProvider: store?.selectedProvider ?? s.selectedProvider,
+          providerLocked:
+              (store == null ? s.activeThreadDetail : store.displayDetail)
+                  ?.thread
+                  .devinSessionId !=
+              null,
+          models: s.models,
+          providers: s.providers,
+        );
+      },
       builder: (context, model, _) {
         final l = l10n(context);
         final isSending = model.sending || model.sendPending;
@@ -813,7 +846,10 @@ class _ComposerState extends State<_Composer> {
                                           .colorScheme
                                           .surfaceContainerHigh,
                                       onDeleted: () =>
-                                          state.removeMachineReference(i),
+                                          state.removeMachineReference(
+                                            i,
+                                            threadStore: _threadStore,
+                                          ),
                                     ),
                                 ],
                               ),
@@ -857,7 +893,10 @@ class _ComposerState extends State<_Composer> {
                                           .colorScheme
                                           .surfaceContainerHigh,
                                       onDeleted: () =>
-                                          state.removeThreadReference(i),
+                                          state.removeThreadReference(
+                                            i,
+                                            threadStore: _threadStore,
+                                          ),
                                     ),
                                 ],
                               ),
@@ -899,7 +938,10 @@ class _ComposerState extends State<_Composer> {
                                       backgroundColor: theme
                                           .colorScheme
                                           .surfaceContainerHigh,
-                                      onDeleted: () => state.removePathRef(i),
+                                      onDeleted: () => state.removePathRef(
+                                        i,
+                                        threadStore: _threadStore,
+                                      ),
                                     ),
                                 ],
                               ),
@@ -931,7 +973,10 @@ class _ComposerState extends State<_Composer> {
                                           filename:
                                               model.attachments[i].filename,
                                           onDelete: () =>
-                                              state.removeAttachment(i),
+                                              state.removeAttachment(
+                                                i,
+                                                threadStore: _threadStore,
+                                              ),
                                           onTap: () => showAttachmentPreview(
                                             context,
                                             bytes: model.attachments[i].bytes,
@@ -964,7 +1009,10 @@ class _ComposerState extends State<_Composer> {
                                               .colorScheme
                                               .surfaceContainerHigh,
                                           onDeleted: () =>
-                                              state.removeAttachment(i),
+                                              state.removeAttachment(
+                                                i,
+                                                threadStore: _threadStore,
+                                              ),
                                         ),
                                     ],
                                   ],
@@ -995,7 +1043,8 @@ class _ComposerState extends State<_Composer> {
                                   _skillQuery == null)
                                 const SingleActivator(
                                   LogicalKeyboardKey.arrowUp,
-                                ): () => _recallLastPrompt(state),
+                                ): () =>
+                                    _recallLastPrompt(state),
                               // The `@` and `/` pickers own navigation and
                               // dismiss keys while open; otherwise the
                               // field keeps its normal caret behavior.
@@ -1084,7 +1133,10 @@ class _ComposerState extends State<_Composer> {
                                           multiple: true,
                                         );
                                         if (files.isNotEmpty) {
-                                          state.addAttachments(files);
+                                          state.addAttachments(
+                                            files,
+                                            threadStore: _threadStore,
+                                          );
                                         }
                                       }
                                     : null,
@@ -1112,8 +1164,13 @@ class _ComposerState extends State<_Composer> {
                                         compact: compact,
                                         enabled: hasStore && !isSending,
                                         onChanged: (effort) {
-                                          state.setSelectedReasoning(effort);
-                                          state.saveThreadSettings();
+                                          state.setSelectedReasoning(
+                                            effort,
+                                            threadStore: _threadStore,
+                                          );
+                                          state.saveThreadSettings(
+                                            threadStore: _threadStore,
+                                          );
                                         },
                                       ),
                                       _PermissionDropdown(
@@ -1121,15 +1178,24 @@ class _ComposerState extends State<_Composer> {
                                         compact: compact,
                                         enabled: hasStore && !isSending,
                                         onChanged: (mode) {
-                                          state.setSelectedPermission(mode);
-                                          state.saveThreadSettings();
+                                          state.setSelectedPermission(
+                                            mode,
+                                            threadStore: _threadStore,
+                                          );
+                                          state.saveThreadSettings(
+                                            threadStore: _threadStore,
+                                          );
                                         },
                                       ),
                                       _ModeDropdown(
                                         value: model.composerMode,
                                         compact: compact,
                                         enabled: hasStore && !isSending,
-                                        onChanged: state.setComposerMode,
+                                        onChanged: (mode) =>
+                                            state.setComposerMode(
+                                              mode,
+                                              threadStore: _threadStore,
+                                            ),
                                       ),
                                     ];
 
@@ -1183,7 +1249,9 @@ class _ComposerState extends State<_Composer> {
                                 onPressed: hasStore
                                     ? () {
                                         if (isSending) {
-                                          state.stopThread();
+                                          state.stopThread(
+                                            threadStore: _threadStore,
+                                          );
                                         } else if ((_effectivePrompt(
                                               state,
                                             ).isNotEmpty ||
@@ -1193,7 +1261,9 @@ class _ComposerState extends State<_Composer> {
                                                 .machineReferences
                                                 .isNotEmpty)) {
                                           widget.controller.clear();
-                                          state.sendMessage();
+                                          state.sendMessage(
+                                            threadStore: _threadStore,
+                                          );
                                         }
                                       }
                                     : null,
@@ -1370,19 +1440,30 @@ class _ThreadRefDropTarget extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final state = context.read<AppState>();
-    return DragTarget<Thread>(
-      onWillAcceptWithDetails: (details) =>
-          state.hasActiveThreadStore &&
-          !state.sending &&
-          !state.sendPending &&
-          details.data.id != state.activeThreadId,
+    final threadStore = context.read<ThreadStore?>();
+    return DragTarget<Object>(
+      onWillAcceptWithDetails: (details) {
+        final thread = threadFromDragData(details.data);
+        final sending = threadStore?.sending ?? state.sending;
+        final sendPending = threadStore?.sendPending ?? state.sendPending;
+        final activeThreadId = threadStore?.threadId ?? state.activeThreadId;
+        return thread != null &&
+            threadDragSource(details.data) == ThreadDragSource.sidebar &&
+            !sending &&
+            !sendPending &&
+            thread.id != activeThreadId;
+      },
       onAcceptWithDetails: (details) {
-        if (!state.hasActiveThreadStore || state.sending || state.sendPending) {
+        final sending = threadStore?.sending ?? state.sending;
+        final sendPending = threadStore?.sendPending ?? state.sendPending;
+        if (sending || sendPending) {
           return;
         }
-        final thread = details.data;
+        final thread = threadFromDragData(details.data);
+        if (thread == null) return;
         state.addThreadReference(
           ThreadReference(id: thread.id, title: thread.title),
+          threadStore: threadStore,
         );
       },
       builder: (context, candidateData, rejectedData) {
@@ -1422,15 +1503,25 @@ class _PathRefDropTarget extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final state = context.read<AppState>();
+    final threadStore = context.read<ThreadStore?>();
     return DragTarget<FileTreeNode>(
-      onWillAcceptWithDetails: (_) =>
-          state.hasActiveThreadStore && !state.sending && !state.sendPending,
+      onWillAcceptWithDetails: (_) {
+        final sending = threadStore?.sending ?? state.sending;
+        final sendPending = threadStore?.sendPending ?? state.sendPending;
+        return !sending && !sendPending;
+      },
       onAcceptWithDetails: (details) {
-        if (!state.hasActiveThreadStore || state.sending || state.sendPending) {
+        final sending = threadStore?.sending ?? state.sending;
+        final sendPending = threadStore?.sendPending ?? state.sendPending;
+        if (sending || sendPending) {
           return;
         }
         final node = details.data;
-        state.addPathRef(node.fullPathString, isDir: node.entry.isDir);
+        state.addPathRef(
+          node.fullPathString,
+          isDir: node.entry.isDir,
+          threadStore: threadStore,
+        );
       },
       builder: (context, candidateData, rejectedData) {
         return Stack(

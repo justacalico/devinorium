@@ -17,13 +17,14 @@ class _RecordingApiService extends ApiService {
 
   final List<bool> checkHealthResults;
   final String? serverVersionResult;
-  final Map<String, dynamic> getThreadRunResult;
+  Map<String, dynamic> getThreadRunResult;
 
   var checkHealthCalls = 0;
   var serverVersionCalls = 0;
   var getThreadRunCalls = 0;
   var watchThreadEventsCalls = 0;
   var getThreadRunsCalls = 0;
+  var getThreadCalls = 0;
 
   @override
   Future<bool> checkHealth() async {
@@ -50,6 +51,21 @@ class _RecordingApiService extends ApiService {
     // dropped connection and probes the run status to recover, which would
     // inflate the counters these tests assert on.
     return StreamController<SseEvent>().stream;
+  }
+
+  @override
+  Future<ThreadDetail> getThread(
+    String id, {
+    bool includeMessages = false,
+    int? turnLimit,
+  }) async {
+    getThreadCalls++;
+    return ThreadDetail(thread: _testThread(id), totalMessages: 0);
+  }
+
+  @override
+  Future<Map<String, dynamic>> getThreadProject(String id) async {
+    return {'project_id': 1};
   }
 
   @override
@@ -93,8 +109,7 @@ class _NoOpClient extends BaseApiClient {
     Map<String, String> fields = const {},
     List<({String filename, String mime, Uint8List bytes})> attachments =
         const [],
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
 
   @override
   Future<Map<String, dynamic>> post(String path, [Object? body]) =>
@@ -120,8 +135,7 @@ class _NoOpClient extends BaseApiClient {
     String path,
     Map<String, String> fields,
     List<({String filename, String mime, Uint8List bytes})> files,
-  ) =>
-      Future.value({});
+  ) => Future.value({});
 
   @override
   Stream<SseEvent> sendStream({
@@ -134,8 +148,7 @@ class _NoOpClient extends BaseApiClient {
     List<PathRef> contextPaths = const [],
     List<String> referencedThreadIds = const [],
     List<int> machineIds = const [],
-  }) =>
-      Stream.empty();
+  }) => Stream.empty();
 
   @override
   Future<void> setServerUrl(String serverUrl) => Future.value();
@@ -163,42 +176,40 @@ class _NoOpClient extends BaseApiClient {
 }
 
 User _testUser() => User(
-      id: 1,
-      username: 'owner',
-      role: 'user',
-      totpEnabled: false,
-      isOwner: true,
-      providerId: 'devin-cli',
-      providerCommand: 'devin',
-    );
+  id: 1,
+  username: 'owner',
+  role: 'user',
+  totpEnabled: false,
+  isOwner: true,
+  providerId: 'devin-cli',
+  providerCommand: 'devin',
+);
 
-Thread _testThread() => Thread(
-      id: 'a',
-      title: 't',
-      projectId: 1,
-      model: '',
-      permissionMode: 'normal',
-      createdAt: '',
-      updatedAt: '',
-    );
+Thread _testThread([String id = 'a']) => Thread(
+  id: id,
+  title: 't',
+  projectId: 1,
+  model: '',
+  permissionMode: 'normal',
+  createdAt: '',
+  updatedAt: '',
+);
 
-ThreadDetail _testDetail() => ThreadDetail(
-      thread: _testThread(),
-      totalMessages: 0,
-    );
+ThreadDetail _testDetail() =>
+    ThreadDetail(thread: _testThread(), totalMessages: 0);
 
 AppState _runningState(_RecordingApiService api) => AppState.test(
-      api: api,
-      user: _testUser(),
-      projects: [
-        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
-      ],
-      threads: [_testThread()],
-      activeProjectId: 1,
-      activeThreadId: 'a',
-      activeThreadDetail: _testDetail(),
-      sending: true,
-    );
+  api: api,
+  user: _testUser(),
+  projects: [
+    Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+  ],
+  threads: [_testThread()],
+  activeProjectId: 1,
+  activeThreadId: 'a',
+  activeThreadDetail: _testDetail(),
+  sending: true,
+);
 
 void main() {
   group('LifecycleStore', () {
@@ -225,11 +236,53 @@ void main() {
       });
     });
 
+    test('handleAppResumed resumes every visible thread', () async {
+      final api = _RecordingApiService(
+        checkHealthResults: const [true],
+        serverVersionResult: '0.1',
+        getThreadRunResult: const {'status': 'idle'},
+      );
+      final state = _runningState(api);
+      addTearDown(state.dispose);
+      state.setView(AppView.app);
+
+      await state.ensureThreadStoreLoaded('b');
+      expect(state.threadStoreFor('b'), isNotNull);
+      expect(api.getThreadRunCalls, 1);
+      api.getThreadRunResult = const {'status': 'running'};
+      state.setVisibleThreadIds({'a', 'b'});
+      final runCalls = api.getThreadRunCalls;
+      final streamCalls = api.watchThreadEventsCalls;
+
+      state.handleAppResumed();
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+
+      expect(api.getThreadRunCalls - runCalls, 2);
+      expect(api.watchThreadEventsCalls - streamCalls, 2);
+    });
+
+    test(
+      'ensureThreadStoreLoaded refreshes a suspended cached store',
+      () async {
+        final api = _RecordingApiService();
+        final state = _runningState(api);
+        addTearDown(state.dispose);
+
+        await state.ensureThreadStoreLoaded('b');
+        final store = state.threadStoreFor('b')!;
+        final loads = api.getThreadCalls;
+        store.markSuspended();
+
+        await state.ensureThreadStoreLoaded('b');
+
+        expect(api.getThreadCalls, loads + 2);
+        expect(store.isSuspended, isFalse);
+      },
+    );
+
     test('handleAppResumed skips resume while disconnected', () {
       fakeAsync((async) {
-        final api = _RecordingApiService(
-          checkHealthResults: const [false],
-        );
+        final api = _RecordingApiService(checkHealthResults: const [false]);
         final state = _runningState(api);
         addTearDown(state.dispose);
         state.setView(AppView.app);

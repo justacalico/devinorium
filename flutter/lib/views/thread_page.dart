@@ -16,7 +16,9 @@ import '../browser/browser_panel.dart';
 import '../l10n/l10n.dart';
 import '../models/composer_mode.dart';
 import '../models/models.dart';
+import '../models/thread_drag.dart';
 import '../state/app_state.dart';
+import '../state/thread_store.dart';
 import '../theme/semantic_colors.dart';
 import '../utils/attachment_reader.dart';
 import '../utils/clipboard_image.dart';
@@ -65,10 +67,54 @@ part 'thread/linked_mr_chip.dart';
 part 'thread/plan_overlay.dart';
 
 class ThreadPage extends StatelessWidget {
-  const ThreadPage({super.key, this.openInLauncher, this.embedBrowser = true});
+  const ThreadPage({
+    super.key,
+    this.openInLauncher,
+    this.embedBrowser = true,
+    this.threadId,
+  });
 
   /// Injectable editor launcher for tests; the real one probes the desktop
   /// for installed editors.
+  final EditorLauncher? openInLauncher;
+  final bool embedBrowser;
+  final String? threadId;
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<AppState, ({ThreadStore? store, bool noThread})>(
+      selector: (_, state) => (
+        store: threadId == null
+            ? state.activeThreadStore
+            : state.threadStoreFor(threadId!),
+        noThread: threadId == null && state.activeThreadId == null,
+      ),
+      builder: (context, model, _) {
+        final store = model.store;
+        final requestedId = threadId;
+        if (store == null && requestedId != null) {
+          final state = context.read<AppState>();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            unawaited(state.ensureThreadStoreLoaded(requestedId));
+          });
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final body = _ThreadPageBody(
+          openInLauncher: openInLauncher,
+          embedBrowser: embedBrowser,
+        );
+        if (store == null) return body;
+        return Provider<ThreadStore>.value(value: store, child: body);
+      },
+    );
+  }
+}
+
+class _ThreadPageBody extends StatelessWidget {
+  const _ThreadPageBody({this.openInLauncher, required this.embedBrowser});
+
   final EditorLauncher? openInLauncher;
   final bool embedBrowser;
 
@@ -77,6 +123,7 @@ class ThreadPage extends StatelessWidget {
     final theme = Theme.of(context);
     final isNarrow = MediaQuery.of(context).size.width < 768;
     final state = context.read<AppState>();
+    final threadStore = context.read<ThreadStore?>();
 
     return Selector<
       AppState,
@@ -87,28 +134,41 @@ class ThreadPage extends StatelessWidget {
         Plan? activePlan,
         bool planOverlayVisible,
         String? openInPath,
+        bool active,
       })
     >(
       selector: (_, s) {
-        final detail = s.activeThreadDetail;
+        final store = threadStore;
+        final detail = store == null
+            ? s.activeThreadDetail
+            : store.displayDetail;
         final thread = detail?.thread;
         final messages = detail?.messages ?? const [];
+        final active = store == null || s.activeThreadId == store.threadId;
         return (
           thread: thread,
           openInPath: _openInPath(s, thread),
           tag: thread != null
               ? activeThreadTag(
-                  sending: s.sending,
+                  sending: store?.sending ?? s.sending,
                   messages: messages,
-                  pendingPermissionRequest: s.pendingPermissionRequest,
-                  pendingAskRequest: s.pendingAskRequest,
-                  runStatus: s.lastRunStatus,
-                  rateLimited: s.rateLimit != null,
+                  pendingPermissionRequest: store == null
+                      ? s.pendingPermissionRequest
+                      : store.pendingPermissionRequest,
+                  pendingAskRequest: store == null
+                      ? s.pendingAskRequest
+                      : store.pendingAskRequest,
+                  runStatus: store == null
+                      ? s.lastRunStatus
+                      : store.lastRunStatus,
+                  rateLimited:
+                      (store == null ? s.rateLimit : store.rateLimit) != null,
                 )
               : null,
-          linkedMergeRequest: s.linkedMergeRequest,
-          activePlan: s.activePlan,
+          linkedMergeRequest: active ? s.linkedMergeRequest : null,
+          activePlan: store == null ? s.activePlan : store.plan,
           planOverlayVisible: s.planOverlayVisible,
+          active: active,
         );
       },
       builder: (context, model, _) {
@@ -148,7 +208,7 @@ class ThreadPage extends StatelessWidget {
                   path: model.openInPath!,
                   launcher: openInLauncher ?? state.editorLauncher,
                 ),
-              if (model.activePlan != null)
+              if (model.activePlan != null && model.active)
                 IconButton(
                   tooltip: model.planOverlayVisible
                       ? l10n(context).planHide
@@ -178,7 +238,8 @@ class ThreadPage extends StatelessWidget {
           body: Column(
             children: [
               const Expanded(child: ChatView()),
-              if (embedBrowser) BrowserPanel(store: state.browserPanelStore),
+              if (embedBrowser && model.active)
+                BrowserPanel(store: state.browserPanelStore),
             ],
           ),
         );

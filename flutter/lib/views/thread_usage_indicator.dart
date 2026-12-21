@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
+import '../state/thread_store.dart';
 
 /// Recorded token usage for the active thread, shown at the right end of
 /// the toolbar strip under the composer. Tapping it opens a details dialog
@@ -15,8 +16,10 @@ class ThreadUsageIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l = l10n(context);
+    final threadStore = context.read<ThreadStore?>();
     return Selector<AppState, ThreadContextUsage?>(
-      selector: (_, s) => s.threadContextUsage,
+      selector: (_, s) =>
+          threadStore == null ? s.threadContextUsage : threadStore.contextUsage,
       builder: (context, usage, _) {
         if (usage == null) return const SizedBox.shrink();
         final totals = usage.usage;
@@ -25,10 +28,14 @@ class ThreadUsageIndicator extends StatelessWidget {
           borderRadius: BorderRadius.circular(6),
           onTap: () {
             final state = context.read<AppState>();
+            final store = context.read<ThreadStore?>();
             showDialog(
               context: context,
-              builder: (_) => ChangeNotifierProvider<AppState>.value(
-                value: state,
+              builder: (_) => MultiProvider(
+                providers: [
+                  ChangeNotifierProvider<AppState>.value(value: state),
+                  if (store != null) Provider<ThreadStore>.value(value: store),
+                ],
                 child: const _ThreadUsageDialog(),
               ),
             );
@@ -70,12 +77,16 @@ class _ThreadUsageDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l = l10n(context);
+    final threadStore = context.read<ThreadStore?>();
     final usage = context.select<AppState, ThreadContextUsage?>(
-      (s) => s.threadContextUsage,
+      (s) =>
+          threadStore == null ? s.threadContextUsage : threadStore.contextUsage,
     );
     // The reset endpoint 409s while a run is active, so the button hides
     // until the thread is idle again.
-    final sending = context.select<AppState, bool>((s) => s.sending);
+    final sending = context.select<AppState, bool>(
+      (s) => threadStore?.sending ?? s.sending,
+    );
     final totals = usage?.usage ?? emptyUsageTotals;
     final cached = totals.cachedReadTokens + totals.cachedWriteTokens;
 
@@ -117,7 +128,14 @@ class _ThreadUsageDialog extends StatelessWidget {
         if (usage?.hasSession == true && !sending)
           TextButton.icon(
             key: const Key('thread_usage_reset'),
-            onPressed: () => context.read<AppState>().resetThreadContext(),
+            onPressed: () {
+              final store = context.read<ThreadStore?>();
+              if (store != null) {
+                store.resetContext();
+              } else {
+                context.read<AppState>().resetThreadContext();
+              }
+            },
             icon: const Icon(Icons.restart_alt, size: 16),
             label: Text(l.resetContext),
           ),

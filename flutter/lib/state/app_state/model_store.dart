@@ -104,21 +104,21 @@ mixin ModelStore on AppStateBase {
   }
 
   @override
-  void setSelectedModel(String m) {
-    final store = _activeStore;
+  void setSelectedModel(String m, {ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.selectedModel = m;
     }
     _selectedModel = m;
-    _revalidateSelectedReasoning();
+    _revalidateSelectedReasoning(threadStore: threadStore);
     unawaited(_saveSelectedModel(m));
     unawaited(_saveSelectedReasoning(selectedReasoning));
     notifyListeners();
   }
 
   @override
-  void setSelectedReasoning(String effort) {
-    final store = _activeStore;
+  void setSelectedReasoning(String effort, {ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.selectedReasoning = effort;
     }
@@ -128,8 +128,8 @@ mixin ModelStore on AppStateBase {
   }
 
   @override
-  void setSelectedPermission(String p) {
-    final store = _activeStore;
+  void setSelectedPermission(String p, {ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.selectedPermission = p;
     }
@@ -152,19 +152,22 @@ mixin ModelStore on AppStateBase {
   }
 
   @override
-  Future<void> setSelectedProvider(String id) async {
+  Future<void> setSelectedProvider(
+    String id, {
+    ThreadStore? threadStore,
+  }) async {
     // A provider known to be missing its CLI cannot be selected. Ids not in
     // the fetched list are allowed so the selection still works before the
     // provider list has loaded.
     for (final p in _providers) {
       if (p.id == id && !p.isAvailable) return;
     }
-    final store = _activeStore;
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.selectedProvider = id;
     }
     _selectedProvider = id;
-    await ensureModelsFor(id);
+    await ensureModelsFor(id, threadStore: store);
     if (_selectedProvider == id && _modelsProvider == id) {
       if (_models.isNotEmpty) {
         if (!_models.any((m) => m.id == _selectedModel)) {
@@ -173,7 +176,7 @@ mixin ModelStore on AppStateBase {
             store.selectedModel = _selectedModel;
           }
         }
-        _revalidateSelectedReasoning();
+        _revalidateSelectedReasoning(threadStore: store);
         await _saveSelectedProvider(_selectedProvider);
         await _saveSelectedModel(_selectedModel);
         await _saveSelectedReasoning(selectedReasoning);
@@ -182,7 +185,7 @@ mixin ModelStore on AppStateBase {
         if (store != null) {
           store.selectedModel = '';
         }
-        _revalidateSelectedReasoning();
+        _revalidateSelectedReasoning(threadStore: store);
         await _saveSelectedProvider(_selectedProvider);
         await _saveSelectedModel('');
         await _saveSelectedReasoning('');
@@ -195,7 +198,7 @@ mixin ModelStore on AppStateBase {
       if (store != null) {
         store.selectedModel = '';
       }
-      _revalidateSelectedReasoning();
+      _revalidateSelectedReasoning(threadStore: store);
       await _saveSelectedProvider(_selectedProvider);
       await _saveSelectedModel('');
       await _saveSelectedReasoning('');
@@ -208,7 +211,10 @@ mixin ModelStore on AppStateBase {
   /// a stale response for a provider the user already switched away from is
   /// discarded.
   @override
-  Future<void> ensureModelsFor(String providerId) async {
+  Future<void> ensureModelsFor(
+    String providerId, {
+    ThreadStore? threadStore,
+  }) async {
     if (providerId.isEmpty) return;
 
     // A provider whose CLI is missing has no catalog to list. On a
@@ -237,8 +243,8 @@ mixin ModelStore on AppStateBase {
       _models = List.of(cached);
       _modelsProvider = providerId;
       _modelsNode = nodeId ?? '';
-      _revalidateSelectedModel();
-      _revalidateSelectedReasoning();
+      _revalidateSelectedModel(threadStore: threadStore);
+      _revalidateSelectedReasoning(threadStore: threadStore);
       notifyListeners();
       return;
     }
@@ -251,19 +257,19 @@ mixin ModelStore on AppStateBase {
       _models = models;
       _modelsProvider = providerId;
       _modelsNode = nodeId ?? '';
-      _revalidateSelectedModel();
-      _revalidateSelectedReasoning();
+      _revalidateSelectedModel(threadStore: threadStore);
+      _revalidateSelectedReasoning(threadStore: threadStore);
       notifyListeners();
     } catch (_) {
       // Keep the previous list on failure; the provider may be offline.
     }
   }
 
-  void _revalidateSelectedModel() {
-    final selected = selectedModel;
+  void _revalidateSelectedModel({ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
+    final selected = store?.selectedModel ?? _selectedModel;
     if (_models.isEmpty || _models.any((m) => m.id == selected)) return;
     final fallback = _models.first.id;
-    final store = _activeStore;
     if (store != null) {
       store.selectedModel = fallback;
     } else {
@@ -274,7 +280,10 @@ mixin ModelStore on AppStateBase {
   /// Keep the selected reasoning effort inside the model's advertised set.
   /// When the model changes or the catalog first loads, a stale value is
   /// replaced by the model's default (or the first supported level).
-  void _revalidateSelectedReasoning() {
+  void _revalidateSelectedReasoning({ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
+    final selectedModel = store?.selectedModel ?? _selectedModel;
+    final selectedReasoning = store?.selectedReasoning ?? _selectedReasoning;
     ModelInfo? model;
     for (final m in _models) {
       if (m.id == selectedModel) {
@@ -292,7 +301,6 @@ mixin ModelStore on AppStateBase {
       final fallback = model?.defaultReasoningEffort ?? '';
       next = supported.contains(fallback) ? fallback : supported.first;
     }
-    final store = _activeStore;
     if (store != null) {
       store.selectedReasoning = next;
     } else {

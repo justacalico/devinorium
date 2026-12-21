@@ -347,6 +347,29 @@ void main() {
     expect(prefs.getString('devinorium_selected_model'), 'oc-m1');
   });
 
+  test('provider revalidation only touches the scoped thread store', () async {
+    final api = _ProviderApi()
+      ..modelsToReturn = [
+        ModelInfo(id: 'oc-m1', label: 'm1', costTier: 'free', family: 'f'),
+      ];
+    final state = AppState.test(api: api);
+    addTearDown(state.dispose);
+
+    await state.openThread('t1');
+    await state.ensureThreadStoreLoaded('t2');
+    final active = state.threadStoreFor('t1')!;
+    final inactive = state.threadStoreFor('t2')!;
+    active.selectedModel = 'active-model';
+    active.selectedReasoning = 'active-reasoning';
+
+    await state.setSelectedProvider('opencode', threadStore: inactive);
+
+    expect(active.selectedModel, 'active-model');
+    expect(active.selectedReasoning, 'active-reasoning');
+    expect(inactive.selectedProvider, 'opencode');
+    expect(inactive.selectedModel, 'oc-m1');
+  });
+
   test('setSelectedModel persists while a thread is active', () async {
     final api = _ProviderApi()
       ..threadProviderId = 'devin-cli'
@@ -635,10 +658,15 @@ void main() {
       api: api,
       selectedProvider: 'opencode',
       projects: [
-        Project(id: 1, name: 'a', path: '/a', nodeId: 'n1',
-            createdAt: '', updatedAt: ''),
-        Project(id: 2, name: 'b', path: '/b',
-            createdAt: '', updatedAt: ''),
+        Project(
+          id: 1,
+          name: 'a',
+          path: '/a',
+          nodeId: 'n1',
+          createdAt: '',
+          updatedAt: '',
+        ),
+        Project(id: 2, name: 'b', path: '/b', createdAt: '', updatedAt: ''),
       ],
       activeProjectId: 2,
     );

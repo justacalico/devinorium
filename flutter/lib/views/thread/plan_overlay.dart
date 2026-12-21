@@ -6,9 +6,10 @@ class _PlanOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final threadStore = context.read<ThreadStore?>();
     return Selector<AppState, _PlanOverlayModel>(
       selector: (_, state) => _PlanOverlayModel(
-        plan: state.activePlan,
+        plan: threadStore == null ? state.activePlan : threadStore.plan,
         expanded: state.planOverlayExpanded,
         dismissed: state.planOverlayDismissed,
       ),
@@ -16,7 +17,8 @@ class _PlanOverlay extends StatelessWidget {
         plan: model.plan,
         expanded: model.expanded,
         dismissed: model.dismissed,
-        onToggleExpand: () => context.read<AppState>().togglePlanOverlayExpanded(),
+        onToggleExpand: () =>
+            context.read<AppState>().togglePlanOverlayExpanded(),
         onDismiss: () => context.read<AppState>().dismissPlanOverlay(),
       ),
     );

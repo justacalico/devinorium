@@ -13,8 +13,8 @@ mixin MachineRefsStore on AppStateBase {
       _activeStore?.machineReferences ?? _machineReferences;
 
   @override
-  void addMachineReference(MachineReference ref) {
-    final store = _activeStore;
+  void addMachineReference(MachineReference ref, {ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
     final current = store?.machineReferences ?? _machineReferences;
     if (current.any((r) => r.id == ref.id) ||
         current.length >= maxMachineReferences) {
@@ -30,8 +30,8 @@ mixin MachineRefsStore on AppStateBase {
   }
 
   @override
-  void removeMachineReference(int index) {
-    final store = _activeStore;
+  void removeMachineReference(int index, {ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.machineReferences = [...store.machineReferences]..removeAt(index);
     } else {
@@ -41,8 +41,8 @@ mixin MachineRefsStore on AppStateBase {
   }
 
   @override
-  void clearMachineReferences() {
-    final store = _activeStore;
+  void clearMachineReferences({ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.machineReferences = [];
     } else {

@@ -9,10 +9,14 @@ mixin PathRefsStore on AppStateBase {
   List<PathRef> get pathRefs => _activeStore?.pathRefs ?? _pathRefs;
 
   @override
-  void addPathRef(String path, {required bool isDir}) {
+  void addPathRef(
+    String path, {
+    required bool isDir,
+    ThreadStore? threadStore,
+  }) {
     final trimmed = path.trim();
     if (trimmed.isEmpty) return;
-    final store = _activeStore;
+    final store = threadStore ?? _activeStore;
     final current = store?.pathRefs ?? _pathRefs;
     if (current.any((r) => r.path == trimmed)) return;
     final next = [...current, (path: trimmed, isDir: isDir)];
@@ -25,8 +29,8 @@ mixin PathRefsStore on AppStateBase {
   }
 
   @override
-  void removePathRef(int index) {
-    final store = _activeStore;
+  void removePathRef(int index, {ThreadStore? threadStore}) {
+    final store = threadStore ?? _activeStore;
     if (store != null) {
       store.pathRefs = [...store.pathRefs]..removeAt(index);
     } else {

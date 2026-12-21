@@ -32,13 +32,17 @@ class _ModelSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final appL10n = l10n(context);
+    final threadStore = context.read<ThreadStore?>();
     return Selector<AppState, _ModelSelectorData>(
-      selector: (_, s) => (
-        providers: s.providers,
-        models: s.models,
-        selectedProvider: s.selectedProvider,
-        selectedModel: s.selectedModel,
-      ),
+      selector: (_, s) {
+        final store = threadStore;
+        return (
+          providers: s.providers,
+          models: s.models,
+          selectedProvider: store?.selectedProvider ?? s.selectedProvider,
+          selectedModel: store?.selectedModel ?? s.selectedModel,
+        );
+      },
       builder: (context, data, _) {
         final model = _findModel(data.models, data.selectedModel);
         final label = model != null
@@ -54,10 +58,15 @@ class _ModelSelector extends StatelessWidget {
             onTap: enabled
                 ? () {
                     final state = context.read<AppState>();
+                    final store = context.read<ThreadStore?>();
                     showDialog(
                       context: context,
-                      builder: (_) => ChangeNotifierProvider<AppState>.value(
-                        value: state,
+                      builder: (_) => MultiProvider(
+                        providers: [
+                          ChangeNotifierProvider<AppState>.value(value: state),
+                          if (store != null)
+                            Provider<ThreadStore>.value(value: store),
+                        ],
                         child: _ModelSelectorDialog(
                           providerLocked: providerLocked,
                         ),
@@ -121,7 +130,13 @@ class _ModelSelectorDialogState extends State<_ModelSelectorDialog> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final state = context.read<AppState>();
-      unawaited(state.ensureModelsFor(state.selectedProvider));
+      final store = context.read<ThreadStore?>();
+      unawaited(
+        state.ensureModelsFor(
+          store?.selectedProvider ?? state.selectedProvider,
+          threadStore: store,
+        ),
+      );
     });
   }
 
@@ -131,16 +146,20 @@ class _ModelSelectorDialogState extends State<_ModelSelectorDialog> {
     super.dispose();
   }
 
-  void _selectModel(AppState state, ModelInfo model) {
-    state.setSelectedModel(model.id);
-    unawaited(state.saveThreadSettings());
+  void _selectModel(AppState state, ThreadStore? store, ModelInfo model) {
+    state.setSelectedModel(model.id, threadStore: store);
+    unawaited(state.saveThreadSettings(threadStore: store));
     Navigator.of(context).pop();
   }
 
-  void _selectProvider(AppState state, ProviderInfo provider) {
+  void _selectProvider(
+    AppState state,
+    ThreadStore? store,
+    ProviderInfo provider,
+  ) {
     if (widget.providerLocked || !provider.isAvailable) return;
-    unawaited(state.setSelectedProvider(provider.id));
-    unawaited(state.saveThreadSettings());
+    unawaited(state.setSelectedProvider(provider.id, threadStore: store));
+    unawaited(state.saveThreadSettings(threadStore: store));
   }
 
   @override
@@ -148,10 +167,11 @@ class _ModelSelectorDialogState extends State<_ModelSelectorDialog> {
     final theme = Theme.of(context);
     final appL10n = l10n(context);
     final state = context.watch<AppState>();
+    final store = context.read<ThreadStore?>();
     final providers = state.providers;
     final models = state.models;
-    final selectedProvider = state.selectedProvider;
-    final selectedModel = state.selectedModel;
+    final selectedProvider = store?.selectedProvider ?? state.selectedProvider;
+    final selectedModel = store?.selectedModel ?? state.selectedModel;
     ProviderInfo? provider;
     for (final p in providers) {
       if (p.id == selectedProvider) {
@@ -197,7 +217,7 @@ class _ModelSelectorDialogState extends State<_ModelSelectorDialog> {
                         provider: p,
                         selected: p.id == selectedProvider,
                         enabled: !widget.providerLocked && p.isAvailable,
-                        onTap: () => _selectProvider(state, p),
+                        onTap: () => _selectProvider(state, store, p),
                       ),
                   ],
                 ),
@@ -236,7 +256,7 @@ class _ModelSelectorDialogState extends State<_ModelSelectorDialog> {
                                 model: m,
                                 providerName: provider?.name ?? '',
                                 selected: selected,
-                                onTap: () => _selectModel(state, m),
+                                onTap: () => _selectModel(state, store, m),
                               );
                             },
                           ),

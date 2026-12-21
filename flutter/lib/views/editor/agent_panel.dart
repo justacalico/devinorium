@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/app_state.dart';
+import '../../state/thread_store.dart';
 import '../thread_page.dart';
 
 class AgentPanel extends StatelessWidget {
@@ -27,7 +28,22 @@ class AgentPanel extends StatelessWidget {
                 terminalOpen: terminalStore.open,
               ),
               const Divider(height: 1),
-              const Expanded(child: ChatView()),
+              Expanded(
+                child: Selector<AppState, ThreadStore?>(
+                  selector: (_, s) => s.activeThreadStore,
+                  builder: (context, store, _) {
+                    if (store == null) {
+                      return Center(
+                        child: Text(l10n(context).selectOrCreateThread),
+                      );
+                    }
+                    return Provider<ThreadStore>.value(
+                      value: store,
+                      child: const ChatView(),
+                    );
+                  },
+                ),
+              ),
             ],
           ),
         );

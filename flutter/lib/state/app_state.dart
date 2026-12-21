@@ -255,8 +255,7 @@ class AppState extends AppStateBase
     MultiWindowStore? multiWindow,
     EditorLauncher? editorLauncher,
   }) : multiServerState = multiServerState ?? MultiServerState(),
-       localServerManager =
-           localServerManager ?? LocalServerManager.disabled(),
+       localServerManager = localServerManager ?? LocalServerManager.disabled(),
        editorLauncher = editorLauncher ?? sharedEditorLauncher {
     this.multiServerState.addListener(notifyListeners);
     this.localServerManager.onExit = _onLocalServerExit;
@@ -433,18 +432,12 @@ class AppState extends AppStateBase
   void _setActiveStore(ThreadStore? store) {
     if (_activeStore == store) return;
     final old = _activeStore;
-    // A send cancelled by the switch may still land server-side; check the
-    // persisted tail instead of blindly restoring a draft for a message
-    // that already went out. Started before the callbacks detach because
-    // the resync refuses to run once onStateChanged is cleared.
-    unawaited(old?.abortPendingSend());
-    old?.onStateChanged = null;
-    old?.onThreadUpdated = null;
-    old?.onRunFinished = null;
-    old?.onAgentEditedFiles = null;
-    old?.onThreadsListRefresh = null;
-    old?.cancelStream();
-    old?.clearStreamingState();
+    final oldVisible = old != null && _visibleThreadIds.contains(old.threadId);
+    if (!oldVisible) {
+      unawaited(old?.abortPendingSend());
+      old?.cancelStream();
+      old?.clearStreamingState();
+    }
     _activeStore = store;
     _activeThreadId = store?.threadId;
     _planOverlayVisible = false;
@@ -457,7 +450,6 @@ class AppState extends AppStateBase
     }
     // Keep _planOverlayExpanded and _planOverlayUserDismissed as user
     // preferences so they survive thread switches and app restarts.
-    store?.onStateChanged = _onThreadStoreChanged;
     if (store != null) _configureStore(store);
     if (store != null) {
       // Text typed while the thread was still loading went to the global
@@ -484,10 +476,10 @@ class AppState extends AppStateBase
   }
 
   @override
-  void _onThreadStoreChanged() {
-    final store = _activeStore;
-    if (store == null) return;
-    _syncFromActiveStore();
+  void _onThreadStoreChanged(ThreadStore changed) {
+    if (identical(changed, _activeStore)) {
+      _syncFromActiveStore();
+    }
     notifyListeners();
   }
 
@@ -531,6 +523,7 @@ class AppState extends AppStateBase
 
   void _configureStore(ThreadStore store) {
     final id = store.threadId;
+    store.onStateChanged = () => _onThreadStoreChanged(store);
     // Resolve the draft key now so a late restore fired while a server
     // switch is in flight cannot land under the new server's namespace.
     final draftKey = _draftKey(id);
@@ -589,6 +582,7 @@ class AppState extends AppStateBase
     String id, {
     int? projectId,
     ThreadDetail? detail,
+    ThreadStoreStatus? status,
     StreamingSnapshot? streaming,
     String? composerText,
     List<({String filename, String mime, Uint8List bytes})>? attachments,
@@ -606,6 +600,7 @@ class AppState extends AppStateBase
       threadId: id,
       projectId: projectId ?? _activeProjectId ?? 0,
       detail: detail != null ? AsyncValue.ready(detail) : null,
+      status: status,
       streaming: streaming,
       // An empty or missing in-memory draft falls back to the persisted one
       // so text left unsent before a restart comes back on first open.
@@ -623,6 +618,7 @@ class AppState extends AppStateBase
       selectedProvider: selectedProvider,
     );
     store.onAuthFailure = () => unawaited(_routeToLogin());
+    _configureStore(store);
     return store;
   }
 }

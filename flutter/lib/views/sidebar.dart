@@ -7,8 +7,10 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../api/api_service.dart';
+import '../layout/thread_dock_store.dart';
 import '../l10n/l10n.dart';
 import '../models/models.dart';
+import '../models/thread_drag.dart';
 import '../servers/server_profile.dart';
 import '../services/window_actions.dart';
 import '../state/app_state.dart';
