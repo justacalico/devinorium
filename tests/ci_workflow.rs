@@ -20,6 +20,16 @@ fn apple_targets_are_consolidated_on_pinned_macos_runner() {
 }
 
 #[test]
+fn clock_constraint_accepts_the_ci_flutter_test_pin() {
+    let pubspec = fs::read_to_string("flutter/pubspec.yaml").expect("failed to read pubspec");
+    let constraint = pubspec
+        .lines()
+        .find_map(|line| line.strip_prefix("  clock: "))
+        .expect("missing clock dependency");
+    assert_eq!(constraint, "^1.1.2");
+}
+
+#[test]
 fn builds_start_immediately_but_releases_still_require_verification() {
     let workflow = ci_contents();
     assert!(workflow.contains("needs: [setup]"));
