@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.124.1 - 2026-12-21
+#### Bug Fixes
+- 隐藏项目会话页的服务器下拉框 - (e4a7e91) - HttpAnimations
+
+- - -
+
 ## v0.124.0 - 2026-12-21
 #### Features
 - 移除代理网页访问开关 - (729fdda) - HttpAnimations
