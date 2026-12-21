@@ -394,6 +394,12 @@ class _SidebarState extends State<Sidebar> {
               final filesOpen = !isSettings && model.filesPanelOpen;
               final gitOpen = !isSettings && model.gitPanelOpen;
               final reviewOpen = !isSettings && model.reviewPanelOpen;
+              final projectThreadsOpen =
+                  !isSettings &&
+                  !filesOpen &&
+                  !gitOpen &&
+                  !reviewOpen &&
+                  model.browsingProjectId != null;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -402,7 +408,7 @@ class _SidebarState extends State<Sidebar> {
                   if (!isSettings && model.contextProject != null)
                     _ProjectContext(project: model.contextProject!),
                   if (!isSettings) const _ModeSwitch(),
-                  const _ServerSwitcher(),
+                  if (!projectThreadsOpen) const _ServerSwitcher(),
                   if (!isSettings && !filesOpen && !gitOpen && !reviewOpen)
                     _SearchField(
                       controller: _searchController,

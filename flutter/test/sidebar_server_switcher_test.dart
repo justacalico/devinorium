@@ -16,8 +16,14 @@ import 'package:flutter_test/flutter_test.dart';
 class _FakeAppState extends AppState {
   String? switchedTo;
 
-  _FakeAppState({required MultiServerState multi, super.user})
-      : super.test(multiServerState: multi, projects: const []);
+  _FakeAppState({
+    required MultiServerState multi,
+    super.user,
+    super.projects,
+    super.threads,
+    super.activeProjectId,
+    super.activeThreadId,
+  }) : super.test(multiServerState: multi);
 
   @override
   Future<void> switchServer(String serverId) async {
@@ -144,6 +150,48 @@ void main() {
     expect(find.text('home'), findsOneWidget);
     expect(find.byIcon(Icons.cloud_outlined), findsOneWidget);
     expect(find.byIcon(Icons.expand_more), findsOneWidget);
+  });
+
+  testWidgets('Server switcher is hidden inside a project thread list', (
+    tester,
+  ) async {
+    final state = _FakeAppState(
+      multi: _twoServerState(),
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+      ],
+      threads: [
+        Thread(
+          id: 'a',
+          title: 'My thread',
+          projectId: 1,
+          model: '',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ],
+      activeProjectId: 1,
+      activeThreadId: 'a',
+    );
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+
+    expect(find.text('THREADS'), findsOneWidget);
+    expect(find.text('home'), findsNothing);
+    expect(find.byIcon(Icons.cloud_outlined), findsNothing);
+    expect(find.byIcon(Icons.expand_more), findsNothing);
   });
 
   testWidgets('Server switcher menu lists all servers and switches active', (
