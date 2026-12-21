@@ -6,14 +6,12 @@ on:
     tags: ['v*']
   pull_request:
     branches: [main]
-  schedule:
-    - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
       build_all:
         description: 'Build all targets (server, server-linux-arm64, server-windows, server-windows-arm64, android, linux, linux-arm64, windows, windows-arm64, apple)'
         type: boolean
-        default: true
+        default: false
       create_release:
         description: 'Create a versioned release from this build'
         type: boolean
@@ -62,7 +60,12 @@ jobs:
           BUILD_DATE=$(date +%Y-%m-%d)
           if [ -n "${{ inputs.build_all }}" ]; then
             BUILD_ALL="${{ inputs.build_all }}"
+          elif [[ "${{ github.ref }}" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            BUILD_ALL="true"
           else
+            BUILD_ALL="false"
+          fi
+          if [ "${{ inputs.create_release }}" = "true" ]; then
             BUILD_ALL="true"
           fi
           if [ "$BUILD_ALL" = "true" ]; then
@@ -479,7 +482,7 @@ jobs:
     name: Nightly release
     runs-on: ubuntu-latest
     needs: [setup, build, verify-backend, verify-frontend]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs['verify-backend'].result == 'success' && needs['verify-frontend'].result == 'success' && needs.setup.outputs.build_all == 'true' && github.ref == 'refs/heads/main' && inputs.merge_request_id == '' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.create_release == false || inputs.create_release == 'false'))) }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs['verify-backend'].result == 'success' && needs['verify-frontend'].result == 'success' && needs.setup.outputs.build_all == 'true' && github.ref == 'refs/heads/main' && inputs.merge_request_id == '' && (github.event_name == 'workflow_dispatch' && (inputs.create_release == false || inputs.create_release == 'false')) }}
     permissions:
       contents: write
     concurrency:

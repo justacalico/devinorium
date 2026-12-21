@@ -22,6 +22,37 @@ void main() {
     expect(contents, contains('run: bash scripts/build-apple-ci.sh'));
   });
 
+  test('Full platform builds are limited to version releases', () {
+    final workflow = File('../.github/workflows/build.yml').readAsStringSync();
+    expect(workflow, contains('        default: false\n      create_release:'));
+    expect(
+      workflow,
+      contains(
+        r'elif [[ "${{ github.ref }}" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then',
+      ),
+    );
+    expect(
+      workflow,
+      contains(r'if [ "${{ inputs.create_release }}" = "true" ]; then'),
+    );
+    expect(workflow, isNot(contains('schedule:')));
+    expect(workflow, isNot(contains('cron:')));
+  });
+
+  test('Merge request pipelines only build the server target', () {
+    final gitlab = File('../.gitlab-ci.yml').readAsStringSync();
+    expect(
+      gitlab,
+      contains(
+        r'bash scripts/trigger-github-build.sh "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" false false "$CI_COMMIT_SHA"',
+      ),
+    );
+    final trigger = File(
+      '../scripts/trigger-github-build.sh',
+    ).readAsStringSync();
+    expect(trigger, contains(r'BUILD_ALL="${2:-false}"'));
+  });
+
   test('Builds start immediately but releases still require verification', () {
     final contents = ciContents();
     expect(contents, contains('needs: [setup]'));

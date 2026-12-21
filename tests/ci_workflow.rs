@@ -68,6 +68,30 @@ fn frontend_ci_uploads_golden_failure_output() {
 }
 
 #[test]
+fn full_platform_builds_are_limited_to_version_releases() {
+    let workflow =
+        fs::read_to_string(".github/workflows/build.yml").expect("failed to read workflow");
+    assert!(workflow.contains("        default: false\n      create_release:"));
+    assert!(workflow.contains(
+        r#"elif [[ "${{ github.ref }}" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then"#
+    ));
+    assert!(workflow.contains(r#"if [ "${{ inputs.create_release }}" = "true" ]; then"#));
+    assert!(!workflow.contains("schedule:"));
+    assert!(!workflow.contains("cron:"));
+}
+
+#[test]
+fn merge_request_pipelines_only_build_the_server_target() {
+    let gitlab = fs::read_to_string(".gitlab-ci.yml").expect("failed to read GitLab CI");
+    assert!(gitlab.contains(
+        r#"bash scripts/trigger-github-build.sh "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" false false "$CI_COMMIT_SHA""#
+    ));
+    let trigger = fs::read_to_string("scripts/trigger-github-build.sh")
+        .expect("failed to read GitHub trigger script");
+    assert!(trigger.contains(r#"BUILD_ALL="${2:-false}""#));
+}
+
+#[test]
 fn builds_start_immediately_but_releases_still_require_verification() {
     let workflow = ci_contents();
     assert!(workflow.contains("needs: [setup]"));
