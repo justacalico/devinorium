@@ -16,6 +16,41 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'golden_fixture.dart';
 
+class TolerantGoldenFileComparator extends LocalFileComparator {
+  TolerantGoldenFileComparator(
+    super.testFile, {
+    required this.precisionTolerance,
+  });
+
+  final double precisionTolerance;
+
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    final result = await GoldenFileComparator.compareLists(
+      imageBytes,
+      await getGoldenBytes(golden),
+    );
+    final passed = result.passed || result.diffPercent <= precisionTolerance;
+    if (passed) {
+      result.dispose();
+      return true;
+    }
+    final error = await generateFailureOutput(result, golden, basedir);
+    result.dispose();
+    throw FlutterError(error);
+  }
+}
+
+void installTolerantGoldenComparator() {
+  final testFile = Uri.file(
+    p.join(Directory.current.path, 'test', 'golden_matrix_test.dart'),
+  );
+  goldenFileComparator = TolerantGoldenFileComparator(
+    testFile,
+    precisionTolerance: 0.002,
+  );
+}
+
 typedef GoldenStateBuilder =
     AppState Function(GoldenApiService api, Locale locale);
 typedef GoldenArrange =

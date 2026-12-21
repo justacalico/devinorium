@@ -32,7 +32,7 @@ permissions:
   actions: read
 
 env:
-  FLUTTER_VERSION: "3.44.9"
+  FLUTTER_VERSION: "3.47.7"
   RUST_VERSION: "1.88.0"
 
 concurrency:
@@ -150,6 +150,14 @@ jobs:
           flutter pub get
           flutter analyze --no-pub
           xvfb-run -a flutter test --no-pub
+
+      - name: Upload golden test failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-test-failures
+          path: flutter/test/failures
+          if-no-files-found: ignore
 
   build:
     name: Build ${{ matrix.target }}

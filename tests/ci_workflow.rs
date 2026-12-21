@@ -30,6 +30,44 @@ fn clock_constraint_accepts_the_ci_flutter_test_pin() {
 }
 
 #[test]
+fn flutter_version_is_consistent_across_ci_and_aur_packages() {
+    let workflow =
+        fs::read_to_string(".github/workflows/build.yml").expect("failed to read workflow");
+    let version = workflow
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("FLUTTER_VERSION: "))
+        .map(|line| line.trim_matches('"'))
+        .next()
+        .expect("missing Flutter version");
+
+    for entry in fs::read_dir("packaging/aur").expect("failed to read AUR packages") {
+        let pkgbuild = entry.unwrap().path().join("PKGBUILD");
+        if !pkgbuild.exists() {
+            continue;
+        }
+        let contents = fs::read_to_string(&pkgbuild).expect("failed to read PKGBUILD");
+        let package_version = contents
+            .lines()
+            .find_map(|line| line.strip_prefix("_flutterver="))
+            .unwrap_or_else(|| panic!("missing Flutter version in {}", pkgbuild.display()));
+        assert_eq!(
+            package_version,
+            version,
+            "Flutter version mismatch in {}",
+            pkgbuild.display()
+        );
+    }
+}
+
+#[test]
+fn frontend_ci_uploads_golden_failure_output() {
+    let workflow = ci_contents();
+    assert!(workflow.contains("name: golden-test-failures"));
+    assert!(workflow.contains("path: flutter/test/failures"));
+    assert!(workflow.contains("if-no-files-found: ignore"));
+}
+
+#[test]
 fn builds_start_immediately_but_releases_still_require_verification() {
     let workflow = ci_contents();
     assert!(workflow.contains("needs: [setup]"));

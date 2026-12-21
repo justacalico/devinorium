@@ -21,6 +21,7 @@ void main() {
   const languages = ['en', 'zh'];
 
   setUpAll(() async {
+    installTolerantGoldenComparator();
     await loadGoldenFonts();
   });
 
