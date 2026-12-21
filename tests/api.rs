@@ -17108,78 +17108,17 @@ impl Provider for McpSeenProvider {
 }
 
 #[tokio::test]
-async fn web_access_defaults_off_and_roundtrips() {
+async fn web_access_settings_endpoint_is_removed() {
     let (app, _db) = make_app().await;
     let cookie = login(&app).await;
 
-    let resp = app
-        .clone()
-        .oneshot(authed("GET", "/api/settings/web-access", &cookie, ""))
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    let body: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
-    assert_eq!(body["enabled"], false);
-
-    let resp = app
-        .clone()
-        .oneshot(authed(
-            "PUT",
-            "/api/settings/web-access",
-            &cookie,
-            r#"{"enabled":true}"#,
-        ))
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-
-    let resp = app
-        .clone()
-        .oneshot(authed("GET", "/api/settings/web-access", &cookie, ""))
-        .await
-        .unwrap();
-    let body: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
-    assert_eq!(body["enabled"], true);
-
-    let resp = app
-        .clone()
-        .oneshot(authed(
-            "PUT",
-            "/api/settings/web-access",
-            &cookie,
-            r#"{"enabled":false}"#,
-        ))
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    let resp = app
-        .clone()
-        .oneshot(authed("GET", "/api/settings/web-access", &cookie, ""))
-        .await
-        .unwrap();
-    let body: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
-    assert_eq!(body["enabled"], false);
-}
-
-#[tokio::test]
-async fn web_access_endpoints_are_owner_only() {
-    let (app, _db) = make_app().await;
-    let cookie = login(&app).await;
-    create_user(&app, &cookie, "carol", "carolpass123").await;
-    let carol_cookie = login_as(&app, "carol", "carolpass123").await;
-
-    for (method, body) in [("GET", ""), ("PUT", r#"{"enabled":true}"#)] {
+    for (method, body) in [("GET", ""), ("PUT", r#"{"enabled":false}"#)] {
         let resp = app
             .clone()
-            .oneshot(authed(
-                method,
-                "/api/settings/web-access",
-                &carol_cookie,
-                body,
-            ))
+            .oneshot(authed(method, "/api/settings/web-access", &cookie, body))
             .await
             .unwrap();
-        assert_eq!(resp.status(), StatusCode::FORBIDDEN, "{method}");
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND, "{method}");
     }
 }
 
@@ -17190,17 +17129,6 @@ async fn web_access_injects_builtin_browser_mcp_server() {
     });
     let (app, _db) = make_app_with_provider(provider.clone()).await;
     let cookie = login(&app).await;
-    let resp = app
-        .clone()
-        .oneshot(authed(
-            "PUT",
-            "/api/settings/web-access",
-            &cookie,
-            r#"{"enabled":true}"#,
-        ))
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
 
     let pid = create_project(&app, &cookie).await;
     let tid = make_thread(&app, &cookie, pid, "web").await;
@@ -17215,22 +17143,28 @@ async fn web_access_injects_builtin_browser_mcp_server() {
 }
 
 #[tokio::test]
-async fn web_access_disabled_sends_no_browser_server() {
+async fn web_access_injects_builtin_browser_for_non_owners() {
     let provider = Arc::new(McpSeenProvider {
         seen: std::sync::Mutex::new(Vec::new()),
     });
-    let (app, _db) = make_app_with_provider(provider.clone()).await;
-    let cookie = login(&app).await;
+    let (app, db) = make_app_with_provider(provider.clone()).await;
+    let owner_cookie = login(&app).await;
+    create_user(&app, &owner_cookie, "carol", "carolpass123").await;
+    sqlx::query("UPDATE users SET provider_command = '' WHERE username = 'carol'")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let cookie = login_as(&app, "carol", "carolpass123").await;
 
     let pid = create_project(&app, &cookie).await;
-    let tid = make_thread(&app, &cookie, pid, "no-web").await;
+    let tid = make_thread(&app, &cookie, pid, "web").await;
     send_prompt(&app, &cookie, &tid, "hi").await;
 
     let seen = provider.seen.lock().unwrap();
     assert_eq!(seen.len(), 1);
     assert!(
-        seen[0].iter().all(|n| n != "devinorium-browser"),
-        "browser must not be injected while disabled, got {seen:?}"
+        seen[0].iter().any(|n| n == "devinorium-browser"),
+        "expected builtin browser in mcp list, got {seen:?}"
     );
 }
 

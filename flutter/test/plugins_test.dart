@@ -312,8 +312,8 @@ void main() {
     );
 
     // Owner order: account, providers, personalization, git, directories,
-    // manage, about, servers, usage, audit, mcp, webAccess, plugins.
-    const pluginsTopicIndex = 12;
+    // manage, about, servers, usage, audit, mcp, plugins.
+    const pluginsTopicIndex = 11;
 
     testWidgets('lists plugins with contents summary', (tester) async {
       bigSurface(tester);

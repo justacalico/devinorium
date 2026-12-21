@@ -67,10 +67,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
   }
 
   void _syncFeed(AppState state) {
-    final threadId =
-        widget.store.open && state.webAccessEnabled
-            ? state.activeThreadId
-            : null;
+    final threadId = widget.store.open ? state.activeThreadId : null;
     if (threadId == _feedThreadId) return;
     _feedThreadId = threadId;
     _connectGen++;
@@ -91,12 +88,10 @@ class _BrowserPanelState extends State<BrowserPanel> {
   @override
   Widget build(BuildContext context) {
     final state = context.read<AppState>();
-    // Selecting here rebuilds when the thread or web-access flag changes;
-    // the ListenableBuilder below covers open/height changes. The socket
-    // sync runs inside the builder so either path re-keys the feed.
-    context.select<AppState, (String?, bool)>(
-      (s) => (s.activeThreadId, s.webAccessEnabled),
-    );
+    // Selecting here rebuilds when the thread changes; the
+    // ListenableBuilder below covers open/height changes. The socket sync
+    // runs inside the builder so either path re-keys the feed.
+    context.select<AppState, String?>((s) => s.activeThreadId);
 
     return ListenableBuilder(
       listenable: widget.store,
@@ -106,7 +101,6 @@ class _BrowserPanelState extends State<BrowserPanel> {
         if (widget.fitted) {
           return _FeedView(
             feed: _feed,
-            webAccessEnabled: state.webAccessEnabled,
             onClose: widget.onClose ?? () => widget.store.setOpen(false),
           );
         }
@@ -132,7 +126,6 @@ class _BrowserPanelState extends State<BrowserPanel> {
                   Expanded(
                     child: _FeedView(
                       feed: _feed,
-                      webAccessEnabled: state.webAccessEnabled,
                       onClose:
                           widget.onClose ?? () => widget.store.setOpen(false),
                     ),
@@ -148,24 +141,13 @@ class _BrowserPanelState extends State<BrowserPanel> {
 }
 
 class _FeedView extends StatelessWidget {
-  const _FeedView({
-    required this.feed,
-    required this.webAccessEnabled,
-    required this.onClose,
-  });
+  const _FeedView({required this.feed, required this.onClose});
 
   final BrowserFeedClient? feed;
-  final bool webAccessEnabled;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
-    if (!webAccessEnabled) {
-      return _Chrome(
-        onClose: onClose,
-        child: _Empty(text: l10n(context).browserWebAccessOff),
-      );
-    }
     final feed = this.feed;
     if (feed == null) {
       return _Chrome(onClose: onClose, child: _Empty(text: l10n(context).browserEmpty));

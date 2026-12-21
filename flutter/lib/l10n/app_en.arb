@@ -1688,18 +1688,6 @@
   "@mcpServers": {
     "description": "Settings topic and section title for MCP servers"
   },
-  "webAccess": "Web access",
-  "@webAccess": {
-    "description": "Settings topic and section title for the agent web browser"
-  },
-  "webAccessDescription": "Let agents drive a headless Chromium on this server when a run starts: open URLs, click, type, scroll, take screenshots and read the page. It runs where the agent runs (this server or a paired node), not on this device.",
-  "@webAccessDescription": {
-    "description": "Explanation shown above the web access toggle"
-  },
-  "webAccessToggle": "Allow agents to use the web",
-  "@webAccessToggle": {
-    "description": "Label of the switch that enables the agent web browser"
-  },
   "plugins": "Plugins",
   "@plugins": {
     "description": "Settings topic and section title for plugins"
@@ -1950,10 +1938,6 @@
   "browserEmpty": "The agent's browser shows up here while it browses.",
   "@browserEmpty": {
     "description": "Empty state in the browser panel when no browser session is live"
-  },
-  "browserWebAccessOff": "Web access is off. Enable it in Settings to watch the agent browse.",
-  "@browserWebAccessOff": {
-    "description": "Empty state in the browser panel when web access is disabled"
   },
   "browserHide": "Hide browser",
   "@browserHide": {

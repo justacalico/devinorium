@@ -1619,18 +1619,6 @@
   "@mcpServers": {
     "description": "Settings topic and section title for MCP servers"
   },
-  "webAccess": "网页访问",
-  "@webAccess": {
-    "description": "Settings topic and section title for the agent web browser"
-  },
-  "webAccessDescription": "允许代理在运行开始时使用本服务器上的无头 Chromium：打开网址、点击、输入、滚动、截图和读取页面内容。浏览器运行在代理所在机器（本服务器或已配对节点），而不是本设备上。",
-  "@webAccessDescription": {
-    "description": "Explanation shown above the web access toggle"
-  },
-  "webAccessToggle": "允许代理访问网页",
-  "@webAccessToggle": {
-    "description": "Label of the switch that enables the agent web browser"
-  },
   "plugins": "插件",
   "@plugins": {
     "description": "Settings topic and section title for plugins"
@@ -1881,10 +1869,6 @@
   "browserEmpty": "代理使用浏览器时，画面会显示在这里。",
   "@browserEmpty": {
     "description": "Empty state in the browser panel when no browser session is live"
-  },
-  "browserWebAccessOff": "网页访问已关闭，请在设置中开启后可查看代理浏览器。",
-  "@browserWebAccessOff": {
-    "description": "Empty state in the browser panel when web access is disabled"
   },
   "browserHide": "隐藏浏览器",
   "@browserHide": {

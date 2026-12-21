@@ -364,9 +364,6 @@ dev_dependencies:
   Future<List<McpServerConfig>> mcpServers() async => goldenMcpServers;
 
   @override
-  Future<bool> webAccess() async => true;
-
-  @override
   Future<List<PluginInfo>> plugins({String? cwd}) async => const [
     PluginInfo(
       name: 'release-tools',

@@ -17,7 +17,6 @@ enum SettingsTopic {
   servers,
   mcp,
   plugins,
-  webAccess,
 }
 
 /// Sidebar topic order; `git`, `manage` and `audit` are owner-only.
@@ -37,7 +36,6 @@ List<SettingsTopic> settingsTopicOrder(bool isOwner) {
     // New topics go last so existing topic positions do not shift.
     if (isOwner) SettingsTopic.audit,
     if (isOwner) SettingsTopic.mcp,
-    if (isOwner) SettingsTopic.webAccess,
     if (isOwner) SettingsTopic.plugins,
   ];
 }
@@ -110,11 +108,6 @@ List<({SettingsTopic topic, IconData icon, String label})> settingsTopics(
             topic: topic,
             icon: Icons.extension_outlined,
             label: l.plugins,
-          ),
-        SettingsTopic.webAccess => (
-            topic: topic,
-            icon: Icons.travel_explore_outlined,
-            label: l.webAccess,
           ),
       },
   ];

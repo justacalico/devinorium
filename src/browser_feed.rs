@@ -2,8 +2,8 @@
 //!
 //! The flow is browser-mcp -> server -> frontend:
 //!
-//! - A run with web access enabled gives the builtin browser MCP server two
-//!   env vars, [`FEED_URL_ENV`] and [`FEED_TOKEN_ENV`]. The spawned
+//! - Every run gives the builtin browser MCP server two env vars,
+//!   [`FEED_URL_ENV`] and [`FEED_TOKEN_ENV`]. The spawned
 //!   `devinorium browser-mcp` reads them and POSTs viewport snapshots back
 //!   to whichever devinorium process executes the run (hub or satellite).
 //! - That process keeps one [`BrowserFeed`] per thread: `publish` stores the
