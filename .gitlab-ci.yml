@@ -2,7 +2,7 @@ spec:
   inputs:
     build_all:
       type: boolean
-      default: true
+      default: false
       description: 'Build all targets (server, server-linux-arm64, server-windows, server-windows-arm64, android, linux, linux-arm64, windows, windows-arm64, apple)'
     create_release:
       type: boolean
@@ -113,7 +113,7 @@ github-mr-build:
     - apk add --no-cache bash curl jq git github-cli openssh-client
     - sh scripts/setup-ssh-key.sh GITHUB_SSH_PRIVATE_KEY github.com
   script:
-    - bash scripts/trigger-github-build.sh "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" true false "$CI_COMMIT_SHA"
+    - bash scripts/trigger-github-build.sh "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" false false "$CI_COMMIT_SHA"
 
 auto-release:
   stage: release

@@ -9,7 +9,7 @@ REPO="justacalico/devinorium"
 WORKFLOW="build.yml"
 
 REF="${1:-main}"
-BUILD_ALL="${2:-true}"
+BUILD_ALL="${2:-false}"
 CREATE_RELEASE="${3:-false}"
 PUSH_REF="${4:-HEAD}"
 
