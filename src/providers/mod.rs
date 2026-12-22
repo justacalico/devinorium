@@ -1,21 +1,21 @@
 //! AI provider abstraction.
 //!
 //! Devinorium talks to AI backends through a single [`Provider`] trait. The
-//! built-in providers drive CLIs through the Agent Client Protocol ([`acp`]):
-//! the Devin CLI (`devin acp`), OpenCode (`opencode acp`), Grok Code
-//! (`grok agent stdio`), and the Gemini CLI (`gemini --experimental-acp`).
-//! Adding a new provider is a two-step change:
+//! built-in drivers drive CLIs through the Agent Client Protocol ([`acp`]) or
+//! Codex's app-server protocol. Users configure runtime instances of those
+//! drivers; custom ACP agents use the generic driver without another
+//! compile-time provider identity.
 //!
-//! 1. **Create one new file** `src/providers/<name>.rs` implementing [`Provider`]
-//!    (or a new [`acp::AgentKind`] variant when the agent speaks ACP).
-//! 2. **Edit the registry** below — add a match arm in [`build_provider`]
-//!    (and the id to [`available_providers`]).
-//!
-//! See [`docs/providers.md`] for a walkthrough.
+//! Adding a new driver means implementing [`Provider`] (or adding an
+//! [`acp::AgentKind`] variant when the agent speaks ACP), registering its
+//! metadata in [`drivers`], and teaching [`build_launch_provider`] how to
+//! construct it.
 
 pub mod acp;
 pub mod ask;
 pub mod codex;
+pub mod drivers;
+pub mod instances;
 pub mod parts;
 pub mod remote;
 pub mod status;
@@ -266,16 +266,25 @@ pub struct ProviderInfo {
 }
 
 /// Metadata about a model the provider offers.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModelInfo {
+    #[serde(default)]
     pub id: String,
+    #[serde(default)]
     pub label: String,
+    #[serde(default)]
     pub cost_tier: String,
+    #[serde(default)]
     pub family: String,
+    #[serde(default)]
     pub cost_summary: String,
+    #[serde(default)]
     pub max_context_tokens: u64,
+    #[serde(default)]
     pub max_output_tokens: u64,
+    #[serde(default)]
     pub is_new: bool,
+    #[serde(default)]
     pub is_beta: bool,
     /// The reasoning effort the provider suggests when the user has not
     /// picked one. `None` means the model does not expose reasoning levels.
@@ -443,6 +452,34 @@ pub fn title_from_prompt(prompt: &str) -> String {
     }
 }
 
+/// Fully resolved launch configuration for one provider instance.
+#[derive(Debug, Clone)]
+pub struct ProviderLaunch {
+    pub instance_id: String,
+    pub driver: String,
+    pub display_name: String,
+    pub command_path: String,
+    pub command_args: Vec<String>,
+    pub env: Vec<(String, String)>,
+    pub custom_models: Vec<ModelInfo>,
+    pub default_model: String,
+}
+
+impl ProviderLaunch {
+    pub fn from_instance(instance: &instances::ProviderInstance, default_model: String) -> Self {
+        Self {
+            instance_id: instance.id.clone(),
+            driver: instance.driver.clone(),
+            display_name: instance.display_name.clone(),
+            command_path: instance.command_path.clone(),
+            command_args: instance.command_args.clone(),
+            env: instance.process_env(),
+            custom_models: instance.custom_models.clone(),
+            default_model,
+        }
+    }
+}
+
 /// Configuration passed to [`build_provider`].
 #[derive(Debug, Clone)]
 pub struct ProviderConfig {
@@ -502,24 +539,57 @@ pub fn provider_name(id: &str) -> Option<&'static str> {
 ///
 /// **When adding a provider, add one match arm here.**
 pub fn build_provider(cfg: ProviderConfig) -> anyhow::Result<Box<dyn Provider>> {
-    if cfg.id == codex::PROVIDER_ID {
-        return Ok(Box::new(codex::CodexProvider::new(
-            cfg.command,
-            cfg.default_model,
+    let launch = instances::legacy_instance(cfg.id.as_str(), cfg.command, cfg.default_model)
+        .ok_or_else(|| anyhow::anyhow!("unknown provider: {}", cfg.id))?;
+    build_launch_provider(launch)
+}
+
+/// Construct a provider from a fully-resolved instance launch document.
+pub fn build_launch_provider(launch: ProviderLaunch) -> anyhow::Result<Box<dyn Provider>> {
+    if launch.driver == drivers::DRIVER_CODEX {
+        return Ok(Box::new(codex::CodexProvider::with_environment(
+            launch.command_path,
+            launch.default_model,
+            launch.command_args,
+            launch.env,
+            launch.custom_models,
+            launch.instance_id,
+            launch.display_name,
         )));
     }
-    let kind = match cfg.id.as_str() {
-        "devin-cli" => acp::AgentKind::Devin,
-        "opencode" => acp::AgentKind::Opencode,
-        "grok" => acp::AgentKind::Grok,
-        "gemini" => acp::AgentKind::Gemini,
-        other => anyhow::bail!("unknown provider: {other}"),
+    let kind = match launch.driver.as_str() {
+        drivers::DRIVER_DEVIN => acp::AgentKind::Devin,
+        drivers::DRIVER_OPENCODE => acp::AgentKind::Opencode,
+        drivers::DRIVER_GROK => acp::AgentKind::Grok,
+        drivers::DRIVER_GEMINI => acp::AgentKind::Gemini,
+        drivers::DRIVER_ACP => acp::AgentKind::Generic,
+        other => anyhow::bail!("unknown provider driver: {other}"),
     };
-    Ok(Box::new(acp::AcpProvider::new(
+    Ok(Box::new(acp::AcpProvider::with_launch(
         kind,
-        cfg.command.clone(),
-        cfg.default_model.clone(),
+        launch.command_path,
+        launch.command_args,
+        launch.env,
+        launch.custom_models,
+        launch.instance_id,
+        launch.display_name,
+        launch.default_model,
     )))
+}
+
+pub async fn build_instance_provider(
+    db: &crate::db::Db,
+    instance_id: &str,
+    default_model: String,
+) -> anyhow::Result<Option<Box<dyn Provider>>> {
+    let Some(instance) = instances::resolve(db, instance_id).await? else {
+        return Ok(None);
+    };
+    instance.validate()?;
+    Ok(Some(build_launch_provider(ProviderLaunch::from_instance(
+        &instance,
+        default_model,
+    ))?))
 }
 
 #[cfg(test)]

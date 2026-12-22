@@ -22,6 +22,7 @@ pub mod messages;
 pub mod plans;
 pub mod project_groups;
 pub mod projects;
+pub mod provider_instances;
 pub mod push;
 pub mod server_settings;
 pub mod sessions;
@@ -93,6 +94,9 @@ impl Db {
             .await
             .context("running migrations")?;
 
+        let db = Self { pool };
+        provider_instances::migrate_legacy_provider_commands(&db).await?;
+
         // The db holds node tokens, machine credentials, push keys and TOTP
         // secrets in plaintext; keep the file owner-only. WAL companions
         // carry the same data and get the same treatment when present.
@@ -108,7 +112,7 @@ impl Db {
             }
         }
 
-        Ok(Self { pool })
+        Ok(db)
     }
 
     pub fn pool(&self) -> &SqlitePool {

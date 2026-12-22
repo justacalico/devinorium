@@ -1346,6 +1346,126 @@ abstract class AppLocalizations {
   /// **'Provider test failed: {error}'**
   String providerTestFailed(String error);
 
+  /// No description provided for @addProviderInstance.
+  ///
+  /// In en, this message translates to:
+  /// **'Add provider instance'**
+  String get addProviderInstance;
+
+  /// No description provided for @editProviderInstance.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit provider instance'**
+  String get editProviderInstance;
+
+  /// No description provided for @providerDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'Driver'**
+  String get providerDriver;
+
+  /// No description provided for @providerArguments.
+  ///
+  /// In en, this message translates to:
+  /// **'Arguments'**
+  String get providerArguments;
+
+  /// No description provided for @providerArgumentsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Each row is passed exactly as written, including spaces.'**
+  String get providerArgumentsHint;
+
+  /// No description provided for @addProviderArgument.
+  ///
+  /// In en, this message translates to:
+  /// **'Add argument'**
+  String get addProviderArgument;
+
+  /// No description provided for @providerArgument.
+  ///
+  /// In en, this message translates to:
+  /// **'Argument'**
+  String get providerArgument;
+
+  /// No description provided for @providerEnvironment.
+  ///
+  /// In en, this message translates to:
+  /// **'Environment'**
+  String get providerEnvironment;
+
+  /// No description provided for @providerCustomModels.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom models'**
+  String get providerCustomModels;
+
+  /// No description provided for @addEnvironmentVariable.
+  ///
+  /// In en, this message translates to:
+  /// **'Add variable'**
+  String get addEnvironmentVariable;
+
+  /// No description provided for @addCustomModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Add model'**
+  String get addCustomModel;
+
+  /// No description provided for @environmentVariableName.
+  ///
+  /// In en, this message translates to:
+  /// **'Variable'**
+  String get environmentVariableName;
+
+  /// No description provided for @environmentVariableValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get environmentVariableValue;
+
+  /// No description provided for @secretEnvironmentVariable.
+  ///
+  /// In en, this message translates to:
+  /// **'Secret'**
+  String get secretEnvironmentVariable;
+
+  /// No description provided for @secretValueUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to keep the saved secret'**
+  String get secretValueUnchanged;
+
+  /// No description provided for @modelId.
+  ///
+  /// In en, this message translates to:
+  /// **'Model ID'**
+  String get modelId;
+
+  /// No description provided for @modelLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Label'**
+  String get modelLabel;
+
+  /// No description provided for @probeProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Probe'**
+  String get probeProvider;
+
+  /// No description provided for @deleteProviderInstanceConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete provider instance \"{name}\"? Threads that used it become read-only.'**
+  String deleteProviderInstanceConfirm(String name);
+
+  /// No description provided for @providerInstanceMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'This provider instance no longer exists. The thread is read-only.'**
+  String get providerInstanceMissing;
+
   /// Label for the English language option in settings
   ///
   /// In en, this message translates to:
@@ -4309,6 +4429,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Every panel is hidden.'**
   String get emptyPanels;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Icon'**
+  String get providerIcon;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Driver default'**
+  String get providerIconDriver;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Robot'**
+  String get providerIconRobot;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal'**
+  String get providerIconTerminal;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get providerIconCode;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Bolt'**
+  String get providerIconBolt;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get providerIconCloud;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Accent color'**
+  String get providerAccentColor;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get providerColorDefault;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Blue'**
+  String get providerColorBlue;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Green'**
+  String get providerColorGreen;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Orange'**
+  String get providerColorOrange;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Purple'**
+  String get providerColorPurple;
+
+  /// Provider instance editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Red'**
+  String get providerColorRed;
+
+  /// Provider custom model editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Family'**
+  String get modelFamily;
+
+  /// Provider custom model editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Default reasoning effort'**
+  String get defaultReasoningEffort;
+
+  /// Provider custom model editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Supported reasoning efforts'**
+  String get supportedReasoningEfforts;
+
+  /// Provider custom model editor label
+  ///
+  /// In en, this message translates to:
+  /// **'Separate values with commas'**
+  String get commaSeparatedHint;
 }
 
 class _AppLocalizationsDelegate

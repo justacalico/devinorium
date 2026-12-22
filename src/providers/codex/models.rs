@@ -17,23 +17,43 @@ use super::wire::ModelListResponse;
 /// Open a server, run `model/list`, and map the catalog onto [`ModelInfo`].
 /// Hidden models are skipped. The whole exchange is bounded by
 /// [`MODEL_FETCH_TIMEOUT`] so a wedged binary cannot stall a prompt.
-pub async fn fetch_models(bin: &str, cwd: &Path) -> anyhow::Result<Vec<ModelInfo>> {
-    fetch_models_timed(bin, cwd, MODEL_FETCH_TIMEOUT).await
+pub async fn fetch_models(
+    bin: &str,
+    cwd: &Path,
+    env: &[(String, String)],
+) -> anyhow::Result<Vec<ModelInfo>> {
+    fetch_models_with_args(bin, cwd, env, &[]).await
+}
+
+pub async fn fetch_models_with_args(
+    bin: &str,
+    cwd: &Path,
+    env: &[(String, String)],
+    args: &[String],
+) -> anyhow::Result<Vec<ModelInfo>> {
+    fetch_models_timed(bin, cwd, env, args, MODEL_FETCH_TIMEOUT).await
 }
 
 async fn fetch_models_timed(
     bin: &str,
     cwd: &Path,
+    env: &[(String, String)],
+    args: &[String],
     dur: Duration,
 ) -> anyhow::Result<Vec<ModelInfo>> {
-    match tokio::time::timeout(dur, fetch_catalog(bin, cwd)).await {
+    match tokio::time::timeout(dur, fetch_catalog(bin, cwd, env, args)).await {
         Ok(result) => result,
         Err(_) => anyhow::bail!("model/list timed out after {}s", dur.as_secs()),
     }
 }
 
-async fn fetch_catalog(bin: &str, cwd: &Path) -> anyhow::Result<Vec<ModelInfo>> {
-    let server = AppServer::spawn(bin, cwd, &[]).await?;
+async fn fetch_catalog(
+    bin: &str,
+    cwd: &Path,
+    env: &[(String, String)],
+    args: &[String],
+) -> anyhow::Result<Vec<ModelInfo>> {
+    let server = AppServer::spawn_with_args(bin, cwd, env, args).await?;
     super::provider::handshake(&server).await?;
 
     let result = server
@@ -105,6 +125,12 @@ struct CacheEntry {
     models: Option<Vec<ModelInfo>>,
 }
 
+fn cache_key(bin: &str, env: &[(String, String)], args: &[String]) -> String {
+    use sha2::Digest;
+    let raw = serde_json::to_string(&(bin, env, args)).unwrap_or_else(|_| bin.to_string());
+    hex::encode(sha2::Sha256::digest(raw.as_bytes()))
+}
+
 /// Process-wide `model/list` cache keyed by binary path. Providers are
 /// rebuilt per request, so an instance field would respawn a server (and a
 /// second codex process) on every prompt.
@@ -115,9 +141,30 @@ static MODEL_CACHE: Lazy<Mutex<HashMap<String, CacheEntry>>> =
 /// failed. Cached per binary with a TTL: successes last [`MODEL_CACHE_TTL`],
 /// failures only [`MODEL_CACHE_FAIL_TTL`].
 pub async fn known_models(bin: &str, cwd: &Path) -> Option<Vec<ModelInfo>> {
+    known_models_with_env(bin, cwd, &[]).await
+}
+
+/// Environment-aware variant of [`known_models`]. The cache key includes
+/// the environment because credential and state directories can produce a
+/// different catalog for the same executable.
+pub async fn known_models_with_env(
+    bin: &str,
+    cwd: &Path,
+    env: &[(String, String)],
+) -> Option<Vec<ModelInfo>> {
+    known_models_with_launch(bin, cwd, env, &[]).await
+}
+
+pub async fn known_models_with_launch(
+    bin: &str,
+    cwd: &Path,
+    env: &[(String, String)],
+    args: &[String],
+) -> Option<Vec<ModelInfo>> {
+    let key = cache_key(bin, env, args);
     {
         let cache = MODEL_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(entry) = cache.get(bin) {
+        if let Some(entry) = cache.get(&key) {
             let ttl = if entry.models.is_some() {
                 MODEL_CACHE_TTL
             } else {
@@ -128,12 +175,12 @@ pub async fn known_models(bin: &str, cwd: &Path) -> Option<Vec<ModelInfo>> {
             }
         }
     }
-    let fetched = fetch_models(bin, cwd).await.ok();
+    let fetched = fetch_models_with_args(bin, cwd, env, args).await.ok();
     MODEL_CACHE
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .insert(
-            bin.to_string(),
+            key,
             CacheEntry {
                 at: Instant::now(),
                 models: fetched.clone(),
@@ -144,7 +191,15 @@ pub async fn known_models(bin: &str, cwd: &Path) -> Option<Vec<ModelInfo>> {
 
 /// Model ids the binary advertises, or `None` when the lookup failed.
 pub async fn known_model_ids(bin: &str, cwd: &Path) -> Option<HashSet<String>> {
-    known_models(bin, cwd).await.map(|ms| {
+    known_model_ids_with_env(bin, cwd, &[]).await
+}
+
+pub async fn known_model_ids_with_env(
+    bin: &str,
+    cwd: &Path,
+    env: &[(String, String)],
+) -> Option<HashSet<String>> {
+    known_models_with_env(bin, cwd, env).await.map(|ms| {
         ms.into_iter()
             .map(|m| m.id)
             .filter(|id| !id.is_empty())
@@ -207,7 +262,7 @@ done
 
     fn seed(bin: &str, age: Duration, models: Option<Vec<ModelInfo>>) {
         MODEL_CACHE.lock().unwrap().insert(
-            bin.to_string(),
+            cache_key(bin, &[], &[]),
             CacheEntry {
                 at: Instant::now() - age,
                 models,
@@ -219,6 +274,20 @@ done
         std::fs::read_to_string(dir.join("hits"))
             .map(|s| s.lines().count())
             .unwrap_or(0)
+    }
+
+    #[test]
+    fn cache_key_distinguishes_args_and_environment() {
+        let base = cache_key("codex", &[], &[]);
+        let with_args = cache_key("codex", &[], &["--profile".into(), "two words".into()]);
+        let with_env = cache_key(
+            "codex",
+            &[("CODEX_HOME".into(), "/tmp/other home".into())],
+            &[],
+        );
+        assert_ne!(base, with_args);
+        assert_ne!(base, with_env);
+        assert_ne!(with_args, with_env);
     }
 
     #[tokio::test]
@@ -277,6 +346,8 @@ done
         let err = fetch_models_timed(
             bin.to_str().unwrap(),
             dir.path(),
+            &[],
+            &[],
             Duration::from_millis(300),
         )
         .await

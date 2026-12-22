@@ -1,10 +1,10 @@
 //! Rate-limit detection and retry-delay parsing for provider errors.
 //!
-//! Only Devin CLI (`devin-cli`) threads auto-retry: its free-tier errors carry
-//! an explicit reset hint ("Your limit will reset in 15 seconds (at 18:04
-//! UTC)") plus a `"cognition.ai/retryable": true` marker, and its ACP sessions
-//! survive a rejected prompt so a follow-up nudge resumes the turn. Every
-//! other provider keeps failing the run immediately.
+//! Drivers opt into automatic retries through their capabilities. Devin's
+//! free-tier errors carry an explicit reset hint ("Your limit will reset in
+//! 15 seconds (at 18:04 UTC)") plus a `"cognition.ai/retryable": true` marker,
+//! and its ACP sessions survive a rejected prompt so a follow-up nudge resumes
+//! the turn.
 
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -47,14 +47,6 @@ static RELATIVE_RE: LazyLock<Regex> = LazyLock::new(|| {
 /// the wall-clock reset time.
 static ABSOLUTE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\bat\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*UTC\b").unwrap());
-
-/// Whether the provider wired to the thread is one we know how to auto-retry.
-/// Only Devin CLI reports a parseable reset hint and marks the failure
-/// retryable; Codex, OpenCode, Grok, and Gemini errors keep their old
-/// behavior.
-pub fn supports_auto_retry(provider_id: &str) -> bool {
-    provider_id == crate::providers::acp::AgentKind::Devin.id()
-}
 
 /// Whether the error text looks like a rate limit rather than a generic
 /// failure. A bare `"retryable": true` marker counts too: Devin only emits
@@ -299,16 +291,6 @@ mod tests {
              \"cognition.ai/retryable\": true\n}";
         assert!(!is_rate_limit_error(banner));
         assert_eq!(retry_delay(banner, at(0, 0, 0)), None);
-    }
-
-    #[test]
-    fn only_devin_supports_auto_retry() {
-        assert!(supports_auto_retry("devin-cli"));
-        assert!(!supports_auto_retry("opencode"));
-        assert!(!supports_auto_retry("codex-cli"));
-        assert!(!supports_auto_retry("grok"));
-        assert!(!supports_auto_retry("gemini"));
-        assert!(!supports_auto_retry(""));
     }
 
     #[test]

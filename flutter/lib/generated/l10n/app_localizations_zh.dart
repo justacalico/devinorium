@@ -675,6 +675,68 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get addProviderInstance => '添加提供方实例';
+
+  @override
+  String get editProviderInstance => '编辑提供方实例';
+
+  @override
+  String get providerDriver => '驱动';
+
+  @override
+  String get providerArguments => '参数';
+
+  @override
+  String get providerArgumentsHint => '每一行都会按原样传递，包括空格。';
+
+  @override
+  String get addProviderArgument => '添加参数';
+
+  @override
+  String get providerArgument => '参数';
+
+  @override
+  String get providerEnvironment => '环境变量';
+
+  @override
+  String get providerCustomModels => '自定义模型';
+
+  @override
+  String get addEnvironmentVariable => '添加变量';
+
+  @override
+  String get addCustomModel => '添加模型';
+
+  @override
+  String get environmentVariableName => '变量名';
+
+  @override
+  String get environmentVariableValue => '值';
+
+  @override
+  String get secretEnvironmentVariable => '保密';
+
+  @override
+  String get secretValueUnchanged => '留空则保留已保存的密钥';
+
+  @override
+  String get modelId => '模型 ID';
+
+  @override
+  String get modelLabel => '标签';
+
+  @override
+  String get probeProvider => '探测';
+
+  @override
+  String deleteProviderInstanceConfirm(String name) {
+    return '删除提供方实例“$name”？使用它的会话将变为只读。';
+  }
+
+  @override
+  String get providerInstanceMissing => '此提供方实例已不存在，会话为只读。';
+
+  @override
   String get languageEnglish => 'English';
 
   @override
@@ -2342,4 +2404,58 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emptyPanels => '所有面板都已隐藏。';
+
+  @override
+  String get providerIcon => '图标';
+
+  @override
+  String get providerIconDriver => '驱动默认';
+
+  @override
+  String get providerIconRobot => '机器人';
+
+  @override
+  String get providerIconTerminal => '终端';
+
+  @override
+  String get providerIconCode => '代码';
+
+  @override
+  String get providerIconBolt => '闪电';
+
+  @override
+  String get providerIconCloud => '云';
+
+  @override
+  String get providerAccentColor => '强调色';
+
+  @override
+  String get providerColorDefault => '默认';
+
+  @override
+  String get providerColorBlue => '蓝色';
+
+  @override
+  String get providerColorGreen => '绿色';
+
+  @override
+  String get providerColorOrange => '橙色';
+
+  @override
+  String get providerColorPurple => '紫色';
+
+  @override
+  String get providerColorRed => '红色';
+
+  @override
+  String get modelFamily => '系列';
+
+  @override
+  String get defaultReasoningEffort => '默认推理强度';
+
+  @override
+  String get supportedReasoningEfforts => '支持的推理强度';
+
+  @override
+  String get commaSeparatedHint => '使用逗号分隔多个值';
 }

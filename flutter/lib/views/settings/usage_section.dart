@@ -224,7 +224,7 @@ class _UsageBody extends StatelessWidget {
   static String _providerName(BuildContext context, String providerId) {
     final providers = context.read<AppState>().providers;
     for (final p in providers) {
-      if (p.id == providerId) return p.name;
+      if (p.id == providerId) return p.displayName;
     }
     return providerId;
   }

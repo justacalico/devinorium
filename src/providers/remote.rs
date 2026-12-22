@@ -28,9 +28,7 @@ use super::{
 /// A provider whose backing CLI runs on a satellite node.
 pub struct RemoteProvider {
     client: NodeClient,
-    provider_id: String,
-    command: String,
-    default_model: String,
+    launch: super::ProviderLaunch,
     /// Whether the satellite may apply its plugins' hooks and `.mcp.json`
     /// servers - the same owner-only gate the hub applies locally,
     /// carried over the wire because the satellite cannot see the hub's
@@ -46,12 +44,68 @@ impl RemoteProvider {
         default_model: &str,
         owner_plugins: bool,
     ) -> Self {
+        let launch = super::instances::legacy_instance(
+            provider_id,
+            command.to_string(),
+            default_model.to_string(),
+        )
+        .unwrap_or_else(|| super::ProviderLaunch {
+            instance_id: provider_id.to_string(),
+            driver: super::drivers::DRIVER_ACP.to_string(),
+            display_name: provider_id.to_string(),
+            command_path: command.to_string(),
+            command_args: Vec::new(),
+            env: Vec::new(),
+            custom_models: Vec::new(),
+            default_model: default_model.to_string(),
+        });
+        Self::from_launch(client, launch, owner_plugins)
+    }
+
+    pub fn from_instance(
+        client: NodeClient,
+        instance: &super::instances::ProviderInstance,
+        default_model: &str,
+        owner_plugins: bool,
+    ) -> Self {
+        Self::from_launch(
+            client,
+            super::ProviderLaunch::from_instance(instance, default_model.to_string()),
+            owner_plugins,
+        )
+    }
+
+    pub fn from_launch(
+        client: NodeClient,
+        launch: super::ProviderLaunch,
+        owner_plugins: bool,
+    ) -> Self {
         Self {
             client,
-            provider_id: provider_id.to_string(),
-            command: command.to_string(),
-            default_model: default_model.to_string(),
+            launch,
             owner_plugins,
+        }
+    }
+
+    fn wire_provider(&self) -> WireProvider {
+        WireProvider {
+            id: self.launch.instance_id.clone(),
+            command: self.launch.command_path.clone(),
+            default_model: self.launch.default_model.clone(),
+            driver: self.launch.driver.clone(),
+            command_args: self.launch.command_args.clone(),
+            command_args_present: true,
+            environment: self
+                .launch
+                .env
+                .iter()
+                .map(|(name, value)| crate::node::WireEnvironment {
+                    name: name.clone(),
+                    value: value.clone(),
+                })
+                .collect(),
+            custom_models: self.launch.custom_models.clone(),
+            display_name: self.launch.display_name.clone(),
         }
     }
 
@@ -93,17 +147,15 @@ impl RemoteProvider {
             run_id: run_id.clone(),
             session_id,
             prompt: prompt.to_string(),
-            provider: WireProvider {
-                id: self.provider_id.clone(),
-                command: self.command.clone(),
-                default_model: self.default_model.clone(),
-            },
+            provider: self.wire_provider(),
             // Devin resolves slash commands itself; every other provider
             // gets the satellite-side skill expansion the hub would have
             // applied locally.
             options: self.wire_options(
                 options,
-                self.provider_id != crate::providers::acp::AgentKind::Devin.id(),
+                !crate::providers::drivers::capabilities_for_driver(&self.launch.driver)
+                    .map(|capabilities| capabilities.native_slash_commands)
+                    .unwrap_or(false),
             ),
             browser_feed_token: options.browser_feed_token.clone(),
         };
@@ -288,25 +340,16 @@ fn take_sse_event(buf: &mut Vec<u8>) -> Option<NodeEvent> {
 #[async_trait]
 impl Provider for RemoteProvider {
     fn id(&self) -> &str {
-        // Leak-free: the id lives in the struct, but `Provider::id` needs
-        // &'static - return a static for the known provider ids.
-        match self.provider_id.as_str() {
-            "devin-cli" => "devin-cli",
-            "opencode" => "opencode",
-            "codex" => "codex",
-            "grok" => "grok",
-            "gemini" => "gemini",
-            _ => "remote",
-        }
+        &self.launch.instance_id
     }
 
     fn name(&self) -> &str {
-        crate::providers::provider_name(&self.provider_id).unwrap_or("Remote")
+        &self.launch.display_name
     }
 
     async fn list_models(&self) -> anyhow::Result<Vec<ModelInfo>> {
         self.client
-            .provider_models(&self.provider_id, &self.command, &self.default_model)
+            .provider_models(&self.wire_provider())
             .await
             .map_err(|e: NodeCallError| anyhow::anyhow!("{e}"))
     }
@@ -337,7 +380,7 @@ impl Provider for RemoteProvider {
 
     async fn health_check(&self) -> anyhow::Result<()> {
         self.client
-            .provider_health(&self.provider_id, &self.command, &self.default_model)
+            .provider_health(&self.wire_provider())
             .await
             .map_err(|e: NodeCallError| anyhow::anyhow!("{e}"))
     }

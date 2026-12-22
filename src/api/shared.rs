@@ -37,7 +37,15 @@ async fn share_page(State(state): State<AppState>, Path(id): Path<String>) -> Re
 
     let messages: Vec<SharedMessage> = serde_json::from_str(&share.snapshot).unwrap_or_default();
 
-    let mut resp = Html(render_share_page(&share, &messages)).into_response();
+    let agent_name = state
+        .db
+        .get_provider_instance(&share.provider_id)
+        .await
+        .ok()
+        .flatten()
+        .map(|row| row.display_name);
+    let mut resp =
+        Html(render_share_page(&share, &messages, agent_name.as_deref())).into_response();
     let headers = resp.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     // Tighter than the app-wide CSP: the page carries no scripts, images or
@@ -299,9 +307,14 @@ fn page_shell(title: &str, heading: &str, body: &str) -> String {
     )
 }
 
-fn render_share_page(share: &ThreadShareRow, messages: &[SharedMessage]) -> String {
-    let agent_label = crate::providers::provider_name(&share.provider_id)
+fn render_share_page(
+    share: &ThreadShareRow,
+    messages: &[SharedMessage],
+    agent_name: Option<&str>,
+) -> String {
+    let agent_label = agent_name
         .map(escape_html)
+        .or_else(|| crate::providers::provider_name(&share.provider_id).map(escape_html))
         .unwrap_or_else(|| "Assistant".to_string());
 
     let mut body = String::new();
@@ -447,7 +460,7 @@ mod tests {
             ],
             ..msg("assistant", "")
         };
-        let html = render_share_page(&share, &[msg("user", "hi"), tool]);
+        let html = render_share_page(&share, &[msg("user", "hi"), tool], None);
         assert!(html.contains("Fix the bug"));
         assert!(html.contains("Devin CLI"));
         assert!(html.contains(">You<"));
@@ -469,7 +482,7 @@ mod tests {
             snapshot: "[]".into(),
             created_at: String::new(),
         };
-        let html = render_share_page(&share, &[msg("user", "<b>raw</b>")]);
+        let html = render_share_page(&share, &[msg("user", "<b>raw</b>")], None);
         assert!(!html.contains("<img onerror"));
         assert!(html.contains("Assistant"));
         // Plain content goes through markdown, so markup chars are treated

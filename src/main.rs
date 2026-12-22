@@ -109,13 +109,26 @@ async fn main() -> Result<()> {
     let provider_status = providers::ProviderStatusCache::new();
     {
         let cache = provider_status.clone();
+        let db = database.clone();
         tokio::spawn(async move {
-            for (id, status) in cache.probe_registered().await {
+            let rows = match db.list_enabled_provider_instances().await {
+                Ok(rows) => rows,
+                Err(e) => {
+                    tracing::warn!("failed to load provider instances for startup probes: {e}");
+                    return;
+                }
+            };
+            for row in rows {
+                let Ok(instance) = providers::instances::ProviderInstance::from_row(&row) else {
+                    tracing::warn!(provider = %row.id, "provider instance config is invalid");
+                    continue;
+                };
+                let status = cache.status_for_instance(&instance).await;
                 if status.is_ready() {
-                    tracing::info!(provider = %id, version = ?status.version, "provider available");
+                    tracing::info!(provider = %instance.id, version = ?status.version, "provider available");
                 } else {
                     tracing::warn!(
-                        provider = %id,
+                        provider = %instance.id,
                         message = ?status.message,
                         "provider unavailable"
                     );

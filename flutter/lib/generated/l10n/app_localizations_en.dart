@@ -689,6 +689,70 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get addProviderInstance => 'Add provider instance';
+
+  @override
+  String get editProviderInstance => 'Edit provider instance';
+
+  @override
+  String get providerDriver => 'Driver';
+
+  @override
+  String get providerArguments => 'Arguments';
+
+  @override
+  String get providerArgumentsHint =>
+      'Each row is passed exactly as written, including spaces.';
+
+  @override
+  String get addProviderArgument => 'Add argument';
+
+  @override
+  String get providerArgument => 'Argument';
+
+  @override
+  String get providerEnvironment => 'Environment';
+
+  @override
+  String get providerCustomModels => 'Custom models';
+
+  @override
+  String get addEnvironmentVariable => 'Add variable';
+
+  @override
+  String get addCustomModel => 'Add model';
+
+  @override
+  String get environmentVariableName => 'Variable';
+
+  @override
+  String get environmentVariableValue => 'Value';
+
+  @override
+  String get secretEnvironmentVariable => 'Secret';
+
+  @override
+  String get secretValueUnchanged => 'Leave empty to keep the saved secret';
+
+  @override
+  String get modelId => 'Model ID';
+
+  @override
+  String get modelLabel => 'Label';
+
+  @override
+  String get probeProvider => 'Probe';
+
+  @override
+  String deleteProviderInstanceConfirm(String name) {
+    return 'Delete provider instance \"$name\"? Threads that used it become read-only.';
+  }
+
+  @override
+  String get providerInstanceMissing =>
+      'This provider instance no longer exists. The thread is read-only.';
+
+  @override
   String get languageEnglish => 'English';
 
   @override
@@ -2462,4 +2526,58 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emptyPanels => 'Every panel is hidden.';
+
+  @override
+  String get providerIcon => 'Icon';
+
+  @override
+  String get providerIconDriver => 'Driver default';
+
+  @override
+  String get providerIconRobot => 'Robot';
+
+  @override
+  String get providerIconTerminal => 'Terminal';
+
+  @override
+  String get providerIconCode => 'Code';
+
+  @override
+  String get providerIconBolt => 'Bolt';
+
+  @override
+  String get providerIconCloud => 'Cloud';
+
+  @override
+  String get providerAccentColor => 'Accent color';
+
+  @override
+  String get providerColorDefault => 'Default';
+
+  @override
+  String get providerColorBlue => 'Blue';
+
+  @override
+  String get providerColorGreen => 'Green';
+
+  @override
+  String get providerColorOrange => 'Orange';
+
+  @override
+  String get providerColorPurple => 'Purple';
+
+  @override
+  String get providerColorRed => 'Red';
+
+  @override
+  String get modelFamily => 'Family';
+
+  @override
+  String get defaultReasoningEffort => 'Default reasoning effort';
+
+  @override
+  String get supportedReasoningEfforts => 'Supported reasoning efforts';
+
+  @override
+  String get commaSeparatedHint => 'Separate values with commas';
 }

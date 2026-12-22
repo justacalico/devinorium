@@ -3,8 +3,12 @@ use serde::Deserialize;
 use tokio::process::Command;
 
 use agent_client_protocol::{
-    schema::v1::InitializeRequest, schema::ProtocolVersion as ProtocolVersionEnum, AcpAgent, Agent,
-    Client, ConnectionTo,
+    schema::v1::{
+        InitializeRequest, NewSessionRequest, SessionConfigKind, SessionConfigOption,
+        SessionConfigSelectOptions,
+    },
+    schema::ProtocolVersion as ProtocolVersionEnum,
+    AcpAgent, AcpAgentConfig, Agent, Client, ConnectionTo,
 };
 
 use super::provider::client_capabilities;
@@ -82,6 +86,7 @@ pub fn static_models(kind: AgentKind) -> Vec<ModelInfo> {
             gemini_model("gemini-2.5-flash", "Gemini 2.5 Flash", false),
             gemini_model("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite", false),
         ],
+        AgentKind::Generic => Vec::new(),
     }
 }
 
@@ -120,11 +125,15 @@ pub static DEVIN_MODELS: Lazy<Vec<ModelInfo>> = Lazy::new(|| static_models(Agent
 ///
 /// Falls back to the plain `opencode models` slug list when the verbose
 /// output cannot be parsed.
-pub async fn fetch_opencode_models(bin: &str) -> anyhow::Result<Vec<ModelInfo>> {
+pub async fn fetch_opencode_models(
+    bin: &str,
+    env: &[(String, String)],
+) -> anyhow::Result<Vec<ModelInfo>> {
     let output = tokio::time::timeout(
         std::time::Duration::from_secs(15),
         Command::new(bin)
             .args(["models", "--verbose"])
+            .envs(env.iter().cloned())
             .kill_on_drop(true)
             .output(),
     )
@@ -152,7 +161,11 @@ pub async fn fetch_opencode_models(bin: &str) -> anyhow::Result<Vec<ModelInfo>> 
     // The verbose flag may be unsupported on older builds; try the plain list.
     let output = tokio::time::timeout(
         std::time::Duration::from_secs(15),
-        Command::new(bin).arg("models").kill_on_drop(true).output(),
+        Command::new(bin)
+            .arg("models")
+            .envs(env.iter().cloned())
+            .kill_on_drop(true)
+            .output(),
     )
     .await
     .map_err(|_| anyhow::anyhow!("opencode models timed out"))??;
@@ -171,26 +184,107 @@ pub async fn fetch_opencode_models(bin: &str) -> anyhow::Result<Vec<ModelInfo>> 
 /// opens the ACP connection, runs `initialize`, and reads
 /// `_meta.modelState.availableModels` from the response — no session is
 /// created and no prompt runs.
-pub async fn fetch_grok_models(bin: &str) -> anyhow::Result<Vec<ModelInfo>> {
-    let argv: Vec<String> = std::iter::once(bin.to_string())
-        .chain(AgentKind::Grok.acp_args().iter().map(|s| s.to_string()))
-        .collect();
+pub async fn fetch_grok_models(
+    bin: &str,
+    env: &[(String, String)],
+) -> anyhow::Result<Vec<ModelInfo>> {
+    fetch_acp_models(
+        bin,
+        &AgentKind::Grok
+            .acp_args()
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>(),
+        env,
+        false,
+    )
+    .await
+}
+
+/// Probe the initialize metadata an ACP agent exposes without creating a
+/// session. Agents that publish Grok-style `modelState.availableModels`
+/// metadata get a live catalog; agents that do not simply return empty.
+pub async fn fetch_initialize_models(
+    bin: &str,
+    args: &[String],
+    env: &[(String, String)],
+) -> anyhow::Result<Vec<ModelInfo>> {
+    fetch_acp_models(bin, args, env, true).await
+}
+
+async fn fetch_acp_models(
+    bin: &str,
+    args: &[String],
+    env: &[(String, String)],
+    probe_session: bool,
+) -> anyhow::Result<Vec<ModelInfo>> {
+    let agent = AcpAgent::new(
+        AcpAgentConfig::new(bin.to_string())
+            .args(args.iter().cloned())
+            .envs(env.iter().cloned()),
+    );
     let handshake = Client.builder().name("devinorium").connect_with(
-        AcpAgent::from_args(argv)?,
+        agent,
         async move |connection: ConnectionTo<Agent>| {
-            connection
+            let response = connection
                 .send_request(
                     InitializeRequest::new(ProtocolVersionEnum::V1)
                         .client_capabilities(client_capabilities()),
                 )
                 .block_task()
-                .await
+                .await?;
+            let mut models = parse_grok_models(response.meta.as_ref());
+            if models.is_empty() && probe_session {
+                if let Ok(session) = connection
+                    .send_request(NewSessionRequest::new(std::env::temp_dir()))
+                    .block_task()
+                    .await
+                {
+                    if let Some(options) = session.config_options {
+                        models = parse_session_config_models(&options);
+                    }
+                }
+            }
+            Ok(models)
         },
     );
-    let response = tokio::time::timeout(std::time::Duration::from_secs(15), handshake)
+    tokio::time::timeout(std::time::Duration::from_secs(15), handshake)
         .await
-        .map_err(|_| anyhow::anyhow!("grok model list timed out"))??;
-    Ok(parse_grok_models(response.meta.as_ref()))
+        .map_err(|_| anyhow::anyhow!("acp model list timed out"))?
+        .map_err(Into::into)
+}
+
+pub fn parse_session_config_models(options: &[SessionConfigOption]) -> Vec<ModelInfo> {
+    let Some(option) = options
+        .iter()
+        .find(|option| option.id.0.as_ref() == "model")
+    else {
+        return Vec::new();
+    };
+    let SessionConfigKind::Select(select) = &option.kind else {
+        return Vec::new();
+    };
+    let choices: Vec<_> = match &select.options {
+        SessionConfigSelectOptions::Ungrouped(options) => options.iter().collect(),
+        SessionConfigSelectOptions::Grouped(groups) => groups
+            .iter()
+            .flat_map(|group| group.options.iter())
+            .collect(),
+        _ => Vec::new(),
+    };
+    choices
+        .into_iter()
+        .map(|option| ModelInfo {
+            id: option.value.0.to_string(),
+            label: if option.name.is_empty() {
+                option.value.0.to_string()
+            } else {
+                option.name.clone()
+            },
+            family: "acp".into(),
+            ..ModelInfo::default()
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -505,6 +599,25 @@ mod tests {
         // A declared effort that is not in the advertised list is dropped.
         assert_eq!(models[0].default_reasoning_effort, None);
         assert!(models[0].supported_reasoning_efforts.is_empty());
+    }
+
+    #[test]
+    fn session_config_models_read_wire_select_options() {
+        let options: Vec<SessionConfigOption> = serde_json::from_value(serde_json::json!([{
+            "id": "model",
+            "name": "Model",
+            "type": "select",
+            "currentValue": "alpha",
+            "options": [
+                {"value": "alpha", "name": "Alpha"},
+                {"value": "beta two", "name": "Beta Two"}
+            ]
+        }]))
+        .unwrap();
+        let models = parse_session_config_models(&options);
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "alpha");
+        assert_eq!(models[1].label, "Beta Two");
     }
 
     #[test]

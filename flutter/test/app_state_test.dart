@@ -2257,6 +2257,49 @@ void main() {
       },
     );
 
+    test(
+      'saveProvider does not copy the outgoing command when switching',
+      () async {
+        String? updateBody;
+        final api = ApiService(
+          client: ApiClient.withClient(
+            MockClient((req) async {
+              if (req.url.path == '/api/auth/me') {
+                updateBody = req.body;
+              }
+              return _json(200, {
+                'id': 1,
+                'username': 'owner',
+                'role': 'user',
+                'is_owner': true,
+                'totp_enabled': false,
+                'provider_id': 'opencode',
+                'provider_command': 'opencode',
+              });
+            }),
+          ),
+        );
+        final base = AppState.test(
+          api: api,
+          user: User(
+            id: 1,
+            username: 'owner',
+            role: 'user',
+            totpEnabled: false,
+            isOwner: true,
+            providerId: 'devin-cli',
+            providerCommand: 'devin-custom',
+          ),
+        );
+
+        await base.saveProvider(providerId: 'opencode');
+
+        final payload = jsonDecode(updateBody!) as Map<String, dynamic>;
+        expect(payload['provider_id'], 'opencode');
+        expect(payload.containsKey('provider_command'), isFalse);
+      },
+    );
+
     test('testProvider sets global error on failure', () async {
       final state = AppState(
         api: ApiService(

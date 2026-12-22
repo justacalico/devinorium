@@ -43,6 +43,24 @@ class _FakeApiService extends ApiService {
   String? savedProviderCommand;
   String? savedDefaultThreadEnvMode;
   String? testedCommand;
+  int createProviderInstanceCalls = 0;
+  int updateProviderInstanceCalls = 0;
+  int deleteProviderInstanceCalls = 0;
+  int testProviderInstanceCalls = 0;
+  int probeProviderInstanceCalls = 0;
+  String? updatedProviderInstanceId;
+  String? deletedProviderInstanceId;
+  String? savedInstanceCommand;
+  bool? savedInstanceEnabled;
+  String? createdDriver;
+  String? createdDisplayName;
+  String? createdCommandPath;
+  List<String>? createdCommandArgs;
+  List<Map<String, dynamic>>? createdEnvironment;
+  List<Map<String, dynamic>>? createdCustomModels;
+  String? createdIcon;
+  String? createdAccentColor;
+  bool? createdEnabled;
   String? savedCloneRoot;
   String? cloneRootToReturn;
   String? savedWorktreeRoot;
@@ -51,6 +69,9 @@ class _FakeApiService extends ApiService {
   String? projectRootToReturn;
   ProviderVersion? providerVersionToReturn;
   Map<String, ProviderVersion> providerVersionsToReturn = const {};
+  ProviderInstanceProbe providerProbeToReturn = const ProviderInstanceProbe(
+    healthy: true,
+  );
   Completer<ProviderVersion>? providerVersionGate;
   bool throwOnTest = false;
   Exception? cloneRootError;
@@ -117,6 +138,82 @@ class _FakeApiService extends ApiService {
   }) async {
     testProviderCalls++;
     testedCommand = command;
+    if (throwOnTest) throw Exception('not reachable');
+  }
+
+  @override
+  Future<ProviderInfo> createProviderInstance({
+    required String driver,
+    required String displayName,
+    required String commandPath,
+    List<String> commandArgs = const [],
+    List<Map<String, dynamic>> environment = const [],
+    List<Map<String, dynamic>> customModels = const [],
+    bool enabled = true,
+    String? icon,
+    String? accentColor,
+  }) async {
+    createProviderInstanceCalls++;
+    createdIcon = icon;
+    createdAccentColor = accentColor;
+    createdEnabled = enabled;
+    createdDriver = driver;
+    createdDisplayName = displayName;
+    createdCommandPath = commandPath;
+    createdCommandArgs = List.of(commandArgs);
+    createdEnvironment = environment.map((entry) => Map.of(entry)).toList();
+    createdCustomModels = customModels.map((entry) => Map.of(entry)).toList();
+    return ProviderInfo(
+      id: 'new-agent',
+      name: displayName,
+      driver: driver,
+      commandPath: commandPath,
+      commandArgs: commandArgs,
+      enabled: enabled,
+    );
+  }
+
+  @override
+  Future<void> deleteProviderInstance(String id) async {
+    deleteProviderInstanceCalls++;
+    deletedProviderInstanceId = id;
+  }
+
+  @override
+  Future<ProviderInstanceProbe> probeProviderInstance(String id) async {
+    probeProviderInstanceCalls++;
+    updatedProviderInstanceId = id;
+    return providerProbeToReturn;
+  }
+
+  @override
+  Future<ProviderInfo> updateProviderInstance(
+    String id, {
+    String? displayName,
+    bool? enabled,
+    String? commandPath,
+    List<String>? commandArgs,
+    List<Map<String, dynamic>>? environment,
+    List<Map<String, dynamic>>? customModels,
+    String? icon,
+    String? accentColor,
+  }) async {
+    updateProviderInstanceCalls++;
+    updatedProviderInstanceId = id;
+    savedInstanceCommand = commandPath;
+    savedInstanceEnabled = enabled;
+    return ProviderInfo(
+      id: id,
+      name: displayName ?? id,
+      commandPath: commandPath,
+      enabled: enabled ?? true,
+    );
+  }
+
+  @override
+  Future<void> testProviderInstance(String id) async {
+    testProviderInstanceCalls++;
+    updatedProviderInstanceId = id;
     if (throwOnTest) throw Exception('not reachable');
   }
 
@@ -393,7 +490,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+      ],
     );
 
     await tester.pumpWidget(_buildWithState(state));
@@ -409,14 +508,12 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
-    expect(fake.updateMeCalls, 1);
-    expect(fake.savedProviderCommand, 'devin-cli');
-    expect(state.user?.providerCommand, 'devin-cli');
+    expect(fake.updateProviderInstanceCalls, 1);
+    expect(fake.updatedProviderInstanceId, 'devin-cli');
+    expect(fake.savedInstanceCommand, 'devin-cli');
   });
 
-  testWidgets('Provider test button normalizes empty command to devin', (
-    tester,
-  ) async {
+  testWidgets('Provider test button rejects an empty command', (tester) async {
     final fake = _FakeApiService();
     final state = AppState.test(
       api: fake,
@@ -429,7 +526,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+      ],
     );
 
     await tester.pumpWidget(_buildWithState(state));
@@ -443,10 +542,8 @@ void main() {
     await tester.tap(find.widgetWithText(OutlinedButton, 'Test'));
     await tester.pumpAndSettle();
 
-    expect(fake.updateMeCalls, 1);
-    expect(fake.savedProviderCommand, 'devin');
-    expect(fake.testProviderCalls, 1);
-    expect(fake.testedCommand, 'devin');
+    expect(fake.updateProviderInstanceCalls, 0);
+    expect(fake.testProviderInstanceCalls, 0);
   });
 
   testWidgets('Provider test button shows snackbar on success', (tester) async {
@@ -462,7 +559,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+      ],
     );
 
     await tester.pumpWidget(_buildWithState(state));
@@ -492,7 +591,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+      ],
     );
 
     await tester.pumpWidget(_buildWithState(state));
@@ -526,7 +627,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+      ],
     );
 
     await tester.pumpWidget(_buildWithState(state));
@@ -560,7 +663,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+      ],
     );
 
     await tester.pumpWidget(_buildWithState(state));
@@ -605,8 +710,8 @@ void main() {
         providerCommand: 'devin',
       ),
       providers: [
-        ProviderInfo(id: 'devin-cli', name: 'Devin CLI'),
-        ProviderInfo(id: 'opencode', name: 'OpenCode'),
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+        ProviderInfo(id: 'opencode', name: 'OpenCode', commandPath: 'opencode'),
       ],
     );
 
@@ -643,7 +748,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+      ],
     );
 
     await tester.pumpWidget(_buildWithState(state));
@@ -684,7 +791,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+      ],
       providerVersions: const {'devin-cli': ProviderVersion()},
     );
 
@@ -721,7 +830,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+      ],
     );
 
     await tester.pumpWidget(_buildWithState(state));
@@ -751,7 +862,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+      ],
     );
 
     await tester.pumpWidget(_buildWithState(state));
@@ -785,8 +898,8 @@ void main() {
         providerCommand: 'devin',
       ),
       providers: [
-        ProviderInfo(id: 'devin-cli', name: 'Devin CLI'),
-        ProviderInfo(id: 'opencode', name: 'OpenCode'),
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+        ProviderInfo(id: 'opencode', name: 'OpenCode', commandPath: 'opencode'),
       ],
     );
 
@@ -804,6 +917,409 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.providerVersionArgs, contains('opencode'));
+  });
+
+  testWidgets('Add provider instance preserves literal args and env', (
+    tester,
+  ) async {
+    final fake = _FakeApiService();
+    final state = AppState.test(
+      api: fake,
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+      ],
+      providerDrivers: const [
+        ProviderDriverInfo(id: 'acp', name: 'Custom ACP', customAcp: true),
+      ],
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    state.setSettingsTopicIndex(1);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('add_provider_instance')));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    expect(dialog, findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextFormField, 'Name'),
+      ),
+      'My Local Agent',
+    );
+    await tester.enterText(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextFormField, 'Command'),
+      ),
+      'hermes-agent',
+    );
+    Future<void> addArgument(int index, String value) async {
+      final addButton = find.descendant(
+        of: dialog,
+        matching: find.byKey(const Key('add_provider_instance_argument')),
+      );
+      await tester.ensureVisible(addButton);
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: dialog,
+        matching: find.byKey(Key('provider_instance_arg_$index')),
+      );
+      await tester.ensureVisible(field);
+      await tester.enterText(field, value);
+    }
+
+    await addArgument(0, '--system prompt');
+    await addArgument(1, 'value with spaces  ');
+    await addArgument(2, '--acp');
+    await tester.ensureVisible(find.byKey(const Key('provider_instance_icon')));
+    await tester.tap(find.byKey(const Key('provider_instance_icon')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Robot').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('provider_instance_color')),
+    );
+    await tester.tap(find.byKey(const Key('provider_instance_color')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Purple').last);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextButton, 'Add variable'),
+      ),
+    );
+    await tester.tap(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextButton, 'Add variable'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextField, 'Variable'),
+      ),
+      'AGENT_TOKEN',
+    );
+    await tester.enterText(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextField, 'Value'),
+      ),
+      'secret value',
+    );
+    final sensitiveCheckbox = find.descendant(
+      of: dialog,
+      matching: find.byType(Checkbox),
+    );
+    await tester.ensureVisible(sensitiveCheckbox.last);
+    await tester.tap(sensitiveCheckbox.last);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextButton, 'Add model'),
+      ),
+    );
+    await tester.tap(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextButton, 'Add model'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextField, 'Model ID'),
+      ),
+      'local model',
+    );
+    await tester.enterText(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextField, 'Label').last,
+      ),
+      'Local Model',
+    );
+    Future<void> enterModelField(String label, String value) async {
+      final field = find
+          .descendant(
+            of: dialog,
+            matching: find.widgetWithText(TextField, label),
+          )
+          .last;
+      await tester.ensureVisible(field);
+      await tester.enterText(field, value);
+    }
+
+    await enterModelField('Cost tier', 'free');
+    await enterModelField('Family', 'local');
+    await enterModelField('Pricing', 'local pricing');
+    await enterModelField('Context', '64000');
+    await enterModelField('Output', '8192');
+    await enterModelField('Default reasoning effort', 'medium');
+    await enterModelField('Supported reasoning efforts', 'low, medium, high');
+    final newBadge = find.descendant(
+      of: dialog,
+      matching: find.widgetWithText(CheckboxListTile, 'New'),
+    );
+    await tester.ensureVisible(newBadge);
+    await tester.tap(newBadge);
+    await tester.pumpAndSettle();
+    final betaBadge = find.descendant(
+      of: dialog,
+      matching: find.widgetWithText(CheckboxListTile, 'Beta'),
+    );
+    await tester.ensureVisible(betaBadge);
+    await tester.tap(betaBadge);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(FilledButton, 'Save'),
+      ),
+    );
+    await tester.tap(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(FilledButton, 'Save'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(fake.createProviderInstanceCalls, 1);
+    expect(fake.createdDriver, 'acp');
+    expect(fake.createdDisplayName, 'My Local Agent');
+    expect(fake.createdCommandPath, 'hermes-agent');
+    expect(fake.createdCommandArgs, [
+      '--system prompt',
+      'value with spaces  ',
+      '--acp',
+    ]);
+    expect(fake.createdEnvironment, [
+      {'name': 'AGENT_TOKEN', 'sensitive': true, 'value': 'secret value'},
+    ]);
+    expect(fake.createdCustomModels, [
+      {
+        'id': 'local model',
+        'label': 'Local Model',
+        'cost_tier': 'free',
+        'family': 'local',
+        'cost_summary': 'local pricing',
+        'max_context_tokens': 64000,
+        'max_output_tokens': 8192,
+        'is_new': true,
+        'is_beta': true,
+        'default_reasoning_effort': 'medium',
+        'supported_reasoning_efforts': ['low', 'medium', 'high'],
+      },
+    ]);
+    expect(fake.createdIcon, 'robot');
+    expect(fake.createdAccentColor, '#8e24aa');
+    expect(fake.createdEnabled, isTrue);
+  });
+
+  testWidgets('Provider driver schema controls instance editor fields', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+      ],
+      providerDrivers: const [
+        ProviderDriverInfo(
+          id: 'acp',
+          name: 'Custom ACP',
+          configSchema: [
+            ProviderDriverField(
+              key: 'commandPath',
+              label: 'Executable',
+              required: true,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    state.setSettingsTopicIndex(1);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add_provider_instance')));
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(AlertDialog);
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextFormField, 'Command'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextFormField, 'Arguments'),
+      ),
+      findsNothing,
+    );
+    expect(find.text('Custom models'), findsNothing);
+
+    await tester.ensureVisible(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(FilledButton, 'Save'),
+      ),
+    );
+    await tester.tap(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(FilledButton, 'Save'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Required'), findsWidgets);
+  });
+
+  testWidgets('Provider instance controls toggle probe and delete', (
+    tester,
+  ) async {
+    final fake = _FakeApiService()
+      ..providerProbeToReturn = ProviderInstanceProbe(
+        healthy: true,
+        installedVersion: '1.2.3',
+        models: [
+          ModelInfo(id: 'm1', label: 'Model One', costTier: '', family: ''),
+        ],
+      );
+    final state = AppState.test(
+      api: fake,
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      providers: [
+        ProviderInfo(
+          id: 'my-agent',
+          name: 'My Agent',
+          driver: 'acp',
+          commandPath: 'agent',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    state.setSettingsTopicIndex(1);
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('provider_instance_enabled_my-agent')),
+    );
+    await tester.pumpAndSettle();
+    expect(fake.savedInstanceEnabled, isFalse);
+
+    await tester.tap(find.byKey(const Key('provider_instance_probe_my-agent')));
+    await tester.pumpAndSettle();
+    expect(fake.probeProviderInstanceCalls, 1);
+    expect(find.text('Provider is reachable'), findsOneWidget);
+    expect(find.text('Model One'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('provider_instance_delete_my-agent')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(TextButton, 'Delete'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(fake.deletedProviderInstanceId, 'my-agent');
+  });
+
+  testWidgets('Provider instance management is hidden for non-owners', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: User(
+        id: 2,
+        username: 'alice',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: false,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      providers: [
+        ProviderInfo(
+          id: 'my-agent',
+          name: 'My Agent',
+          driver: 'acp',
+          commandPath: 'agent',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    state.setSettingsTopicIndex(1);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('add_provider_instance')), findsNothing);
+    expect(
+      find.byKey(const Key('provider_instance_edit_my-agent')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('provider_instance_delete_my-agent')),
+      findsNothing,
+    );
   });
 
   testWidgets(
@@ -959,10 +1475,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Create user'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Username'),
-      'alice',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Username'), 'alice');
     await tester.enterText(
       find.widgetWithText(TextField, 'Password'),
       'password1234',

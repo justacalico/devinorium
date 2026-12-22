@@ -1,5 +1,3 @@
-import 'provider.dart';
-
 class User {
   final int id;
   final String username;
@@ -40,9 +38,7 @@ class User {
     disabled: (j['disabled'] as bool?) ?? false,
     createdAt: j['created_at'] as String? ?? '',
     providerId: j['provider_id'] as String? ?? 'devin-cli',
-    providerCommand: (j['provider_command'] as String? ?? '').trim().isEmpty
-        ? defaultProviderCommand(j['provider_id'] as String? ?? 'devin-cli')
-        : j['provider_command'] as String,
+    providerCommand: j['provider_command'] as String? ?? '',
     defaultThreadEnvMode: j['default_thread_env_mode'] as String? ?? 'worktree',
     supportsDefaultThreadEnvMode: j.containsKey('default_thread_env_mode'),
     providerCommands:

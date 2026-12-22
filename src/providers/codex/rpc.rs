@@ -98,6 +98,16 @@ impl AppServer {
         cwd: &Path,
         env: &[(String, String)],
     ) -> anyhow::Result<Arc<Self>> {
+        Self::spawn_with_args(bin, cwd, env, &[]).await
+    }
+
+    /// Spawn with literal extra arguments before the fixed app-server argv.
+    pub async fn spawn_with_args(
+        bin: &str,
+        cwd: &Path,
+        env: &[(String, String)],
+        extra_args: &[String],
+    ) -> anyhow::Result<Arc<Self>> {
         let mut child = {
             let mut last_err = None;
             let mut spawned = None;
@@ -105,7 +115,8 @@ impl AppServer {
             // ago (installer mid-copy, tests); retry briefly.
             for _ in 0..5 {
                 let mut cmd = Command::new(bin);
-                cmd.args(["app-server", "--stdio"])
+                cmd.args(extra_args)
+                    .args(["app-server", "--stdio"])
                     .envs(env.iter().cloned())
                     .current_dir(cwd)
                     .stdin(Stdio::piped())

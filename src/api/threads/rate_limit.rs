@@ -57,9 +57,13 @@ pub(crate) async fn call_provider_with_retry(
         .await;
 
         let Err(e) = result else { return result };
-        if run.cancelled.load(Ordering::SeqCst)
-            || !crate::rate_limit::supports_auto_retry(&thread.provider_id)
-        {
+        let retry_supported = crate::providers::instances::resolve(&state.db, &thread.provider_id)
+            .await
+            .ok()
+            .flatten()
+            .map(|instance| instance.capabilities().rate_limit_auto_retry)
+            .unwrap_or(false);
+        if run.cancelled.load(Ordering::SeqCst) || !retry_supported {
             return Err(e);
         }
         // `{e:#}` prints the whole anyhow chain so a wrapped context line

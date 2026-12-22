@@ -362,12 +362,19 @@ class _ThreadTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final providers = context.select<AppState, List<ProviderInfo>>(
+      (state) => state.providers,
+    );
     final worktreeName = thread.worktreeName;
+    final threadProvider = providerInfoFor(providers, thread.providerId);
     final children = <Widget>[
       ProviderIcon(
         providerId: thread.providerId,
+        driver: threadProvider?.driver,
+        icon: threadProvider?.icon,
+        accentColor: threadProvider?.accentColor,
         size: 16,
-        semanticLabel: providerName(thread.providerId),
+        semanticLabel: providerDisplayName(providers, thread.providerId),
       ),
       const SizedBox(width: 6),
       if (status != null) ...[

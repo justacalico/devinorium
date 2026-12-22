@@ -90,6 +90,8 @@ abstract class AppStateBase extends ChangeNotifier {
   Map<String, List<ModelInfo>> get _modelsByProvider;
   List<ProviderInfo> get _providers;
   set _providers(List<ProviderInfo> value);
+  List<ProviderDriverInfo> get _providerDrivers;
+  set _providerDrivers(List<ProviderDriverInfo> value);
   Map<String, ProviderVersion> get _providerVersions;
   int? get _activeProjectId;
   set _activeProjectId(int? value);
@@ -370,6 +372,7 @@ abstract class AppStateBase extends ChangeNotifier {
   bool get projectGroupsUnsupported;
   List<ModelInfo> get models;
   List<ProviderInfo> get providers;
+  List<ProviderDriverInfo> get providerDrivers;
   ProviderVersion? providerVersionFor(String providerId);
   int? get activeProjectId;
   String? get activeThreadId;
@@ -729,6 +732,32 @@ abstract class AppStateBase extends ChangeNotifier {
     Map<String, String>? providerCommands,
   });
   Future<void> saveProviderCommand(String providerId, String command);
+  Future<List<ProviderDriverInfo>> loadProviderDrivers();
+  Future<ProviderInfo?> createProviderInstance({
+    required String driver,
+    required String displayName,
+    required String commandPath,
+    List<String> commandArgs,
+    List<Map<String, dynamic>> environment,
+    List<Map<String, dynamic>> customModels,
+    bool enabled,
+    String? icon,
+    String? accentColor,
+  });
+  Future<bool> updateProviderInstance(
+    String id, {
+    String? displayName,
+    bool? enabled,
+    String? commandPath,
+    List<String>? commandArgs,
+    List<Map<String, dynamic>>? environment,
+    List<Map<String, dynamic>>? customModels,
+    String? icon,
+    String? accentColor,
+  });
+  Future<bool> deleteProviderInstance(String id);
+  Future<void> testProviderInstance(String id);
+  Future<ProviderInstanceProbe?> probeProviderInstance(String id);
   Future<void> setDefaultThreadEnvMode(String mode);
   Future<void> testProvider({
     required String providerId,

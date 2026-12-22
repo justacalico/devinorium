@@ -50,14 +50,70 @@ pub struct PairResponse {
     pub token: String,
 }
 
-/// Provider identity and command the satellite should run for a request.
-/// The command is the hub user's configured binary; it is resolved on the
-/// satellite's PATH/home, which is the point of running remotely.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WireEnvironment {
+    pub name: String,
+    pub value: String,
+}
+
+/// Fully-resolved provider instance launch configuration. `id` remains the
+/// instance id; `driver` selects the compile-time implementation. Missing
+/// optional fields are tolerated so older paired nodes can still decode the
+/// original three-field document.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WireProvider {
     pub id: String,
     pub command: String,
     pub default_model: String,
+    #[serde(default)]
+    pub driver: String,
+    #[serde(default)]
+    pub command_args: Vec<String>,
+    #[serde(default)]
+    pub command_args_present: bool,
+    #[serde(default)]
+    pub environment: Vec<WireEnvironment>,
+    #[serde(default)]
+    pub custom_models: Vec<crate::providers::ModelInfo>,
+    #[serde(default)]
+    pub display_name: String,
+}
+
+impl WireProvider {
+    pub fn launch(&self) -> crate::providers::ProviderLaunch {
+        let driver = if self.driver.is_empty() {
+            crate::providers::drivers::driver_for_legacy_instance(&self.id)
+                .unwrap_or(crate::providers::drivers::DRIVER_ACP)
+                .to_string()
+        } else {
+            self.driver.clone()
+        };
+        let command_args = if self.command_args_present || !self.command_args.is_empty() {
+            self.command_args.clone()
+        } else {
+            crate::providers::drivers::default_command_args(&driver)
+        };
+        crate::providers::ProviderLaunch {
+            instance_id: self.id.clone(),
+            driver: driver.clone(),
+            display_name: if self.display_name.is_empty() {
+                crate::providers::drivers::driver_name(&driver)
+                    .unwrap_or("Provider")
+                    .to_string()
+            } else {
+                self.display_name.clone()
+            },
+            command_path: self.command.clone(),
+            command_args,
+            env: self
+                .environment
+                .iter()
+                .map(|e| (e.name.clone(), e.value.clone()))
+                .collect(),
+            custom_models: self.custom_models.clone(),
+            default_model: self.default_model.clone(),
+        }
+    }
 }
 
 /// Attachment bytes are base64 on the wire; the provider-facing
@@ -184,9 +240,8 @@ pub struct CallbackRequest {
 /// `POST /api/node/provider/models` / `health` request.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProviderOpRequest {
-    pub id: String,
-    pub command: String,
-    pub default_model: String,
+    #[serde(flatten)]
+    pub provider: WireProvider,
 }
 
 /// `POST /api/node/files/stat` request. `root` scopes relative paths;
@@ -334,6 +389,58 @@ mod tests {
         assert_eq!(t.len(), 64);
         assert_eq!(hash_node_token(&t), hash_node_token(&t));
         assert_ne!(hash_node_token(&t), hash_node_token("other"));
+    }
+
+    #[test]
+    fn wire_provider_roundtrips_full_instance_config() {
+        let provider = WireProvider {
+            id: "my-agent".into(),
+            command: "agent".into(),
+            default_model: "m1".into(),
+            driver: "acp".into(),
+            command_args: vec!["--acp".into(), "two words".into()],
+            command_args_present: true,
+            environment: vec![WireEnvironment {
+                name: "AGENT_HOME".into(),
+                value: "/tmp/agent home".into(),
+            }],
+            custom_models: vec![crate::providers::ModelInfo {
+                id: "m1".into(),
+                label: "M1".into(),
+                ..crate::providers::ModelInfo::default()
+            }],
+            display_name: "My Agent".into(),
+        };
+        let json = serde_json::to_string(&provider).unwrap();
+        let back: WireProvider = serde_json::from_str(&json).unwrap();
+        let launch = back.launch();
+        assert_eq!(launch.instance_id, "my-agent");
+        assert_eq!(launch.driver, "acp");
+        assert_eq!(launch.command_args, vec!["--acp", "two words"]);
+        assert_eq!(
+            launch.env,
+            vec![("AGENT_HOME".into(), "/tmp/agent home".into())]
+        );
+        assert_eq!(launch.custom_models[0].id, "m1");
+    }
+
+    #[test]
+    fn wire_provider_preserves_an_explicit_empty_argument_list() {
+        let provider: WireProvider = serde_json::from_str(
+            r#"{"id":"devin-cli","command":"devin","default_model":"swe","driver":"devin","command_args":[],"command_args_present":true}"#,
+        )
+        .unwrap();
+        assert!(provider.launch().command_args.is_empty());
+    }
+
+    #[test]
+    fn legacy_wire_provider_recovers_builtin_launch_args() {
+        let provider: WireProvider =
+            serde_json::from_str(r#"{"id":"devin-cli","command":"devin","default_model":"swe"}"#)
+                .unwrap();
+        let launch = provider.launch();
+        assert_eq!(launch.driver, "devin");
+        assert_eq!(launch.command_args, vec!["acp"]);
     }
 
     #[test]

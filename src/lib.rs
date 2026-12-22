@@ -151,42 +151,32 @@ impl AppState {
 }
 
 impl AppState {
-    /// Build a provider for the given user's default provider.
-    pub fn provider_for_user(&self, user: &db::UserRow) -> Arc<dyn providers::Provider> {
-        self.provider_for(user, &user.provider_id)
+    /// Build a provider for the given user's default provider instance.
+    pub async fn provider_for_user(
+        &self,
+        user: &db::UserRow,
+    ) -> anyhow::Result<Arc<dyn providers::Provider>> {
+        self.provider_for(user, &user.provider_id).await
     }
 
-    /// Build the provider `provider_id` using the command the user configured
-    /// for it (see [`db::UserRow::command_for_provider`]). Falls back to the
-    /// configured default provider when no command is set, which only happens
-    /// in tests that inject a stub provider.
-    pub fn provider_for(
+    /// Build the provider instance `provider_id`. An explicitly empty legacy
+    /// command remains the test hook for the app-level injected provider.
+    pub async fn provider_for(
         &self,
         user: &db::UserRow,
         provider_id: &str,
-    ) -> Arc<dyn providers::Provider> {
-        let command = user.command_for_provider(provider_id);
-        if command.is_empty() {
-            return self.provider.clone();
+    ) -> anyhow::Result<Arc<dyn providers::Provider>> {
+        if user.command_for_provider(provider_id).is_empty() {
+            return Ok(self.provider.clone());
         }
-
-        match providers::build_provider(providers::ProviderConfig {
-            id: provider_id.to_string(),
-            command: command.clone(),
-            default_model: self.config.default_model.clone(),
-        }) {
-            Ok(p) => Arc::from(p),
-            Err(e) => {
-                tracing::warn!(
-                    user_id = %user.id,
-                    provider_id = %provider_id,
-                    command = %command,
-                    error = %e,
-                    "failed to build user provider; falling back to default"
-                );
-                self.provider.clone()
-            }
-        }
+        let provider = providers::build_instance_provider(
+            &self.db,
+            provider_id,
+            self.config.default_model.clone(),
+        )
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("unknown provider instance: {provider_id}"))?;
+        Ok(Arc::from(provider))
     }
 }
 
@@ -247,6 +237,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(api::models::router())
         .merge(api::plugins::router())
         .merge(api::providers::router())
+        .merge(api::provider_instances::router())
         .merge(api::push::router())
         .merge(api::update::router())
         .merge(api::usage::router())

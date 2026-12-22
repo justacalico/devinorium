@@ -381,7 +381,7 @@ async fn satellite_run_rejects_bad_requests() {
         .json(&serde_json::json!({
             "run_id": "r1",
             "prompt": "hi",
-            "provider": {"id": "no-such-provider", "command": "x", "default_model": "m"},
+            "provider": {"id": "no-such-provider", "driver": "no-such-driver", "command": "x", "default_model": "m"},
             "options": {"working_dir": "/tmp", "model": "m", "permission_mode": "normal", "interaction_mode": "code"},
         }))
         .send()

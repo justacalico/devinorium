@@ -406,6 +406,33 @@
       }
     }
   },
+  "addProviderInstance": "添加提供方实例",
+  "editProviderInstance": "编辑提供方实例",
+  "providerDriver": "驱动",
+  "providerArguments": "参数",
+  "providerArgumentsHint": "每一行都会按原样传递，包括空格。",
+  "addProviderArgument": "添加参数",
+  "providerArgument": "参数",
+  "providerEnvironment": "环境变量",
+  "providerCustomModels": "自定义模型",
+  "addEnvironmentVariable": "添加变量",
+  "addCustomModel": "添加模型",
+  "environmentVariableName": "变量名",
+  "environmentVariableValue": "值",
+  "secretEnvironmentVariable": "保密",
+  "secretValueUnchanged": "留空则保留已保存的密钥",
+  "modelId": "模型 ID",
+  "modelLabel": "标签",
+  "probeProvider": "探测",
+  "deleteProviderInstanceConfirm": "删除提供方实例“{name}”？使用它的会话将变为只读。",
+  "@deleteProviderInstanceConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "providerInstanceMissing": "此提供方实例已不存在，会话为只读。",
   "languageEnglish": "English",
   "@languageEnglish": {
     "description": "Label for the English language option in settings"
@@ -1925,5 +1952,77 @@
   "emptyPanels": "所有面板都已隐藏。",
   "@emptyPanels": {
     "description": "Shown when the user has closed every panel"
+  },
+  "providerIcon": "图标",
+  "@providerIcon": {
+    "description": "Provider instance editor label"
+  },
+  "providerIconDriver": "驱动默认",
+  "@providerIconDriver": {
+    "description": "Provider instance editor label"
+  },
+  "providerIconRobot": "机器人",
+  "@providerIconRobot": {
+    "description": "Provider instance editor label"
+  },
+  "providerIconTerminal": "终端",
+  "@providerIconTerminal": {
+    "description": "Provider instance editor label"
+  },
+  "providerIconCode": "代码",
+  "@providerIconCode": {
+    "description": "Provider instance editor label"
+  },
+  "providerIconBolt": "闪电",
+  "@providerIconBolt": {
+    "description": "Provider instance editor label"
+  },
+  "providerIconCloud": "云",
+  "@providerIconCloud": {
+    "description": "Provider instance editor label"
+  },
+  "providerAccentColor": "强调色",
+  "@providerAccentColor": {
+    "description": "Provider instance editor label"
+  },
+  "providerColorDefault": "默认",
+  "@providerColorDefault": {
+    "description": "Provider instance editor label"
+  },
+  "providerColorBlue": "蓝色",
+  "@providerColorBlue": {
+    "description": "Provider instance editor label"
+  },
+  "providerColorGreen": "绿色",
+  "@providerColorGreen": {
+    "description": "Provider instance editor label"
+  },
+  "providerColorOrange": "橙色",
+  "@providerColorOrange": {
+    "description": "Provider instance editor label"
+  },
+  "providerColorPurple": "紫色",
+  "@providerColorPurple": {
+    "description": "Provider instance editor label"
+  },
+  "providerColorRed": "红色",
+  "@providerColorRed": {
+    "description": "Provider instance editor label"
+  },
+  "modelFamily": "系列",
+  "@modelFamily": {
+    "description": "Provider custom model editor label"
+  },
+  "defaultReasoningEffort": "默认推理强度",
+  "@defaultReasoningEffort": {
+    "description": "Provider custom model editor label"
+  },
+  "supportedReasoningEfforts": "支持的推理强度",
+  "@supportedReasoningEfforts": {
+    "description": "Provider custom model editor label"
+  },
+  "commaSeparatedHint": "使用逗号分隔多个值",
+  "@commaSeparatedHint": {
+    "description": "Provider custom model editor label"
   }
 }

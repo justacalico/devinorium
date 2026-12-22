@@ -33,9 +33,7 @@ void main() {
   testWidgets('devin-cli renders the dark logo in a light theme', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _wrap(const ProviderIcon(providerId: 'devin-cli')),
-    );
+    await tester.pumpWidget(_wrap(const ProviderIcon(providerId: 'devin-cli')));
     final image = tester.widget<Image>(find.byType(Image));
     expect((image.image as AssetImage).assetName, 'assets/providers/devin.png');
   });
@@ -59,9 +57,7 @@ void main() {
   testWidgets('opencode renders its SVG badge with rounded corners', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _wrap(const ProviderIcon(providerId: 'opencode')),
-    );
+    await tester.pumpWidget(_wrap(const ProviderIcon(providerId: 'opencode')));
     expect(find.byType(ClipRRect), findsOneWidget);
     expect(find.byType(SvgPicture), findsOneWidget);
   });
@@ -98,13 +94,38 @@ void main() {
     expect(icon.icon, Icons.smart_toy_outlined);
   });
 
+  testWidgets('an explicit preset icon overrides the driver fallback', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(const ProviderIcon(providerId: 'custom', icon: 'terminal')),
+    );
+    final icon = tester.widget<Icon>(find.byType(Icon));
+    expect(icon.icon, Icons.terminal);
+  });
+
+  testWidgets('an explicit brand icon is honored for custom instances', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(const ProviderIcon(providerId: 'custom', icon: 'devin')),
+    );
+    final image = tester.widget<Image>(find.byType(Image));
+    expect((image.image as AssetImage).assetName, 'assets/providers/devin.png');
+  });
+
+  test('parseProviderAccentColor accepts hex colors and rejects bad input', () {
+    expect(parseProviderAccentColor('#2962ff'), const Color(0xff2962ff));
+    expect(parseProviderAccentColor('00897b'), const Color(0xff00897b));
+    expect(parseProviderAccentColor('blue'), isNull);
+    expect(parseProviderAccentColor(''), isNull);
+    expect(parseProviderAccentColor(null), isNull);
+  });
+
   testWidgets('ProviderIcon applies a semantic label', (tester) async {
     await tester.pumpWidget(
       _wrap(
-        const ProviderIcon(
-          providerId: 'codex',
-          semanticLabel: 'Codex CLI',
-        ),
+        const ProviderIcon(providerId: 'codex', semanticLabel: 'Codex CLI'),
       ),
     );
     final handle = tester.ensureSemantics();

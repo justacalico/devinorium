@@ -11,6 +11,8 @@ mixin ModelStore on AppStateBase {
   List<ModelInfo> _models = [];
   @override
   List<ProviderInfo> _providers = [];
+  @override
+  List<ProviderDriverInfo> _providerDrivers = [];
 
   /// Installed/latest version per provider id. Revisited on settings open
   /// and whenever a provider command changes.
@@ -44,6 +46,19 @@ mixin ModelStore on AppStateBase {
   List<ModelInfo> get models => _models;
   @override
   List<ProviderInfo> get providers => _providers;
+  @override
+  List<ProviderDriverInfo> get providerDrivers => _providerDrivers;
+
+  @override
+  Future<List<ProviderDriverInfo>> loadProviderDrivers() async {
+    if (_providerDrivers.isNotEmpty) return _providerDrivers;
+    try {
+      _providerDrivers = await api.listProviderDrivers();
+      notifyListeners();
+    } catch (_) {}
+    return _providerDrivers;
+  }
+
   @override
   ProviderVersion? providerVersionFor(String providerId) =>
       _providerVersions[providerId];

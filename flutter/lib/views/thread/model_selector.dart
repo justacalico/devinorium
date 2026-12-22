@@ -45,61 +45,82 @@ class _ModelSelector extends StatelessWidget {
       },
       builder: (context, data, _) {
         final model = _findModel(data.models, data.selectedModel);
+        ProviderInfo? selectedProviderEntry;
+        for (final provider in data.providers) {
+          if (provider.id == data.selectedProvider) {
+            selectedProviderEntry = provider;
+            break;
+          }
+        }
+        final missingProvider =
+            data.providers.isNotEmpty &&
+            data.selectedProvider.isNotEmpty &&
+            selectedProviderEntry == null;
+        final interactive = enabled && !missingProvider;
         final label = model != null
             ? (compact ? _shortModelLabel(model) : _triggerLabel(model))
             : (data.selectedModel.isNotEmpty
                   ? data.selectedModel
                   : appL10n.noModelSelected);
         return Opacity(
-          opacity: enabled ? 1.0 : 0.5,
-          child: InkWell(
-            key: const Key('model_selector'),
-            borderRadius: BorderRadius.circular(6),
-            onTap: enabled
-                ? () {
-                    final state = context.read<AppState>();
-                    final store = context.read<ThreadStore?>();
-                    showDialog(
-                      context: context,
-                      builder: (_) => MultiProvider(
-                        providers: [
-                          ChangeNotifierProvider<AppState>.value(value: state),
-                          if (store != null)
-                            Provider<ThreadStore>.value(value: store),
-                        ],
-                        child: _ModelSelectorDialog(
-                          providerLocked: providerLocked,
+          opacity: interactive ? 1.0 : 0.5,
+          child: Tooltip(
+            message: missingProvider ? appL10n.providerInstanceMissing : '',
+            child: InkWell(
+              key: const Key('model_selector'),
+              borderRadius: BorderRadius.circular(6),
+              onTap: interactive
+                  ? () {
+                      final state = context.read<AppState>();
+                      final store = context.read<ThreadStore?>();
+                      showDialog(
+                        context: context,
+                        builder: (_) => MultiProvider(
+                          providers: [
+                            ChangeNotifierProvider<AppState>.value(
+                              value: state,
+                            ),
+                            if (store != null)
+                              Provider<ThreadStore>.value(value: store),
+                          ],
+                          child: _ModelSelectorDialog(
+                            providerLocked: providerLocked,
+                          ),
                         ),
-                      ),
-                    );
-                  }
-                : null,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ProviderIcon(
-                    providerId: data.selectedProvider,
-                    size: 15,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+                      );
+                    }
+                  : null,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ProviderIcon(
+                      providerId: data.selectedProvider,
+                      driver: selectedProviderEntry?.driver,
+                      icon: selectedProviderEntry?.icon,
+                      accentColor: selectedProviderEntry?.accentColor,
+                      size: 15,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                  ),
-                  Icon(
-                    Icons.expand_more,
-                    size: 16,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        label,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (!missingProvider)
+                      Icon(
+                        Icons.expand_more,
+                        size: 16,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -202,7 +223,7 @@ class _ModelSelectorDialogState extends State<_ModelSelectorDialog> {
           children: [
             if (providers.length > 1)
               Container(
-                width: 64,
+                width: 176,
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surfaceContainerLow,
                   borderRadius: const BorderRadius.horizontal(
@@ -244,7 +265,9 @@ class _ModelSelectorDialogState extends State<_ModelSelectorDialog> {
                     ),
                   ),
                   Expanded(
-                    child: filtered.isEmpty
+                    child: provider == null && selectedProvider.isNotEmpty
+                        ? Center(child: Text(appL10n.providerInstanceMissing))
+                        : filtered.isEmpty
                         ? Center(child: Text(appL10n.noModelsMatch))
                         : ListView.builder(
                             padding: const EdgeInsets.only(bottom: 12),
@@ -254,7 +277,7 @@ class _ModelSelectorDialogState extends State<_ModelSelectorDialog> {
                               final selected = m.id == selectedModel;
                               return _ModelRow(
                                 model: m,
-                                providerName: provider?.name ?? '',
+                                providerName: provider?.displayName ?? '',
                                 selected: selected,
                                 onTap: () => _selectModel(state, store, m),
                               );
@@ -289,8 +312,8 @@ class _ProviderRailItem extends StatelessWidget {
     final theme = Theme.of(context);
     final message = provider.message?.trim();
     final tooltip = provider.isAvailable
-        ? provider.name
-        : '${provider.name} - ${message?.isNotEmpty == true ? message : l10n(context).providerUnavailable}';
+        ? provider.displayName
+        : '${provider.displayName} - ${message?.isNotEmpty == true ? message : l10n(context).providerUnavailable}';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       child: Tooltip(
@@ -307,12 +330,32 @@ class _ProviderRailItem extends StatelessWidget {
               opacity: enabled ? 1.0 : 0.5,
               child: Padding(
                 padding: const EdgeInsets.all(10),
-                child: ProviderIcon(
-                  providerId: provider.id,
-                  size: 20,
-                  color: selected
-                      ? theme.colorScheme.onPrimaryContainer
-                      : theme.colorScheme.onSurfaceVariant,
+                child: Row(
+                  children: [
+                    ProviderIcon(
+                      providerId: provider.id,
+                      driver: provider.driver,
+                      icon: provider.icon,
+                      accentColor: provider.accentColor,
+                      size: 20,
+                      color: selected
+                          ? theme.colorScheme.onPrimaryContainer
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        provider.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: selected
+                              ? theme.colorScheme.onPrimaryContainer
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

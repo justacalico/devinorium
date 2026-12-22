@@ -979,7 +979,7 @@ void main() {
 
     test('listProviders returns providers', () async {
       final mock = MockClient((req) async {
-        expect(req, _requestTo('GET', '/api/providers'));
+        expect(req, _requestTo('GET', '/api/provider-instances'));
         return _json(200, [
           {'id': 'devin-cli', 'name': 'Devin CLI'},
         ]);
@@ -988,6 +988,131 @@ void main() {
       final providers = await service.listProviders();
       expect(providers.first.name, 'Devin CLI');
     });
+
+    test('listProviderDrivers returns driver metadata', () async {
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('GET', '/api/provider-drivers'));
+        return _json(200, [
+          {
+            'id': 'acp',
+            'name': 'Custom ACP',
+            'description': 'Local agent',
+            'custom_acp': true,
+            'capabilities': {'session_resume': true},
+            'config_schema': [
+              {
+                'key': 'commandPath',
+                'label': 'Executable',
+                'field_type': 'path',
+                'required': true,
+                'order': 0,
+              },
+            ],
+          },
+        ]);
+      });
+      final service = _serviceFor(mock);
+      final drivers = await service.listProviderDrivers();
+      expect(drivers.single.id, 'acp');
+      expect(drivers.single.customAcp, isTrue);
+      expect(drivers.single.capabilities.sessionResume, isTrue);
+      expect(drivers.single.configSchema.single.key, 'commandPath');
+    });
+
+    test(
+      'createProviderInstance sends literal args env and custom models',
+      () async {
+        final mock = MockClient((req) async {
+          expect(req, _requestTo('POST', '/api/provider-instances'));
+          final body = jsonDecode(_readBody(req)!);
+          expect(body['driver'], 'acp');
+          expect(body['display_name'], 'My Agent');
+          expect(body['command_path'], 'hermes-agent');
+          expect(body['command_args'], ['--system prompt', 'two words']);
+          expect(body['environment'], [
+            {'name': 'TOKEN', 'value': 'secret value', 'sensitive': true},
+          ]);
+          expect(body['config'], {
+            'customModels': [
+              {'id': 'local model', 'label': 'Local Model'},
+            ],
+          });
+          expect(body['icon'], 'robot');
+          expect(body['accent_color'], '#2962ff');
+          return _json(201, {'id': 'my-agent', 'name': 'My Agent'});
+        });
+        final service = _serviceFor(mock);
+        final created = await service.createProviderInstance(
+          driver: 'acp',
+          displayName: ' My Agent ',
+          commandPath: ' hermes-agent ',
+          commandArgs: const ['--system prompt', 'two words'],
+          environment: const [
+            {'name': 'TOKEN', 'value': 'secret value', 'sensitive': true},
+          ],
+          customModels: const [
+            {'id': 'local model', 'label': 'Local Model'},
+          ],
+          icon: 'robot',
+          accentColor: '#2962ff',
+        );
+        expect(created.id, 'my-agent');
+      },
+    );
+
+    test('updateProviderInstance patches only supplied fields', () async {
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('PATCH', '/api/provider-instances/my-agent'));
+        final body = jsonDecode(_readBody(req)!);
+        expect(body, {
+          'enabled': false,
+          'command_path': 'agent-dev',
+          'icon': '',
+          'accent_color': '',
+        });
+        return _json(200, {'id': 'my-agent', 'name': 'My Agent'});
+      });
+      final service = _serviceFor(mock);
+      await service.updateProviderInstance(
+        'my-agent',
+        enabled: false,
+        commandPath: ' agent-dev ',
+        icon: '',
+        accentColor: '',
+      );
+    });
+
+    test(
+      'provider instance delete test and probe use instance endpoints',
+      () async {
+        final paths = <String>[];
+        final mock = MockClient((req) async {
+          paths.add('${req.method} ${req.url.path}');
+          if (req.url.path.endsWith('/probe')) {
+            return _json(200, {
+              'healthy': true,
+              'installed_version': '1.2.3',
+              'models': [
+                {'id': 'm1', 'label': 'Model One'},
+              ],
+            });
+          }
+          return _json(200, {'ok': true});
+        });
+        final service = _serviceFor(mock);
+        await service.deleteProviderInstance('my-agent');
+        await service.testProviderInstance('my-agent');
+        final probe = await service.probeProviderInstance('my-agent');
+        expect(paths, [
+          'DELETE /api/provider-instances/my-agent',
+          'POST /api/provider-instances/my-agent/test',
+          'POST /api/provider-instances/my-agent/probe',
+        ]);
+        expect(probe.healthy, isTrue);
+        expect(probe.installedVersion, '1.2.3');
+        expect(probe.models.single.id, 'm1');
+      },
+    );
 
     test('listModels sends provider query param', () async {
       final mock = MockClient((req) async {

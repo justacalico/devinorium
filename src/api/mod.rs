@@ -16,6 +16,7 @@ pub mod pagination;
 pub mod plugins;
 pub mod project_groups;
 pub mod projects;
+pub mod provider_instances;
 pub mod providers;
 pub mod push;
 pub(crate) mod scope;

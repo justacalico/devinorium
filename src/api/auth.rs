@@ -237,17 +237,17 @@ pub async fn update_me(
             .into_response();
     }
 
-    let valid_ids: std::collections::HashSet<_> = crate::providers::available_providers()
-        .into_iter()
-        .map(|p| p.id)
-        .collect();
     if let Some(pid) = provider_id {
-        if !valid_ids.contains(pid) {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(auth_json_err("unknown provider")),
-            )
-                .into_response();
+        match crate::providers::instances::enabled_instance_exists(&state.db, pid).await {
+            Ok(true) => {}
+            Ok(false) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(auth_json_err("unknown or disabled provider instance")),
+                )
+                    .into_response()
+            }
+            Err(e) => return crate::api::map_err_internal(e).into_response(),
         }
     }
 
@@ -283,18 +283,30 @@ pub async fn update_me(
     // default when only a command update was sent.
     let effective_id = provider_id.unwrap_or(&user.provider_id);
 
+    let mut legacy_command_sync_ids = std::collections::HashSet::new();
+    if req.provider_command.is_some() {
+        legacy_command_sync_ids.insert(effective_id.to_string());
+    }
+    if let Some(commands) = &req.provider_commands {
+        legacy_command_sync_ids.extend(commands.keys().map(|id| id.trim().to_string()));
+    }
+
     // Build the command-map patch. Explicit entries win; an empty command
     // removes the override (json_patch treats null as key removal).
     let mut patch = serde_json::Map::new();
     if let Some(commands) = &req.provider_commands {
         for (pid, command) in commands {
             let pid = pid.trim();
-            if !valid_ids.contains(pid) {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(auth_json_err("unknown provider in provider_commands")),
-                )
-                    .into_response();
+            match crate::providers::instances::resolve(&state.db, pid).await {
+                Ok(Some(_)) => {}
+                Ok(None) => {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        Json(auth_json_err("unknown provider in provider_commands")),
+                    )
+                        .into_response()
+                }
+                Err(e) => return crate::api::map_err_internal(e).into_response(),
             }
             let command = command.trim();
             patch.insert(
@@ -371,14 +383,44 @@ pub async fn update_me(
         {
             return crate::api::map_err_internal(e).into_response();
         }
-        // The stored probe result belongs to the previous command; drop it so
-        // the next provider list re-checks the new one.
-        if let Some(command) = &provider_command {
-            state.provider_status.invalidate(command);
+        if user.is_owner {
+            for (pid, value) in &patch {
+                if !legacy_command_sync_ids.contains(pid) {
+                    continue;
+                }
+                if crate::providers::drivers::driver_for_legacy_instance(pid).is_none() {
+                    continue;
+                }
+                let command = value
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|command| !command.is_empty())
+                    .unwrap_or_else(|| crate::providers::default_command(pid));
+                match state.db.set_provider_instance_command(pid, command).await {
+                    Ok(true) => {
+                        let _ = state
+                            .db
+                            .audit(
+                                Some(user.id),
+                                "provider_instance.update",
+                                &serde_json::json!({
+                                    "id": pid,
+                                    "source": "legacy_provider_command",
+                                }),
+                                None,
+                            )
+                            .await;
+                    }
+                    Ok(false) => {}
+                    Err(e) => return crate::api::map_err_internal(e).into_response(),
+                }
+            }
         }
-        for value in patch.values() {
-            if let Some(command) = value.as_str() {
-                state.provider_status.invalidate(command);
+        // The stored probe result belongs to the previous launch; drop it so
+        // the next provider list re-checks the new one.
+        for pid in legacy_command_sync_ids.iter().chain(patch.keys()) {
+            if let Ok(Some(instance)) = crate::providers::instances::resolve(&state.db, pid).await {
+                state.provider_status.invalidate_instance(&instance);
             }
         }
     }

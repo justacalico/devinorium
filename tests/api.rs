@@ -8109,7 +8109,7 @@ async fn provider_list_reports_missing_binary() {
 
     // Point the default provider at a binary that does not exist.
     sqlx::query(
-        "UPDATE users SET provider_command = '/nonexistent/devin' WHERE username = 'owner'",
+        "UPDATE provider_instances SET command_path = '/nonexistent/devin' WHERE id = 'devin-cli'",
     )
     .execute(db.pool())
     .await
@@ -8146,7 +8146,7 @@ async fn provider_list_reports_ready_for_default_command() {
 
     // `true` ignores --version and exits 0 on every supported host, so the
     // entry is ready.
-    sqlx::query("UPDATE users SET provider_command = 'true' WHERE username = 'owner'")
+    sqlx::query("UPDATE provider_instances SET command_path = 'true' WHERE id = 'devin-cli'")
         .execute(db.pool())
         .await
         .unwrap();
@@ -8165,6 +8165,396 @@ async fn provider_list_reports_ready_for_default_command() {
         .expect("devin-cli entry");
     assert_eq!(devin["installed"], true, "body: {body}");
     assert_eq!(devin["status"], "ready", "body: {body}");
+}
+
+#[tokio::test]
+async fn provider_instance_crud_is_owner_only_and_redacts_secrets() {
+    let (app, db) = make_app().await;
+    let owner_cookie = login(&app).await;
+    create_user(&app, &owner_cookie, "alice", "alicepass123").await;
+    let alice_cookie = login_as(&app, "alice", "alicepass123").await;
+
+    let create_body = r#"{
+        "driver":"acp",
+        "display_name":"My Agent",
+        "command_path":"agent",
+        "command_args":["--prompt","two words"],
+        "environment":[
+            {"name":"TOKEN","value":"super-secret","sensitive":true},
+            {"name":"REGION","value":"local","sensitive":false}
+        ],
+        "config":{"customModels":[{"id":"local-model","label":"Local Model"}]}
+    }"#;
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/provider-instances",
+            &alice_cookie,
+            create_body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/provider-instances",
+            &owner_cookie,
+            create_body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body = body_str(resp.into_body()).await;
+    let created: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(created["id"], "my-agent");
+    assert_eq!(created["driver"], "acp");
+    assert_eq!(created["command_args"][1], "two words");
+    assert_eq!(created["custom_models"][0]["id"], "local-model");
+    let env = created["environment"].as_array().unwrap();
+    let token = env.iter().find(|e| e["name"] == "TOKEN").unwrap();
+    assert_eq!(token["sensitive"], true);
+    assert_eq!(token["redacted"], true);
+    assert!(token["value"].is_null(), "body: {body}");
+    let region = env.iter().find(|e| e["name"] == "REGION").unwrap();
+    assert_eq!(region["value"], "local");
+
+    let stored = db.get_provider_instance("my-agent").await.unwrap().unwrap();
+    assert!(stored.environment.contains("super-secret"));
+    let audit: Option<(String,)> = sqlx::query_as(
+        "SELECT detail FROM audit_logs WHERE action = 'provider_instance.create' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_optional(db.pool())
+    .await
+    .unwrap();
+    let detail = audit.expect("create audit entry").0;
+    assert!(detail.contains("TOKEN"));
+    assert!(!detail.contains("super-secret"), "audit detail: {detail}");
+
+    let patch_body = r#"{
+        "display_name":"My Agent Renamed",
+        "command_args":["--prompt","three words"],
+        "environment":[{"name":"TOKEN","sensitive":true}],
+        "config":{"customModels":[{"id":"renamed-model","label":"Renamed Model"}]}
+    }"#;
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/provider-instances/my-agent",
+            &alice_cookie,
+            patch_body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/provider-instances/my-agent",
+            &owner_cookie,
+            patch_body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let updated: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(updated["display_name"], "My Agent Renamed");
+    assert_eq!(updated["command_args"][1], "three words");
+    let stored = db.get_provider_instance("my-agent").await.unwrap().unwrap();
+    assert!(
+        stored.environment.contains("super-secret"),
+        "omitted sensitive values must be preserved"
+    );
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "DELETE",
+            "/api/provider-instances/my-agent",
+            &alice_cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "DELETE",
+            "/api/provider-instances/my-agent",
+            &owner_cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(db
+        .get_provider_instance("my-agent")
+        .await
+        .unwrap()
+        .is_none());
+    let count: (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM audit_logs WHERE action = 'provider_instance.delete'")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(count.0, 1);
+}
+
+#[tokio::test]
+async fn first_class_instance_create_applies_driver_default_args() {
+    let (app, db) = make_app().await;
+    let cookie = login(&app).await;
+    let resp = app
+        .oneshot(authed(
+            "POST",
+            "/api/provider-instances",
+            &cookie,
+            r#"{
+                "driver":"devin",
+                "display_name":"Devin Work",
+                "command_path":"devin",
+                "command_args":[]
+            }"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let stored = db
+        .get_provider_instance("devin-work")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.command_args, r#"["acp"]"#);
+}
+
+#[tokio::test]
+async fn provider_instance_validation_rejects_bad_input_and_duplicates() {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+    let valid = r#"{
+        "driver":"acp",
+        "display_name":"My Agent",
+        "command_path":"agent"
+    }"#;
+    let resp = app
+        .clone()
+        .oneshot(authed("POST", "/api/provider-instances", &cookie, valid))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    for body in [
+        r#"{"id":"BadID","driver":"acp","display_name":"Bad Id","command_path":"agent"}"#,
+        r#"{"driver":"not-a-driver","display_name":"Bad Driver","command_path":"agent"}"#,
+        r#"{"driver":"acp","display_name":"Bad Config","command_path":"agent","config":{"customModels":{}}}"#,
+        r#"{"driver":"acp","display_name":"Unknown Config","command_path":"agent","config":{"bogus":true}}"#,
+        r#"{"driver":"acp","display_name":"my agent","command_path":"other-agent"}"#,
+        r#"{"id":"my-agent","driver":"acp","display_name":"Other Agent","command_path":"other-agent"}"#,
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(authed("POST", "/api/provider-instances", &cookie, body))
+            .await
+            .unwrap();
+        assert_eq!(
+            resp.status(),
+            StatusCode::BAD_REQUEST,
+            "body {body}: {}",
+            body_str(resp.into_body()).await
+        );
+    }
+}
+
+#[tokio::test]
+async fn disabled_provider_instance_is_hidden_from_non_owners_and_rejected() {
+    let (app, _db) = make_app().await;
+    let owner_cookie = login(&app).await;
+    create_user(&app, &owner_cookie, "alice", "alicepass123").await;
+    let alice_cookie = login_as(&app, "alice", "alicepass123").await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/provider-instances/opencode",
+            &owner_cookie,
+            r#"{"enabled":false}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/provider-instances", &alice_cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let entries: Vec<serde_json::Value> = serde_json::from_str(&body).unwrap();
+    assert!(!entries.iter().any(|entry| entry["id"] == "opencode"));
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "GET",
+            "/api/models?provider=opencode",
+            &alice_cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "DELETE",
+            "/api/provider-instances/opencode",
+            &owner_cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn provider_instance_custom_models_are_listed_when_probe_fails() {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/provider-instances",
+            &cookie,
+            r#"{
+                "driver":"acp",
+                "display_name":"Offline Agent",
+                "command_path":"/nonexistent/agent",
+                "config":{"customModels":[{"id":"offline-model","label":"Offline Model"}]}
+            }"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "GET",
+            "/api/models?provider=offline-agent",
+            &cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    assert!(body.contains("offline-model"), "body: {body}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn custom_acp_instance_completes_a_thread_run() {
+    let (app, db) = make_app().await;
+    let cookie = login(&app).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("fake agent");
+    let script_body = r#"#!/bin/sh
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\("[^"]*"\|[0-9][0-9]*\).*/\1/p')
+  [ -z "$id" ] && continue
+  case "$line" in
+    *'"session/new"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"fake-session","configOptions":[]}}\n' "$id" ;;
+    *'"session/prompt"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn"}}\n' "$id" ;;
+    *)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1}}\n' "$id" ;;
+  esac
+done
+"#;
+    std::fs::write(&script, script_body).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let create = serde_json::json!({
+        "driver": "acp",
+        "display_name": "Local Agent",
+        "command_path": script,
+        "command_args": ["--acp", "two words"],
+    });
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/provider-instances",
+            &cookie,
+            &create.to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let pid = create_project(&app, &cookie).await;
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/threads",
+            &cookie,
+            &format!(r#"{{"project_id":{pid},"provider":"local-agent"}}"#),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body = body_str(resp.into_body()).await;
+    let tid = serde_json::from_str::<serde_json::Value>(&body).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let boundary = "----testboundary";
+    let body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nHello custom agent\r\n--{boundary}--\r\n"
+    );
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/threads/{tid}/send/stream"))
+                .header(header::HOST, "localhost")
+                .header(header::ORIGIN, "http://localhost")
+                .header("cookie", &cookie)
+                .header(
+                    "content-type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    assert!(body.contains("event: done"), "body: {body}");
+    assert!(!body.contains("event: error"), "body: {body}");
+
+    let thread = db.get_thread(&tid, 1).await.unwrap().unwrap();
+    assert_eq!(thread.provider_id, "local-agent");
+    assert_eq!(thread.devin_session_id.as_deref(), Some("fake-session"));
 }
 
 #[tokio::test]
@@ -8461,11 +8851,15 @@ async fn custom_provider_command_is_used() {
 
     // Set a non-existent command; the provider should try to use it and fail.
     sqlx::query(
-        "UPDATE users SET provider_command = '/nonexistent/devin' WHERE username = 'owner'",
+        "UPDATE provider_instances SET command_path = '/nonexistent/devin' WHERE id = 'devin-cli'",
     )
     .execute(db.pool())
     .await
     .unwrap();
+    sqlx::query("UPDATE users SET provider_command = 'devin' WHERE username = 'owner'")
+        .execute(db.pool())
+        .await
+        .unwrap();
 
     let boundary = "----testboundary";
     let body = format!(

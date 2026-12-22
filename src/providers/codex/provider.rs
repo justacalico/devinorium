@@ -31,11 +31,44 @@ pub const PROVIDER_ID: &str = "codex";
 pub struct CodexProvider {
     bin: String,
     default_model: String,
+    launch_args: Vec<String>,
+    env: Vec<(String, String)>,
+    custom_models: Vec<ModelInfo>,
+    instance_id: String,
+    display_name: String,
 }
 
 impl CodexProvider {
     pub fn new(bin: String, default_model: String) -> Self {
-        Self { bin, default_model }
+        Self::with_environment(
+            bin,
+            default_model,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            PROVIDER_ID.to_string(),
+            "Codex CLI".to_string(),
+        )
+    }
+
+    pub fn with_environment(
+        bin: String,
+        default_model: String,
+        launch_args: Vec<String>,
+        env: Vec<(String, String)>,
+        custom_models: Vec<ModelInfo>,
+        instance_id: String,
+        display_name: String,
+    ) -> Self {
+        Self {
+            bin,
+            default_model,
+            launch_args,
+            env,
+            custom_models,
+            instance_id,
+            display_name,
+        }
     }
 }
 
@@ -80,7 +113,21 @@ impl CodexProvider {
             return None;
         }
 
-        match super::models::known_model_ids(&self.bin, &options.working_dir).await {
+        let known = super::models::known_models_with_launch(
+            &self.bin,
+            &options.working_dir,
+            &self.env,
+            &self.launch_args,
+        )
+        .await
+        .map(|models| {
+            models
+                .into_iter()
+                .map(|model| model.id)
+                .filter(|id| !id.is_empty())
+                .collect::<std::collections::HashSet<_>>()
+        });
+        match known {
             // The catalog loaded: only forward models codex knows.
             Some(known) if !known.contains(&requested) => {
                 tracing::warn!(
@@ -111,7 +158,13 @@ impl CodexProvider {
         }
         let requested_norm = normalize_effort(requested);
 
-        let Some(models) = super::models::known_models(&self.bin, &options.working_dir).await
+        let Some(models) = super::models::known_models_with_launch(
+            &self.bin,
+            &options.working_dir,
+            &self.env,
+            &self.launch_args,
+        )
+        .await
         else {
             return Some(requested.to_string());
         };
@@ -227,7 +280,9 @@ impl CodexProvider {
         prompt: String,
     ) -> anyhow::Result<PromptResult> {
         let (mcp_env, mcp_home) = super::mcp::codex_home_env(&options.mcp_servers).await?;
-        let result = self.run_turn(options, session, prompt, mcp_env).await;
+        let mut process_env = self.env.clone();
+        process_env.extend(mcp_env);
+        let result = self.run_turn(options, session, prompt, process_env).await;
         // The temp CODEX_HOME only exists for the run; entries the child
         // created under it (a new sessions dir, a rewritten auth.json)
         // move back to the real home before the mirror is dropped. On error
@@ -245,7 +300,13 @@ impl CodexProvider {
         prompt: String,
         mcp_env: Vec<(String, String)>,
     ) -> anyhow::Result<PromptResult> {
-        let server = AppServer::spawn(&self.bin, &options.working_dir, &mcp_env).await?;
+        let server = AppServer::spawn_with_args(
+            &self.bin,
+            &options.working_dir,
+            &mcp_env,
+            &self.launch_args,
+        )
+        .await?;
         handshake(&server).await?;
 
         let model = self.resolve_model(options).await;
@@ -472,16 +533,35 @@ fn normalize_effort(effort: &str) -> String {
 #[async_trait]
 impl Provider for CodexProvider {
     fn id(&self) -> &str {
-        PROVIDER_ID
+        &self.instance_id
     }
 
     fn name(&self) -> &str {
-        "Codex CLI"
+        &self.display_name
     }
 
     async fn list_models(&self) -> anyhow::Result<Vec<ModelInfo>> {
-        match super::models::fetch_models(&self.bin, Path::new(".")).await {
-            Ok(models) if !models.is_empty() => Ok(models),
+        match super::models::fetch_models_with_args(
+            &self.bin,
+            Path::new("."),
+            &self.env,
+            &self.launch_args,
+        )
+        .await
+        {
+            Ok(models) if !models.is_empty() => {
+                let mut seen: std::collections::HashSet<String> =
+                    models.iter().map(|model| model.id.clone()).collect();
+                let mut merged = models;
+                merged.extend(
+                    self.custom_models
+                        .iter()
+                        .filter(|model| seen.insert(model.id.clone()))
+                        .cloned(),
+                );
+                Ok(merged)
+            }
+            _ if !self.custom_models.is_empty() => Ok(self.custom_models.clone()),
             Ok(_) | Err(_) => Ok(super::models::static_models()),
         }
     }
@@ -516,7 +596,8 @@ impl Provider for CodexProvider {
             anyhow::bail!("provider command not found: {}", self.bin);
         }
         let cwd = std::env::temp_dir();
-        let server = AppServer::spawn(&self.bin, &cwd, &[]).await?;
+        let server =
+            AppServer::spawn_with_args(&self.bin, &cwd, &self.env, &self.launch_args).await?;
         tokio::time::timeout(std::time::Duration::from_secs(15), handshake(&server))
             .await
             .map_err(|_| anyhow::anyhow!("codex app-server handshake timed out"))??;
@@ -524,7 +605,7 @@ impl Provider for CodexProvider {
     }
 
     async fn version_info(&self) -> crate::providers::ProviderVersion {
-        super::version::check_version(&self.bin).await
+        super::version::check_version(&self.bin, &self.env).await
     }
 }
 

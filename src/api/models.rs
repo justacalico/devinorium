@@ -34,12 +34,18 @@ async fn list(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or(&user.provider_id);
-    if crate::providers::provider_name(provider_id).is_none() {
-        return (
-            axum::http::StatusCode::BAD_REQUEST,
-            axum::Json(crate::api::ApiError::new("unknown provider")),
-        )
-            .into_response();
+    match crate::providers::instances::enabled_instance_exists(&state.db, provider_id).await {
+        Ok(true) => {}
+        Ok(false) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                axum::Json(crate::api::ApiError::new(
+                    "unknown or disabled provider instance",
+                )),
+            )
+                .into_response()
+        }
+        Err(e) => return crate::api::map_err_internal(e).into_response(),
     }
 
     let provider: std::sync::Arc<dyn crate::providers::Provider> = match query
@@ -70,23 +76,44 @@ async fn list(
             else {
                 return crate::node_client::node_bad_gateway("node unreachable");
             };
-            let command = {
-                let c = user.command_for_provider(provider_id);
-                if c.is_empty() {
-                    crate::providers::default_command(provider_id).to_string()
-                } else {
-                    c
+            let instance = match crate::providers::instances::resolve(&state.db, provider_id).await
+            {
+                Ok(Some(instance)) => instance,
+                Ok(None) => {
+                    return (
+                        axum::http::StatusCode::BAD_REQUEST,
+                        axum::Json(crate::api::ApiError::new("unknown provider instance")),
+                    )
+                        .into_response()
                 }
+                Err(e) => return crate::api::map_err_internal(e).into_response(),
             };
-            std::sync::Arc::new(crate::providers::RemoteProvider::new(
+            if instance.has_sensitive_env() {
+                return (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    axum::Json(crate::api::ApiError::new(
+                        "instances with sensitive environment are hub-only",
+                    )),
+                )
+                    .into_response();
+            }
+            std::sync::Arc::new(crate::providers::RemoteProvider::from_instance(
                 client.with_proxy_user(&user.username),
-                provider_id,
-                &command,
+                &instance,
                 &state.config.default_model,
                 user.is_owner,
             ))
         }
-        None => state.provider_for(&user, provider_id),
+        None => match state.provider_for(&user, provider_id).await {
+            Ok(provider) => provider,
+            Err(e) => {
+                return (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    axum::Json(crate::api::ApiError::new(e.to_string())),
+                )
+                    .into_response()
+            }
+        },
     };
 
     match provider.list_models().await {
