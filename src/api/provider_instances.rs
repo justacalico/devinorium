@@ -8,9 +8,7 @@ use crate::api::{bad_request, forbidden, map_err_internal, not_found};
 use crate::auth::session::CurrentUser;
 use crate::db::provider_instances::{ProviderInstanceRow, ProviderInstanceWrite};
 use crate::providers::drivers;
-use crate::providers::instances::{
-    parse_custom_models, validate_instance_fields, InstanceEnvVar, ProviderInstance,
-};
+use crate::providers::instances::{parse_custom_models, InstanceEnvVar, ProviderInstance};
 use crate::providers::status::ProviderStatus;
 use crate::providers::{ModelInfo, ProviderLaunch};
 use crate::AppState;
@@ -295,32 +293,6 @@ fn audit_environment(environment: &[InstanceEnvVar]) -> Vec<serde_json::Value> {
         .collect()
 }
 
-fn validate_parts(
-    id: &str,
-    driver: &str,
-    display_name: &str,
-    command_path: &str,
-    command_args: &[String],
-    environment: &[InstanceEnvVar],
-    config: &serde_json::Value,
-    icon: &str,
-    accent_color: &str,
-) -> anyhow::Result<Vec<ModelInfo>> {
-    let custom_models = parse_custom_models(config)?;
-    validate_instance_fields(
-        id,
-        driver,
-        display_name,
-        command_path,
-        command_args,
-        environment,
-        &custom_models,
-        icon,
-        accent_color,
-    )?;
-    Ok(custom_models)
-}
-
 fn slugify(display_name: &str) -> String {
     let mut slug = String::new();
     let mut dash = false;
@@ -345,7 +317,7 @@ async fn write_instance(
     state: &AppState,
     row: ProviderInstanceRow,
     input: CreateInstanceRequest,
-) -> Result<ProviderInstanceWrite, Response> {
+) -> Result<ProviderInstanceWrite, Box<Response>> {
     let environment = environment_for_create(&input.environment);
     let command_args = input
         .command_args
@@ -354,29 +326,38 @@ async fn write_instance(
         .unwrap_or_else(|| drivers::default_command_args(&input.driver));
     let config = match normalize_config(Some(input.config)) {
         Ok(config) => config,
-        Err(e) => return Err(bad_request(e.to_string())),
+        Err(e) => return Err(Box::new(bad_request(e.to_string()))),
     };
-    if let Err(e) = validate_parts(
-        &row.id,
-        &input.driver,
-        &input.display_name,
-        input.command_path.trim(),
-        &command_args,
-        &environment,
-        &config,
-        &input.icon,
-        &input.accent_color,
-    ) {
-        return Err(bad_request(e.to_string()));
+    let custom_models = match parse_custom_models(&config) {
+        Ok(models) => models,
+        Err(e) => return Err(Box::new(bad_request(e.to_string()))),
+    };
+    let candidate = ProviderInstance {
+        id: row.id.clone(),
+        driver: input.driver.clone(),
+        display_name: input.display_name.clone(),
+        enabled: input.enabled,
+        command_path: input.command_path.clone(),
+        command_args: command_args.clone(),
+        environment: environment.clone(),
+        custom_models,
+        config: config.clone(),
+        icon: input.icon.clone(),
+        accent_color: input.accent_color.clone(),
+        sort_order: input.sort_order,
+        builtin: false,
+    };
+    if let Err(e) = candidate.validate() {
+        return Err(Box::new(bad_request(e.to_string())));
     }
     match state
         .db
         .provider_instance_name_exists(input.display_name.trim(), None)
         .await
     {
-        Ok(true) => return Err(bad_request("display name is already in use")),
+        Ok(true) => return Err(Box::new(bad_request("display name is already in use"))),
         Ok(false) => {}
-        Err(e) => return Err(map_err_internal(e).into_response()),
+        Err(e) => return Err(Box::new(map_err_internal(e).into_response())),
     }
     Ok(ProviderInstanceWrite {
         id: row.id,
@@ -469,7 +450,7 @@ async fn create_instance(
     };
     let write = match write_instance(&state, row, req).await {
         Ok(write) => write,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     if state
         .db
@@ -574,17 +555,32 @@ async fn update_instance(
         Ok(config) => config,
         Err(e) => return bad_request(e.to_string()),
     };
-    if let Err(e) = validate_parts(
-        &id,
-        &row.driver,
-        &display_name,
-        &command_path,
-        &command_args,
-        &environment,
-        &config,
-        req.icon.as_deref().unwrap_or(&row.icon),
-        req.accent_color.as_deref().unwrap_or(&row.accent_color),
-    ) {
+    let icon = req.icon.clone().unwrap_or_else(|| row.icon.clone());
+    let accent_color = req
+        .accent_color
+        .clone()
+        .unwrap_or_else(|| row.accent_color.clone());
+    let sort_order = req.sort_order.unwrap_or(row.sort_order);
+    let custom_models = match parse_custom_models(&config) {
+        Ok(models) => models,
+        Err(e) => return bad_request(e.to_string()),
+    };
+    let candidate = ProviderInstance {
+        id: id.clone(),
+        driver: row.driver.clone(),
+        display_name: display_name.clone(),
+        enabled,
+        command_path: command_path.clone(),
+        command_args: command_args.clone(),
+        environment: environment.clone(),
+        custom_models,
+        config: config.clone(),
+        icon: icon.clone(),
+        accent_color: accent_color.clone(),
+        sort_order,
+        builtin: row.builtin,
+    };
+    if let Err(e) = candidate.validate() {
         return bad_request(e.to_string());
     }
     match state
@@ -605,9 +601,9 @@ async fn update_instance(
         command_args: serde_json::to_string(&command_args).unwrap(),
         environment: serde_json::to_string(&environment).unwrap(),
         config: config.to_string(),
-        icon: req.icon.unwrap_or(row.icon.clone()),
-        accent_color: req.accent_color.unwrap_or(row.accent_color.clone()),
-        sort_order: req.sort_order.unwrap_or(row.sort_order),
+        icon,
+        accent_color,
+        sort_order,
     };
     let updated = match state.db.update_provider_instance(&id, &write).await {
         Ok(Some(row)) => row,
@@ -681,11 +677,12 @@ async fn delete_instance(
 fn launch_for_row(
     row: &ProviderInstanceRow,
     default_model: String,
-) -> Result<ProviderLaunch, Response> {
-    let instance = ProviderInstance::from_row(row).map_err(|e| bad_request(e.to_string()))?;
+) -> Result<ProviderLaunch, Box<Response>> {
+    let instance =
+        ProviderInstance::from_row(row).map_err(|e| Box::new(bad_request(e.to_string())))?;
     instance
         .validate()
-        .map_err(|e| bad_request(e.to_string()))?;
+        .map_err(|e| Box::new(bad_request(e.to_string())))?;
     Ok(ProviderLaunch::from_instance(&instance, default_model))
 }
 
@@ -704,7 +701,7 @@ async fn test_instance(
     };
     let launch = match launch_for_row(&row, state.config.default_model.clone()) {
         Ok(launch) => launch,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let provider = match crate::providers::build_launch_provider(launch) {
         Ok(provider) => provider,
@@ -751,7 +748,7 @@ async fn probe_instance(
     };
     let launch = match launch_for_row(&row, state.config.default_model.clone()) {
         Ok(launch) => launch,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let provider = match crate::providers::build_launch_provider(launch) {
         Ok(provider) => provider,

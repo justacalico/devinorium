@@ -85,31 +85,23 @@ impl ProviderInstance {
     }
 
     pub fn validate(&self) -> anyhow::Result<()> {
-        validate_instance_fields(
-            &self.id,
-            &self.driver,
-            &self.display_name,
-            &self.command_path,
-            &self.command_args,
-            &self.environment,
-            &self.custom_models,
-            &self.icon,
-            &self.accent_color,
-        )
+        validate_instance(self)
     }
 }
 
-pub fn validate_instance_fields(
-    id: &str,
-    driver: &str,
-    display_name: &str,
-    command_path: &str,
-    command_args: &[String],
-    environment: &[InstanceEnvVar],
-    custom_models: &[ModelInfo],
-    icon: &str,
-    accent_color: &str,
-) -> anyhow::Result<()> {
+fn validate_instance(instance: &ProviderInstance) -> anyhow::Result<()> {
+    let ProviderInstance {
+        id,
+        driver,
+        display_name,
+        command_path,
+        command_args,
+        environment,
+        custom_models,
+        icon,
+        accent_color,
+        ..
+    } = instance;
     if id.len() > 64
         || id.is_empty()
         || !id
@@ -169,7 +161,7 @@ pub fn validate_instance_fields(
         "", "devin", "opencode", "codex", "grok", "gemini", "robot", "terminal", "code", "bolt",
         "cloud",
     ];
-    if !ICONS.contains(&icon) {
+    if !ICONS.contains(&icon.as_str()) {
         anyhow::bail!("unknown provider icon");
     }
     let valid_color = accent_color.is_empty()
@@ -273,15 +265,33 @@ mod tests {
         }
     }
 
+    fn instance(
+        args: Vec<String>,
+        environment: Vec<InstanceEnvVar>,
+        custom_models: Vec<ModelInfo>,
+    ) -> ProviderInstance {
+        ProviderInstance {
+            id: "mine".into(),
+            driver: "acp".into(),
+            display_name: "Mine".into(),
+            enabled: true,
+            command_path: "agent".into(),
+            command_args: args,
+            environment,
+            custom_models,
+            config: serde_json::json!({}),
+            icon: String::new(),
+            accent_color: String::new(),
+            sort_order: 0,
+            builtin: false,
+        }
+    }
+
     #[test]
     fn validation_rejects_duplicate_environment() {
-        let err = validate_instance_fields(
-            "mine",
-            "acp",
-            "Mine",
-            "agent",
-            &[],
-            &[
+        let err = instance(
+            vec![],
+            vec![
                 InstanceEnvVar {
                     name: "HOME".into(),
                     value: "a".into(),
@@ -293,47 +303,36 @@ mod tests {
                     sensitive: false,
                 },
             ],
-            &[],
-            "",
-            "",
+            vec![],
         )
+        .validate()
         .unwrap_err();
         assert!(err.to_string().contains("duplicate"));
     }
 
     #[test]
     fn validation_accepts_lowercase_environment_names() {
-        validate_instance_fields(
-            "mine",
-            "acp",
-            "Mine",
-            "agent",
-            &[],
-            &[InstanceEnvVar {
+        instance(
+            vec![],
+            vec![InstanceEnvVar {
                 name: "npm_config_cache".into(),
                 value: "/tmp/cache".into(),
                 sensitive: false,
             }],
-            &[],
-            "",
-            "",
+            vec![],
         )
+        .validate()
         .unwrap();
     }
 
     #[test]
     fn validation_preserves_literal_args_with_spaces() {
-        validate_instance_fields(
-            "mine",
-            "acp",
-            "Mine",
-            "agent",
-            &["--prompt".into(), "two words".into()],
-            &[],
-            &[model("two words")],
-            "",
-            "",
+        instance(
+            vec!["--prompt".into(), "two words".into()],
+            vec![],
+            vec![model("two words")],
         )
+        .validate()
         .unwrap();
     }
 
