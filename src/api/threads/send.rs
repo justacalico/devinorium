@@ -469,6 +469,18 @@ pub(crate) async fn call_provider(
     let target = super::plan::thread_target(state, thread).await?;
     let node = target.node;
     let working_dir = target.dir;
+    let instance = crate::providers::instances::resolve(&state.db, &thread.provider_id)
+        .await?
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "provider instance `{}` no longer exists",
+                thread.provider_id
+            )
+        })?;
+    if !instance.enabled {
+        anyhow::bail!("provider instance `{}` is disabled", thread.provider_id);
+    }
+    instance.validate()?;
 
     // A node-bound thread runs its provider on the paired satellite. Node
     // credentials grant owner-level control of that machine, so remote
@@ -484,25 +496,19 @@ pub(crate) async fn call_provider(
             if !input.machine_refs.is_empty() {
                 anyhow::bail!("machine references are not supported on paired machines");
             }
+            if instance.has_sensitive_env() {
+                anyhow::bail!("provider instances with sensitive environment are hub-only");
+            }
             let client = crate::node_client::NodeClient::for_node_stream(state, node)
                 .ok_or_else(|| anyhow::anyhow!("node has no pairing credential"))?;
-            let command = {
-                let c = user.command_for_provider(&thread.provider_id);
-                if c.is_empty() {
-                    crate::providers::default_command(&thread.provider_id).to_string()
-                } else {
-                    c
-                }
-            };
-            Arc::new(crate::providers::RemoteProvider::new(
+            Arc::new(crate::providers::RemoteProvider::from_instance(
                 client.with_proxy_user(&user.username),
-                &thread.provider_id,
-                &command,
+                &instance,
                 &state.config.default_model,
                 user.is_owner,
             ))
         }
-        None => state.provider_for(user, &thread.provider_id),
+        None => state.provider_for(user, &thread.provider_id).await?,
     };
 
     // The callback stays attached for follow-ups too: some providers (codex)
@@ -600,7 +606,7 @@ pub(crate) async fn call_provider(
     // runs its own hooks and expansion; the hub only ships the prompt.
     let mut user_prompt = if node.is_some() {
         input.prompt.clone()
-    } else if thread.provider_id == crate::providers::acp::AgentKind::Devin.id() {
+    } else if instance.capabilities().native_slash_commands {
         crate::skills::expand_plugin_prompt(
             &input.prompt,
             &options.working_dir,

@@ -739,6 +739,13 @@ class _ComposerState extends State<_Composer> {
         final isSending = model.sending || model.sendPending;
         final hasActiveThread = model.activeThreadId != null;
         final hasStore = model.hasStore;
+        final missingProvider =
+            model.providers.isNotEmpty &&
+            model.selectedProvider.isNotEmpty &&
+            !model.providers.any(
+              (provider) => provider.id == model.selectedProvider,
+            );
+        final interactive = hasStore && !isSending && !missingProvider;
         final mode = model.composerMode;
         final semantic = SemanticColors.of(context);
         final modeColor = _modeColor(mode, semantic);
@@ -1089,7 +1096,10 @@ class _ComposerState extends State<_Composer> {
                               focusNode: _focusNode,
                               minLines: 1,
                               maxLines: 6,
-                              enabled: hasActiveThread && !isSending,
+                              enabled:
+                                  hasActiveThread &&
+                                  !isSending &&
+                                  !missingProvider,
                               decoration: InputDecoration(
                                 border: InputBorder.none,
                                 isCollapsed: true,
@@ -1125,7 +1135,7 @@ class _ComposerState extends State<_Composer> {
                               IconButton(
                                 tooltip: l.attachFiles,
                                 icon: const Icon(Icons.attach_file, size: 20),
-                                onPressed: hasStore && !isSending
+                                onPressed: interactive
                                     ? () async {
                                         final dz = DropZone.of(context);
                                         if (dz == null) return;
@@ -1162,7 +1172,7 @@ class _ComposerState extends State<_Composer> {
                                         selectedModel: model.selectedModel,
                                         value: model.selectedReasoning,
                                         compact: compact,
-                                        enabled: hasStore && !isSending,
+                                        enabled: interactive,
                                         onChanged: (effort) {
                                           state.setSelectedReasoning(
                                             effort,
@@ -1176,7 +1186,7 @@ class _ComposerState extends State<_Composer> {
                                       _PermissionDropdown(
                                         value: model.selectedPermission,
                                         compact: compact,
-                                        enabled: hasStore && !isSending,
+                                        enabled: interactive,
                                         onChanged: (mode) {
                                           state.setSelectedPermission(
                                             mode,
@@ -1190,7 +1200,7 @@ class _ComposerState extends State<_Composer> {
                                       _ModeDropdown(
                                         value: model.composerMode,
                                         compact: compact,
-                                        enabled: hasStore && !isSending,
+                                        enabled: interactive,
                                         onChanged: (mode) =>
                                             state.setComposerMode(
                                               mode,
@@ -1246,7 +1256,8 @@ class _ComposerState extends State<_Composer> {
                                 icon: isSending
                                     ? const Icon(Icons.stop, size: 18)
                                     : const Icon(Icons.send, size: 18),
-                                onPressed: hasStore
+                                onPressed:
+                                    hasStore && (isSending || !missingProvider)
                                     ? () {
                                         if (isSending) {
                                           state.stopThread(

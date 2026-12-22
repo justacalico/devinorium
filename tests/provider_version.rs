@@ -105,12 +105,25 @@ async fn login(app: &Router) -> String {
     sc.split(';').next().unwrap().to_string()
 }
 
-async fn set_provider_command(db: &db::Db, command: &str) {
-    sqlx::query("UPDATE users SET provider_command = ? WHERE username = 'owner'")
-        .bind(command)
-        .execute(db.pool())
+async fn set_provider_command(app: &Router, cookie: &str, command: &str) {
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PATCH")
+                .uri("/api/auth/me")
+                .header(header::HOST, "localhost")
+                .header(header::ORIGIN, "http://localhost")
+                .header(header::COOKIE, cookie)
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({"provider_command": command}).to_string(),
+                ))
+                .unwrap(),
+        )
         .await
         .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
 }
 
 async fn get_version(app: Router, cookie: &str) -> serde_json::Value {
@@ -151,7 +164,7 @@ async fn provider_version_requires_auth() {
 #[cfg(unix)]
 #[tokio::test]
 async fn provider_version_reports_installed_binary() {
-    let (app, db) = make_app().await;
+    let (app, _db) = make_app().await;
     let cookie = login(&app).await;
 
     let dir = tempfile::tempdir().unwrap();
@@ -159,7 +172,7 @@ async fn provider_version_reports_installed_binary() {
     std::fs::write(&script, "#!/bin/sh\necho 'devin 9.9.9 (test)'\n").unwrap();
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    set_provider_command(&db, script.to_str().unwrap()).await;
+    set_provider_command(&app, &cookie, script.to_str().unwrap()).await;
 
     let json = get_version(app, &cookie).await;
     assert_eq!(json["provider_id"].as_str().unwrap(), "devin-cli");
@@ -173,9 +186,9 @@ async fn provider_version_reports_installed_binary() {
 
 #[tokio::test]
 async fn provider_version_handles_missing_binary() {
-    let (app, db) = make_app().await;
+    let (app, _db) = make_app().await;
     let cookie = login(&app).await;
-    set_provider_command(&db, "/nonexistent/devin-cli-binary").await;
+    set_provider_command(&app, &cookie, "/nonexistent/devin-cli-binary").await;
 
     let json = get_version(app, &cookie).await;
     assert_eq!(json["provider_id"].as_str().unwrap(), "devin-cli");

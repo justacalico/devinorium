@@ -57,8 +57,13 @@ impl ProviderStatus {
 /// installed; a binary that exists but fails or hangs is installed but not
 /// ready, same as t3code's probe.
 pub async fn probe_command(command: &str) -> ProviderStatus {
+    probe_command_with_env(command, &[]).await
+}
+
+pub async fn probe_command_with_env(command: &str, env: &[(String, String)]) -> ProviderStatus {
     let run = Command::new(command)
         .arg("--version")
+        .envs(env.iter().cloned())
         .kill_on_drop(true)
         .output();
     match tokio::time::timeout(PROBE_TIMEOUT, run).await {
@@ -115,6 +120,25 @@ pub struct ProviderStatusCache {
     /// One lock per command so concurrent readers share a single probe
     /// instead of each spawning their own `<command> --version`.
     inflight: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
+    instance_keys: Arc<std::sync::Mutex<HashMap<String, Vec<String>>>>,
+}
+
+fn status_cache_key(command: &str, args: &[String], env: &[(String, String)]) -> String {
+    use sha2::Digest;
+    let raw = serde_json::to_string(&(command, args, env)).unwrap_or_else(|_| command.to_string());
+    hex::encode(sha2::Sha256::digest(raw.as_bytes()))
+}
+
+fn instance_status_key(instance: &super::instances::ProviderInstance) -> String {
+    use sha2::Digest;
+    let raw = serde_json::to_string(&(
+        &instance.id,
+        &instance.command_path,
+        &instance.command_args,
+        &instance.environment,
+    ))
+    .unwrap_or_else(|_| instance.id.clone());
+    hex::encode(sha2::Sha256::digest(raw.as_bytes()))
 }
 
 impl ProviderStatusCache {
@@ -125,55 +149,115 @@ impl ProviderStatusCache {
                 .time_to_live(STATUS_TTL)
                 .build(),
             inflight: Arc::new(Mutex::new(HashMap::new())),
+            instance_keys: Arc::new(std::sync::Mutex::new(HashMap::new())),
         }
     }
 
     /// Drop the cached status for `command` so the next read re-probes it.
     /// Called when a command is saved or exercised by the health check.
     pub fn invalidate(&self, command: &str) {
-        self.cache.invalidate(&command.to_string());
+        self.cache.invalidate(&status_cache_key(command, &[], &[]));
     }
 
     /// Return the cached status for `command`, probing it on a miss.
     pub async fn status_for(&self, command: &str) -> ProviderStatus {
+        self.status_for_launch(command, &[], &[]).await
+    }
+
+    /// Return the cached status for a resolved execution identity. The key
+    /// includes environment so two instances sharing one executable do not
+    /// inherit each other's probe result.
+    pub async fn status_for_launch(
+        &self,
+        command: &str,
+        args: &[String],
+        env: &[(String, String)],
+    ) -> ProviderStatus {
         let command = command.trim();
         if command.is_empty() {
             return ProviderStatus::ready();
         }
-        if let Some(status) = self.cache.get(&command.to_string()) {
+        let key = status_cache_key(command, args, env);
+        if let Some(status) = self.cache.get(&key) {
             return status;
         }
         let lock = {
             let mut inflight = self.inflight.lock().await;
             inflight
-                .entry(command.to_string())
+                .entry(key.clone())
                 .or_insert_with(|| Arc::new(Mutex::new(())))
                 .clone()
         };
         let _guard = lock.lock().await;
-        // Another caller may have populated the cache while we waited.
-        if let Some(status) = self.cache.get(&command.to_string()) {
+        if let Some(status) = self.cache.get(&key) {
             return status;
         }
-        let status = probe_command(command).await;
-        self.cache.insert(command.to_string(), status.clone());
-        self.inflight.lock().await.remove(command);
+        let status = probe_command_with_env(command, env).await;
+        self.cache.insert(key.clone(), status.clone());
+        self.inflight.lock().await.remove(&key);
         status
     }
 
-    /// Probe the default command of every registered provider concurrently.
-    /// Called once at backend start so the first `/api/providers` response is
-    /// already accurate and the log records what this host can run.
-    pub async fn probe_registered(&self) -> Vec<(String, ProviderStatus)> {
-        let mut set = tokio::task::JoinSet::new();
-        for p in super::available_providers() {
-            let cache = self.clone();
-            let command = super::default_command(p.id).to_string();
-            set.spawn(async move { (p.id.to_string(), cache.status_for(&command).await) });
+    pub async fn status_for_instance(
+        &self,
+        instance: &super::instances::ProviderInstance,
+    ) -> ProviderStatus {
+        let command = instance.command_path.trim();
+        if command.is_empty() {
+            return ProviderStatus::ready();
         }
-        let mut out = set.join_all().await;
-        out.sort_by(|a, b| a.0.cmp(&b.0));
-        out
+        let key = instance_status_key(instance);
+        if let Some(status) = self.cache.get(&key) {
+            return status;
+        }
+        let lock = {
+            let mut inflight = self.inflight.lock().await;
+            inflight
+                .entry(key.clone())
+                .or_insert_with(|| Arc::new(Mutex::new(())))
+                .clone()
+        };
+        let _guard = lock.lock().await;
+        if let Some(status) = self.cache.get(&key) {
+            return status;
+        }
+        let mut status = probe_command_with_env(command, &instance.process_env()).await;
+        if status.installed && status.status == "error" {
+            let launch = super::ProviderLaunch::from_instance(instance, String::new());
+            if let Ok(provider) = super::build_launch_provider(launch) {
+                let healthy = tokio::time::timeout(PROBE_TIMEOUT, provider.health_check())
+                    .await
+                    .is_ok_and(|result| result.is_ok());
+                if healthy {
+                    status = ProviderStatus {
+                        installed: true,
+                        version: status.version,
+                        status: "ready",
+                        message: None,
+                    };
+                }
+            }
+        }
+        self.cache.insert(key.clone(), status.clone());
+        self.inflight.lock().await.remove(&key);
+        let mut all_keys = self.instance_keys.lock().unwrap_or_else(|e| e.into_inner());
+        let keys = all_keys.entry(instance.id.clone()).or_default();
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+        status
+    }
+
+    pub fn invalidate_instance(&self, instance: &super::instances::ProviderInstance) {
+        let keys = self
+            .instance_keys
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&instance.id)
+            .unwrap_or_default();
+        for key in keys {
+            self.cache.invalidate(&key);
+        }
     }
 }
 
@@ -186,6 +270,105 @@ impl Default for ProviderStatusCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_cache_key_distinguishes_args_and_environment() {
+        let base = status_cache_key("agent", &[], &[]);
+        assert_ne!(base, status_cache_key("agent", &["--acp".into()], &[]));
+        assert_ne!(
+            base,
+            status_cache_key("agent", &[], &[("AGENT_HOME".into(), "/tmp/a".into())])
+        );
+    }
+
+    fn instance(
+        id: &str,
+        args: Vec<String>,
+        environment: Vec<super::super::instances::InstanceEnvVar>,
+    ) -> super::super::instances::ProviderInstance {
+        super::super::instances::ProviderInstance {
+            id: id.into(),
+            driver: "acp".into(),
+            display_name: id.into(),
+            enabled: true,
+            command_path: "agent".into(),
+            command_args: args,
+            environment,
+            custom_models: Vec::new(),
+            config: serde_json::json!({}),
+            icon: String::new(),
+            accent_color: String::new(),
+            sort_order: 0,
+            builtin: false,
+        }
+    }
+
+    #[test]
+    fn instance_status_key_distinguishes_instances_args_and_environment() {
+        let base = instance("one", vec![], vec![]);
+        let base_key = instance_status_key(&base);
+        assert_ne!(
+            base_key,
+            instance_status_key(&instance("two", vec![], vec![]))
+        );
+        assert_ne!(
+            base_key,
+            instance_status_key(&instance("one", vec!["two words".into()], vec![]))
+        );
+        assert_ne!(
+            base_key,
+            instance_status_key(&instance(
+                "one",
+                vec![],
+                vec![super::super::instances::InstanceEnvVar {
+                    name: "AGENT_HOME".into(),
+                    value: "/tmp/a".into(),
+                    sensitive: false,
+                }],
+            ))
+        );
+    }
+
+    #[tokio::test]
+    async fn invalidate_instance_removes_old_launch_keys() {
+        let cache = ProviderStatusCache::new();
+        let mut inst = instance("mine", vec![], vec![]);
+        let first_key = instance_status_key(&inst);
+        cache.status_for_instance(&inst).await;
+        assert!(cache.cache.get(&first_key).is_some());
+
+        inst.command_args.push("--acp".into());
+        cache.invalidate_instance(&inst);
+        assert!(cache.cache.get(&first_key).is_none());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn acp_health_fallback_marks_agent_ready_when_version_is_unsupported() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("fake-agent");
+        std::fs::write(
+            &script,
+            "#!/bin/sh\n\
+             if [ \"${1:-}\" = \"--version\" ]; then exit 1; fi\n\
+             while IFS= read -r line; do\n\
+             \x20 id=$(printf '%s' \"$line\" | sed -n 's/.*\"id\":\\(\"[^\"]*\"\\|[0-9][0-9]*\\).*/\\1/p')\n\
+             \x20 [ -z \"$id\" ] && continue\n\
+             \x20 printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1}}\\n' \"$id\"\n\
+             done\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let mut inst = instance("mine", vec!["--acp".into()], vec![]);
+        inst.command_path = script.to_string_lossy().to_string();
+        let status = ProviderStatusCache::new().status_for_instance(&inst).await;
+        assert!(status.installed);
+        assert_eq!(status.status, "ready");
+        assert!(status.is_ready());
+    }
 
     #[tokio::test]
     async fn missing_binary_is_not_installed() {
@@ -245,19 +428,5 @@ mod tests {
         assert_eq!(a.message, b.message);
         // The single-flight entry is removed once the probe completes.
         assert!(cache.inflight.lock().await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn probe_registered_covers_all_providers() {
-        let cache = ProviderStatusCache::new();
-        let results = cache.probe_registered().await;
-        let mut ids: Vec<_> = results.iter().map(|(id, _)| id.as_str()).collect();
-        ids.sort_unstable();
-        assert_eq!(ids, ["codex", "devin-cli", "gemini", "grok", "opencode"]);
-        // Each entry must classify one way or the other; which way depends on
-        // what the host running the test has installed.
-        for (_, status) in &results {
-            assert!(status.status == "ready" || status.status == "error");
-        }
     }
 }

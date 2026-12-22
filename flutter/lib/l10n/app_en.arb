@@ -427,6 +427,33 @@
       }
     }
   },
+  "addProviderInstance": "Add provider instance",
+  "editProviderInstance": "Edit provider instance",
+  "providerDriver": "Driver",
+  "providerArguments": "Arguments",
+  "providerArgumentsHint": "Each row is passed exactly as written, including spaces.",
+  "addProviderArgument": "Add argument",
+  "providerArgument": "Argument",
+  "providerEnvironment": "Environment",
+  "providerCustomModels": "Custom models",
+  "addEnvironmentVariable": "Add variable",
+  "addCustomModel": "Add model",
+  "environmentVariableName": "Variable",
+  "environmentVariableValue": "Value",
+  "secretEnvironmentVariable": "Secret",
+  "secretValueUnchanged": "Leave empty to keep the saved secret",
+  "modelId": "Model ID",
+  "modelLabel": "Label",
+  "probeProvider": "Probe",
+  "deleteProviderInstanceConfirm": "Delete provider instance \"{name}\"? Threads that used it become read-only.",
+  "@deleteProviderInstanceConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "providerInstanceMissing": "This provider instance no longer exists. The thread is read-only.",
   "languageEnglish": "English",
   "@languageEnglish": {
     "description": "Label for the English language option in settings"
@@ -1994,5 +2021,77 @@
   "emptyPanels": "Every panel is hidden.",
   "@emptyPanels": {
     "description": "Shown when the user has closed every panel"
+  },
+  "providerIcon": "Icon",
+  "@providerIcon": {
+    "description": "Provider instance editor label"
+  },
+  "providerIconDriver": "Driver default",
+  "@providerIconDriver": {
+    "description": "Provider instance editor label"
+  },
+  "providerIconRobot": "Robot",
+  "@providerIconRobot": {
+    "description": "Provider instance editor label"
+  },
+  "providerIconTerminal": "Terminal",
+  "@providerIconTerminal": {
+    "description": "Provider instance editor label"
+  },
+  "providerIconCode": "Code",
+  "@providerIconCode": {
+    "description": "Provider instance editor label"
+  },
+  "providerIconBolt": "Bolt",
+  "@providerIconBolt": {
+    "description": "Provider instance editor label"
+  },
+  "providerIconCloud": "Cloud",
+  "@providerIconCloud": {
+    "description": "Provider instance editor label"
+  },
+  "providerAccentColor": "Accent color",
+  "@providerAccentColor": {
+    "description": "Provider instance editor label"
+  },
+  "providerColorDefault": "Default",
+  "@providerColorDefault": {
+    "description": "Provider instance editor label"
+  },
+  "providerColorBlue": "Blue",
+  "@providerColorBlue": {
+    "description": "Provider instance editor label"
+  },
+  "providerColorGreen": "Green",
+  "@providerColorGreen": {
+    "description": "Provider instance editor label"
+  },
+  "providerColorOrange": "Orange",
+  "@providerColorOrange": {
+    "description": "Provider instance editor label"
+  },
+  "providerColorPurple": "Purple",
+  "@providerColorPurple": {
+    "description": "Provider instance editor label"
+  },
+  "providerColorRed": "Red",
+  "@providerColorRed": {
+    "description": "Provider instance editor label"
+  },
+  "modelFamily": "Family",
+  "@modelFamily": {
+    "description": "Provider custom model editor label"
+  },
+  "defaultReasoningEffort": "Default reasoning effort",
+  "@defaultReasoningEffort": {
+    "description": "Provider custom model editor label"
+  },
+  "supportedReasoningEfforts": "Supported reasoning efforts",
+  "@supportedReasoningEfforts": {
+    "description": "Provider custom model editor label"
+  },
+  "commaSeparatedHint": "Separate values with commas",
+  "@commaSeparatedHint": {
+    "description": "Provider custom model editor label"
   }
 }

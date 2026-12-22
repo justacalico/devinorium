@@ -34,6 +34,7 @@ import 'window_title_drag.dart';
 
 part 'settings/account_section.dart';
 part 'settings/provider_card.dart';
+part 'settings/provider_instance_editor.dart';
 part 'settings/personalization_section.dart';
 part 'settings/accounts_section.dart';
 part 'settings/audit_section.dart';

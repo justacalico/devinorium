@@ -18,6 +18,9 @@ pub enum AgentKind {
     Grok,
     /// `gemini --experimental-acp`: the Gemini CLI.
     Gemini,
+    /// A user-configured local ACP command. This is one conservative
+    /// implementation flavor, not a user-facing provider identity.
+    Generic,
 }
 
 impl AgentKind {
@@ -28,6 +31,7 @@ impl AgentKind {
             Self::Opencode => "opencode",
             Self::Grok => "grok",
             Self::Gemini => "gemini",
+            Self::Generic => "acp",
         }
     }
 
@@ -38,6 +42,7 @@ impl AgentKind {
             Self::Opencode => "OpenCode",
             Self::Grok => "Grok Code",
             Self::Gemini => "Gemini CLI",
+            Self::Generic => "Custom ACP",
         }
     }
 
@@ -48,6 +53,7 @@ impl AgentKind {
             Self::Opencode => "opencode",
             Self::Grok => "grok",
             Self::Gemini => "gemini",
+            Self::Generic => "",
         }
     }
 
@@ -57,7 +63,12 @@ impl AgentKind {
             Self::Devin | Self::Opencode => &["acp"],
             Self::Grok => &["agent", "stdio"],
             Self::Gemini => &["--experimental-acp"],
+            Self::Generic => &[],
         }
+    }
+
+    pub fn uses_config_file_mcp(self) -> bool {
+        matches!(self, Self::Devin)
     }
 
     /// CLI args appended after [`acp_args`](Self::acp_args) when the agent is
@@ -100,6 +111,7 @@ impl AgentKind {
             Self::Opencode => Some("https://registry.npmjs.org/opencode-ai/latest"),
             Self::Grok => None,
             Self::Gemini => Some("https://registry.npmjs.org/@google%2Fgemini-cli/latest"),
+            Self::Generic => None,
         }
     }
 
@@ -115,7 +127,7 @@ impl AgentKind {
         match self {
             Self::Devin => Some("interaction_mode"),
             Self::Opencode => Some("mode"),
-            Self::Grok | Self::Gemini => None,
+            Self::Grok | Self::Gemini | Self::Generic => None,
         }
     }
 
@@ -131,7 +143,7 @@ impl AgentKind {
     pub fn permission_mode_option(self) -> Option<&'static str> {
         match self {
             Self::Devin => Some("mode"),
-            Self::Opencode | Self::Grok | Self::Gemini => None,
+            Self::Opencode | Self::Grok | Self::Gemini | Self::Generic => None,
         }
     }
 
@@ -171,7 +183,7 @@ impl AgentKind {
                 };
                 Some(SessionModeId::new(id))
             }
-            Self::Opencode | Self::Grok => None,
+            Self::Opencode | Self::Grok | Self::Generic => None,
         }
     }
 
@@ -205,7 +217,7 @@ impl AgentKind {
                 .or_else(|| choices.first().cloned()),
             // Grok and Gemini advertise no interaction mode option, so this
             // is only reachable if a future version adds one; take the default.
-            Self::Grok | Self::Gemini => choices.first().cloned(),
+            Self::Grok | Self::Gemini | Self::Generic => choices.first().cloned(),
         }
     }
 }

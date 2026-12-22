@@ -77,12 +77,18 @@ pub(super) async fn create(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or(&user.provider_id);
-    if crate::providers::provider_name(provider_id).is_none() {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(crate::api::ApiError::new("unknown provider")),
-        )
-            .into_response();
+    match crate::providers::instances::enabled_instance_exists(&state.db, provider_id).await {
+        Ok(true) => {}
+        Ok(false) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(crate::api::ApiError::new(
+                    "unknown or disabled provider instance",
+                )),
+            )
+                .into_response()
+        }
+        Err(e) => return crate::api::map_err_internal(e).into_response(),
     }
     let provider_id = provider_id.to_string();
 
@@ -385,12 +391,18 @@ pub(super) async fn rename(
     // Validate all inputs before touching the database.
     if let Some(provider) = &req.provider {
         let provider = provider.trim();
-        if crate::providers::provider_name(provider).is_none() {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(crate::api::ApiError::new("unknown provider")),
-            )
-                .into_response();
+        match crate::providers::instances::enabled_instance_exists(&state.db, provider).await {
+            Ok(true) => {}
+            Ok(false) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(crate::api::ApiError::new(
+                        "unknown or disabled provider instance",
+                    )),
+                )
+                    .into_response()
+            }
+            Err(e) => return crate::api::map_err_internal(e).into_response(),
         }
         // A stored session id only means something to the provider that
         // created it, so the provider is locked once the conversation has

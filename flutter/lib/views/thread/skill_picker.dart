@@ -1,9 +1,9 @@
 part of '../thread_page.dart';
 
 /// `/` picker listing the skills the active thread's working directory
-/// exposes. Picking one completes the `/name` token; the message still
-/// sends as plain text — devin-cli resolves it natively, other providers
-/// get the skill body expanded on the backend.
+/// exposes. Picking one completes the `/name` token; the backend resolves
+/// it natively when the instance supports slash commands and otherwise
+/// expands the skill body.
 class _SkillPicker extends StatelessWidget {
   final List<Skill> skills;
   final int highlight;

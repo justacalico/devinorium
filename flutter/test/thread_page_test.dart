@@ -576,6 +576,122 @@ void main() {
     },
   );
 
+  testWidgets('Model picker distinguishes multiple instances of one driver', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-work',
+        providerCommand: 'devin',
+      ),
+      providers: [
+        ProviderInfo(
+          id: 'devin-work',
+          name: 'Devin Work',
+          driver: 'devin',
+          displayName: 'Devin Work',
+        ),
+        ProviderInfo(
+          id: 'devin-personal',
+          name: 'Devin Personal',
+          driver: 'devin',
+          displayName: 'Devin Personal',
+        ),
+      ],
+      models: [
+        ModelInfo(id: 'm1', label: 'Model 1', costTier: 'free', family: 'test'),
+      ],
+      activeThreadId: 't1',
+      activeThreadDetail: ThreadDetail(
+        thread: Thread(
+          id: 't1',
+          title: 'Test thread',
+          projectId: 1,
+          providerId: 'devin-work',
+          model: 'm1',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+        messages: const [],
+      ),
+    );
+    state.setSelectedModel('m1');
+    state.setSelectedPermission('normal');
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Devin Work'), findsWidgets);
+    expect(find.text('Devin Personal'), findsOneWidget);
+
+    await tester.tap(find.text('Devin Personal'));
+    await tester.pumpAndSettle();
+    expect(state.selectedProvider, 'devin-personal');
+  });
+
+  testWidgets('A deleted historical provider is shown read-only', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      activeThreadId: 't1',
+      activeThreadDetail: ThreadDetail(
+        thread: Thread(
+          id: 't1',
+          title: 'Test thread',
+          projectId: 1,
+          providerId: 'deleted-agent',
+          model: 'old-model',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+        messages: const [],
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+
+    final selector = find.byKey(const Key('model_selector'));
+    expect(selector, findsOneWidget);
+    expect(find.byIcon(Icons.expand_more), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Tooltip &&
+            widget.message ==
+                'This provider instance no longer exists. The thread is read-only.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    final input = tester.widget<TextField>(
+      find.byKey(const Key('composer_input')),
+    );
+    expect(input.enabled, isFalse);
+  });
+
   testWidgets('renders thinking, text and tool call parts in order', (
     tester,
   ) async {

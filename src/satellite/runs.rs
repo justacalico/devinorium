@@ -26,7 +26,7 @@ use crate::node::{
 };
 use crate::providers::{
     AskCallback, AskOutcome, Attachment, PartCallback, PartEvent, PermissionCallback,
-    PermissionOutcome, ProviderConfig, SendOptions, SendRequest, SessionCallback, StartRequest,
+    PermissionOutcome, SendOptions, SendRequest, SessionCallback, StartRequest,
 };
 use crate::satellite::{bad_request, internal, NodeRun, PendingCallback, SatelliteState};
 
@@ -53,13 +53,9 @@ async fn run(State(state): State<Arc<SatelliteState>>, Json(req): Json<RunReques
         return bad_request("invalid run_id");
     }
 
-    let provider = match crate::providers::build_provider(ProviderConfig {
-        id: req.provider.id.clone(),
-        command: req.provider.command.clone(),
-        default_model: req.provider.default_model.clone(),
-    }) {
+    let provider = match crate::providers::build_launch_provider(req.provider.launch()) {
         Ok(p) => p,
-        Err(e) => return bad_request(format!("unknown provider: {e}")),
+        Err(e) => return bad_request(format!("unknown provider driver: {e}")),
     };
 
     let cancel = Arc::new(AtomicBool::new(false));
@@ -571,13 +567,9 @@ async fn models(
     State(_state): State<Arc<SatelliteState>>,
     Json(req): Json<ProviderOpRequest>,
 ) -> Response {
-    let provider = match crate::providers::build_provider(ProviderConfig {
-        id: req.id,
-        command: req.command,
-        default_model: req.default_model,
-    }) {
+    let provider = match crate::providers::build_launch_provider(req.provider.launch()) {
         Ok(p) => p,
-        Err(e) => return bad_request(format!("unknown provider: {e}")),
+        Err(e) => return bad_request(format!("unknown provider driver: {e}")),
     };
     match provider.list_models().await {
         Ok(models) => Json(models).into_response(),
@@ -589,13 +581,9 @@ async fn health(
     State(_state): State<Arc<SatelliteState>>,
     Json(req): Json<ProviderOpRequest>,
 ) -> Response {
-    let provider = match crate::providers::build_provider(ProviderConfig {
-        id: req.id,
-        command: req.command,
-        default_model: req.default_model,
-    }) {
+    let provider = match crate::providers::build_launch_provider(req.provider.launch()) {
         Ok(p) => p,
-        Err(e) => return bad_request(format!("unknown provider: {e}")),
+        Err(e) => return bad_request(format!("unknown provider driver: {e}")),
     };
     match provider.health_check().await {
         Ok(()) => Json(serde_json::json!({"ok": true})).into_response(),

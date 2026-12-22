@@ -2,7 +2,7 @@ part of '../settings_page.dart';
 
 String _providerName(List<ProviderInfo> providers, String id) {
   for (final p in providers) {
-    if (p.id == id) return p.name;
+    if (p.id == id) return p.displayName;
   }
   return id.isEmpty ? '—' : id;
 }
@@ -25,9 +25,26 @@ class _ProviderCard extends StatelessWidget {
           value: _providerName(providers, user?.providerId ?? ''),
           trailing: _ProviderDropdown(state: state),
         ),
+        if (state.isOwner) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton.icon(
+              key: const Key('add_provider_instance'),
+              onPressed: () => unawaited(
+                showDialog<void>(
+                  context: context,
+                  builder: (_) => _ProviderInstanceDialog(state: state),
+                ),
+              ),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(l.addProviderInstance),
+            ),
+          ),
+        ],
         for (final p in providers) ...[
           const Divider(),
-          _ProviderCommandRow(state: state, provider: p),
+          _ProviderInstanceRow(state: state, provider: p),
         ],
         if (providers.isEmpty && (user?.providerId ?? '').isNotEmpty) ...[
           const Divider(),
@@ -45,7 +62,6 @@ class _ProviderVersionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The version arrives asynchronously; rebuild when AppState notifies.
     return ListenableBuilder(
       listenable: state,
       builder: (context, _) {
@@ -64,8 +80,9 @@ class _ProviderVersionRow extends StatelessWidget {
         } else if (installed != null && latest != null) {
           trailing = Text(
             l.providerUpToDate,
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           );
         } else {
           trailing = const SizedBox.shrink();
@@ -92,7 +109,9 @@ class _ProviderDropdown extends StatelessWidget {
     if (providers.isEmpty) return const SizedBox.shrink();
 
     final ids = providers.map((p) => p.id).toSet();
-    final effectiveId = ids.contains(currentId) ? currentId : providers.first.id;
+    final effectiveId = ids.contains(currentId)
+        ? currentId
+        : providers.first.id;
 
     return DropdownButtonHideUnderline(
       child: DropdownButton<String>(
@@ -100,32 +119,35 @@ class _ProviderDropdown extends StatelessWidget {
         value: effectiveId,
         isDense: true,
         items: providers
-            .map((p) => DropdownMenuItem(
-                  value: p.id,
-                  // Providers whose CLI is missing stay visible but cannot be
-                  // picked, matching the model selector rail.
-                  enabled: p.isAvailable,
-                  child: Opacity(
-                    opacity: p.isAvailable ? 1.0 : 0.5,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ProviderIcon(providerId: p.id, size: 16),
-                        const SizedBox(width: 8),
-                        Text(p.name),
-                      ],
-                    ),
+            .map(
+              (p) => DropdownMenuItem(
+                value: p.id,
+                enabled: p.isAvailable,
+                child: Opacity(
+                  opacity: p.isAvailable ? 1.0 : 0.5,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ProviderIcon(
+                        providerId: p.id,
+                        driver: p.driver,
+                        icon: p.icon,
+                        accentColor: p.accentColor,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(p.displayName),
+                    ],
                   ),
-                ))
+                ),
+              ),
+            )
             .toList(),
         onChanged: (id) {
           if (id != null && id != currentId) {
             final user = state.user;
             if (user != null) {
-              state.saveProvider(
-                providerId: id,
-                providerCommand: providerCommandFor(user, id),
-              );
+              state.saveProvider(providerId: id);
             }
           }
         },
@@ -134,30 +156,120 @@ class _ProviderDropdown extends StatelessWidget {
   }
 }
 
-class _ProviderCommandRow extends StatelessWidget {
+class _ProviderInstanceRow extends StatelessWidget {
   final AppState state;
   final ProviderInfo provider;
-  const _ProviderCommandRow({required this.state, required this.provider});
+  const _ProviderInstanceRow({required this.state, required this.provider});
+
+  Future<void> _toggle(bool enabled) async {
+    await state.updateProviderInstance(provider.id, enabled: enabled);
+  }
+
+  Future<void> _delete(BuildContext context) async {
+    final l = l10n(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: Text(l.deleteProviderInstanceConfirm(provider.displayName)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await state.deleteProviderInstance(provider.id);
+    }
+  }
+
+  Future<void> _probe(BuildContext context) async {
+    final probe = await state.probeProviderInstance(provider.id);
+    if (!context.mounted || probe == null) return;
+    final l = l10n(context);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l.probeProvider),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              probe.healthy
+                  ? l.providerIsReachable
+                  : probe.healthError ?? l.providerUnavailable,
+            ),
+            if (probe.installedVersion != null)
+              Text('${l.providerVersion}: ${probe.installedVersion}'),
+            if (probe.models.isNotEmpty)
+              Text(probe.models.map((model) => model.label).join(', ')),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l.cancel),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = l10n(context);
     final message = provider.message?.trim();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            ProviderIcon(providerId: provider.id, size: 16),
+            ProviderIcon(
+              providerId: provider.id,
+              driver: provider.driver,
+              icon: provider.icon,
+              accentColor: provider.accentColor,
+              size: 18,
+            ),
             const SizedBox(width: 8),
-            Text(provider.name, style: theme.textTheme.labelLarge),
-            if (!provider.isAvailable) ...[
+            Flexible(
+              child: Text(
+                provider.displayName,
+                style: theme.textTheme.labelLarge,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (provider.driverName.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Text(
+                provider.driverName,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            if (!provider.enabled) ...[
+              const SizedBox(width: 8),
+              Text(
+                l.disabled,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ] else if (!provider.isAvailable) ...[
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
                   message?.isNotEmpty == true
                       ? message!
-                      : l10n(context).providerUnavailable,
+                      : l.providerUnavailable,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -165,13 +277,52 @@ class _ProviderCommandRow extends StatelessWidget {
                 ),
               ),
             ],
+            if (state.isOwner) ...[
+              const Spacer(),
+              Switch(
+                key: Key('provider_instance_enabled_${provider.id}'),
+                value: provider.enabled,
+                onChanged: (value) => unawaited(_toggle(value)),
+              ),
+              IconButton(
+                key: Key('provider_instance_edit_${provider.id}'),
+                tooltip: l.editProviderInstance,
+                icon: const Icon(Icons.edit_outlined, size: 19),
+                onPressed: () => unawaited(
+                  showDialog<void>(
+                    context: context,
+                    builder: (_) => _ProviderInstanceDialog(
+                      state: state,
+                      instance: provider,
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                key: Key('provider_instance_probe_${provider.id}'),
+                tooltip: l.probeProvider,
+                icon: const Icon(Icons.troubleshoot_outlined, size: 19),
+                onPressed: () => unawaited(_probe(context)),
+              ),
+              if (!provider.builtin)
+                IconButton(
+                  key: Key('provider_instance_delete_${provider.id}'),
+                  tooltip: l.delete,
+                  icon: const Icon(Icons.delete_outline, size: 19),
+                  onPressed: () => unawaited(_delete(context)),
+                ),
+            ],
           ],
         ),
         const SizedBox(height: 6),
-        // Provider commands execute on the host, so editing and testing them
-        // is owner-only.
         if (state.isOwner) ...[
-          _ProviderCommandField(state: state, providerId: provider.id),
+          _ProviderCommandField(state: state, provider: provider),
+          const SizedBox(height: 12),
+        ] else if ((provider.commandPath ?? '').isNotEmpty) ...[
+          SelectableText(
+            provider.commandPath!,
+            style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+          ),
           const SizedBox(height: 12),
         ],
         _ProviderVersionRow(state: state, providerId: provider.id),
@@ -182,8 +333,8 @@ class _ProviderCommandRow extends StatelessWidget {
 
 class _ProviderCommandField extends StatefulWidget {
   final AppState state;
-  final String providerId;
-  const _ProviderCommandField({required this.state, required this.providerId});
+  final ProviderInfo provider;
+  const _ProviderCommandField({required this.state, required this.provider});
 
   @override
   State<_ProviderCommandField> createState() => _ProviderCommandFieldState();
@@ -196,10 +347,7 @@ class _ProviderCommandFieldState extends State<_ProviderCommandField> {
   @override
   void initState() {
     super.initState();
-    final user = widget.state.user;
-    _controller.text = user == null
-        ? defaultProviderCommand(widget.providerId)
-        : providerCommandFor(user, widget.providerId);
+    _controller.text = widget.provider.commandPath ?? '';
   }
 
   @override
@@ -208,32 +356,20 @@ class _ProviderCommandFieldState extends State<_ProviderCommandField> {
     super.dispose();
   }
 
-  String get _effectiveCommand {
+  Future<bool> _save() async {
     final command = _controller.text.trim();
-    return command.isEmpty ? defaultProviderCommand(widget.providerId) : command;
-  }
-
-  Future<void> _save() async {
-    final user = widget.state.user;
-    if (user == null) return;
-    final command = _effectiveCommand;
-    _controller.text = command;
-    await widget.state.saveProviderCommand(widget.providerId, command);
+    if (command.isEmpty) return false;
+    return widget.state.updateProviderInstance(
+      widget.provider.id,
+      commandPath: command,
+    );
   }
 
   Future<void> _test() async {
-    final user = widget.state.user;
-    if (user == null) return;
-
-    await _save();
-    final command = _effectiveCommand;
-
+    if (!await _save()) return;
     setState(() => _testing = true);
     try {
-      await widget.state.testProvider(
-        providerId: widget.providerId,
-        command: command,
-      );
+      await widget.state.testProviderInstance(widget.provider.id);
       if (mounted) {
         showAppMessage(
           context,
@@ -264,16 +400,18 @@ class _ProviderCommandFieldState extends State<_ProviderCommandField> {
             controller: _controller,
             decoration: InputDecoration(
               labelText: l10n(context).command,
-              hintText: l10n(context).providerCommandHint,
+              hintText:
+                  widget.provider.commandPath ??
+                  l10n(context).providerCommandHint,
               isDense: true,
               border: const OutlineInputBorder(),
             ),
-            onSubmitted: (_) => _save(),
+            onSubmitted: (_) => unawaited(_save()),
           ),
         ),
         const SizedBox(width: 8),
         OutlinedButton(
-          onPressed: _testing ? null : _test,
+          onPressed: _testing ? null : () => unawaited(_test()),
           child: _testing
               ? const SizedBox(
                   width: 16,

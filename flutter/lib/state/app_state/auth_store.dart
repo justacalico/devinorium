@@ -284,7 +284,10 @@ mixin AuthStore on AppStateBase {
         createdAt: DateTime.now().toUtc(),
         isPrimary: true,
       );
-      return (api: ApiService(client: createApiClient(tempProfile)), owned: true);
+      return (
+        api: ApiService(client: createApiClient(tempProfile)),
+        owned: true,
+      );
     }
     return (api: hubApi, owned: false);
   }
@@ -420,6 +423,8 @@ mixin AuthStore on AppStateBase {
       loadWorktreeRoot(),
       loadProjectRoot(),
       refreshProviderVersion(),
+      _refreshProviders(),
+      loadProviderDrivers().then((_) {}),
       loadTailscaleStatus(),
       loadMachines(),
       loadMcpServers(),
@@ -708,9 +713,7 @@ mixin AuthStore on AppStateBase {
       final commands = user.isOwner;
       final updated = await api.updateMe(
         providerId: providerId ?? user.providerId,
-        providerCommand: commands
-            ? (providerCommand ?? user.providerCommand)
-            : null,
+        providerCommand: commands ? providerCommand : null,
         providerCommands: commands ? providerCommands : null,
       );
       if (gen != _serverSeq) return;
@@ -792,6 +795,149 @@ mixin AuthStore on AppStateBase {
           : user.providerCommand,
       providerCommands: {providerId: command},
     );
+  }
+
+  void _invalidateProviderInstanceCaches(String id) {
+    _modelsByProvider.removeWhere((key, _) => key.startsWith('$id@'));
+    if (_modelsProvider == id) {
+      _models = [];
+      _modelsProvider = '';
+      _modelsNode = '';
+    }
+    _providerVersions.remove(id);
+  }
+
+  @override
+  Future<ProviderInfo?> createProviderInstance({
+    required String driver,
+    required String displayName,
+    required String commandPath,
+    List<String> commandArgs = const [],
+    List<Map<String, dynamic>> environment = const [],
+    List<Map<String, dynamic>> customModels = const [],
+    bool enabled = true,
+    String? icon,
+    String? accentColor,
+  }) async {
+    final gen = _serverSeq;
+    try {
+      final created = await api.createProviderInstance(
+        driver: driver,
+        displayName: displayName,
+        commandPath: commandPath,
+        commandArgs: commandArgs,
+        environment: environment,
+        customModels: customModels,
+        enabled: enabled,
+        icon: icon,
+        accentColor: accentColor,
+      );
+      if (gen != _serverSeq) return null;
+      _globalError = '';
+      await _refreshProviders();
+      return created;
+    } catch (e) {
+      if (gen == _serverSeq) {
+        _globalError = '$e';
+        notifyListeners();
+      }
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> updateProviderInstance(
+    String id, {
+    String? displayName,
+    bool? enabled,
+    String? commandPath,
+    List<String>? commandArgs,
+    List<Map<String, dynamic>>? environment,
+    List<Map<String, dynamic>>? customModels,
+    String? icon,
+    String? accentColor,
+  }) async {
+    final gen = _serverSeq;
+    try {
+      await api.updateProviderInstance(
+        id,
+        displayName: displayName,
+        enabled: enabled,
+        commandPath: commandPath,
+        commandArgs: commandArgs,
+        environment: environment,
+        customModels: customModels,
+        icon: icon,
+        accentColor: accentColor,
+      );
+      if (gen != _serverSeq) return false;
+      _globalError = '';
+      _invalidateProviderInstanceCaches(id);
+      await _refreshProviders();
+      unawaited(refreshProviderVersion(providerId: id));
+      return true;
+    } catch (e) {
+      if (gen == _serverSeq) {
+        _globalError = '$e';
+        notifyListeners();
+      }
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> deleteProviderInstance(String id) async {
+    final gen = _serverSeq;
+    try {
+      await api.deleteProviderInstance(id);
+      if (gen != _serverSeq) return false;
+      _globalError = '';
+      _invalidateProviderInstanceCaches(id);
+      await _refreshProviders();
+      return true;
+    } catch (e) {
+      if (gen == _serverSeq) {
+        _globalError = '$e';
+        notifyListeners();
+      }
+      return false;
+    }
+  }
+
+  @override
+  Future<void> testProviderInstance(String id) async {
+    final gen = _serverSeq;
+    try {
+      await api.testProviderInstance(id);
+      if (gen != _serverSeq) return;
+      _globalError = '';
+      unawaited(_refreshProviders());
+      notifyListeners();
+    } catch (e) {
+      if (gen == _serverSeq) {
+        _globalError = '$e';
+        notifyListeners();
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<ProviderInstanceProbe?> probeProviderInstance(String id) async {
+    final gen = _serverSeq;
+    try {
+      final probe = await api.probeProviderInstance(id);
+      if (gen != _serverSeq) return null;
+      _globalError = '';
+      unawaited(_refreshProviders());
+      return probe;
+    } catch (e) {
+      if (gen == _serverSeq) {
+        _globalError = '$e';
+        notifyListeners();
+      }
+      return null;
+    }
   }
 
   @override
@@ -1044,6 +1190,7 @@ mixin AuthStore on AppStateBase {
     _models = [];
     _modelsByProvider.clear();
     _providers = [];
+    _providerDrivers = [];
     ++_modelsRequestSeq;
     await _saveSelectedProvider('');
     await _saveSelectedModel('');

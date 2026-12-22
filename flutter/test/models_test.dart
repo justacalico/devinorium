@@ -15,7 +15,7 @@ void main() {
         'totp_enabled': false,
       });
       expect(user.providerId, 'devin-cli');
-      expect(user.providerCommand, 'devin');
+      expect(user.providerCommand, '');
     });
 
     test('parses explicit provider_id and command', () {
@@ -31,7 +31,7 @@ void main() {
       expect(user.providerCommand, 'devin-cli');
     });
 
-    test('trims empty provider_command to devin', () {
+    test('preserves a blank legacy provider_command', () {
       final user = User.fromJson({
         'id': 1,
         'username': 'owner',
@@ -39,7 +39,7 @@ void main() {
         'totp_enabled': false,
         'provider_command': '   ',
       });
-      expect(user.providerCommand, 'devin');
+      expect(user.providerCommand, '   ');
     });
 
     test('copyWith updates providerId and command', () {
@@ -106,6 +106,60 @@ void main() {
       expect(p.installed, isTrue);
       expect(p.status, 'ready');
       expect(p.isAvailable, isTrue);
+    });
+
+    test('parses instance metadata, capabilities and redacted environment', () {
+      final p = ProviderInfo.fromJson({
+        'id': 'my-agent',
+        'name': 'my-agent',
+        'driver': 'acp',
+        'driver_name': 'Custom ACP',
+        'display_name': 'My Agent',
+        'enabled': true,
+        'command_path': 'hermes-agent',
+        'command_args': ['--system prompt', 'value with spaces'],
+        'environment': [
+          {'name': 'TOKEN', 'sensitive': true, 'redacted': true},
+          {'name': 'REGION', 'value': 'local'},
+        ],
+        'custom_models': [
+          {'id': 'local model', 'label': 'Local Model'},
+        ],
+        'capabilities': {
+          'native_slash_commands': false,
+          'session_resume': true,
+          'plugin_mcp_injection': true,
+          'structured_ask': true,
+          'usage_metadata': false,
+          'rate_limit_auto_retry': false,
+          'reasoning_effort': true,
+          'dynamic_model_discovery': true,
+          'exact_instance_continuity': true,
+        },
+        'icon': 'robot',
+        'accent_color': '#336699',
+        'sort_order': 4,
+        'builtin': false,
+      });
+      expect(p.driver, 'acp');
+      expect(p.driverName, 'Custom ACP');
+      expect(p.displayName, 'My Agent');
+      expect(p.commandArgs, ['--system prompt', 'value with spaces']);
+      expect(p.environment.first.redacted, isTrue);
+      expect(p.environment.first.value, '');
+      expect(p.environment.last.value, 'local');
+      expect(p.customModels.single.id, 'local model');
+      expect(p.capabilities.sessionResume, isTrue);
+      expect(p.capabilities.exactInstanceContinuity, isTrue);
+      expect(p.icon, 'robot');
+      expect(p.accentColor, '#336699');
+      expect(p.sortOrder, 4);
+      expect(p.builtin, isFalse);
+    });
+
+    test('unknown legacy ids use the generic ACP driver', () {
+      expect(legacyProviderDriver('future-cli'), 'acp');
+      expect(legacyProviderDriver('devin-cli'), 'devin');
     });
   });
 
@@ -1905,30 +1959,6 @@ void main() {
       expect(copied.defaultThreadEnvMode, 'local');
       expect(copied.supportsDefaultThreadEnvMode, isFalse);
       expect(local.supportsDefaultThreadEnvMode, isTrue);
-    });
-
-    test('providerCommandFor prefers override then legacy then default', () {
-      final user = User(
-        id: 1,
-        username: 'o',
-        role: 'user',
-        totpEnabled: false,
-        providerId: 'devin-cli',
-        providerCommand: '/usr/bin/devin',
-        providerCommands: const {'opencode': '/opt/oc'},
-      );
-      expect(providerCommandFor(user, 'opencode'), '/opt/oc');
-      expect(providerCommandFor(user, 'devin-cli'), '/usr/bin/devin');
-      expect(
-        providerCommandFor(
-          user.copyWith(providerCommands: const {}),
-          'opencode',
-        ),
-        'opencode',
-      );
-      expect(defaultProviderCommand('opencode'), 'opencode');
-      expect(defaultProviderCommand('grok'), 'grok');
-      expect(defaultProviderCommand('devin-cli'), 'devin');
     });
   });
 

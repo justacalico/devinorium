@@ -842,8 +842,77 @@ class ApiService {
   // ---- Providers ----
 
   Future<List<ProviderInfo>> listProviders() async {
-    final list = await _client.getList('/api/providers');
+    final list = await _client.getList('/api/provider-instances');
     return list.map(ProviderInfo.fromJson).toList();
+  }
+
+  Future<List<ProviderDriverInfo>> listProviderDrivers() async {
+    final list = await _client.getList('/api/provider-drivers');
+    return list.map(ProviderDriverInfo.fromJson).toList();
+  }
+
+  Future<ProviderInfo> createProviderInstance({
+    required String driver,
+    required String displayName,
+    required String commandPath,
+    List<String> commandArgs = const [],
+    List<Map<String, dynamic>> environment = const [],
+    List<Map<String, dynamic>> customModels = const [],
+    bool enabled = true,
+    String? icon,
+    String? accentColor,
+  }) async {
+    final j = await _client.post('/api/provider-instances', {
+      'driver': driver,
+      'display_name': displayName.trim(),
+      'command_path': commandPath.trim(),
+      'command_args': commandArgs,
+      'environment': environment,
+      'enabled': enabled,
+      'config': {'customModels': customModels},
+      'icon': ?icon,
+      'accent_color': ?accentColor,
+    });
+    return ProviderInfo.fromJson(j);
+  }
+
+  Future<ProviderInfo> updateProviderInstance(
+    String id, {
+    String? displayName,
+    bool? enabled,
+    String? commandPath,
+    List<String>? commandArgs,
+    List<Map<String, dynamic>>? environment,
+    List<Map<String, dynamic>>? customModels,
+    String? icon,
+    String? accentColor,
+  }) async {
+    final body = <String, dynamic>{};
+    if (displayName != null) body['display_name'] = displayName.trim();
+    if (enabled != null) body['enabled'] = enabled;
+    if (commandPath != null) body['command_path'] = commandPath.trim();
+    if (commandArgs != null) body['command_args'] = commandArgs;
+    if (environment != null) body['environment'] = environment;
+    if (customModels != null) {
+      body['config'] = {'customModels': customModels};
+    }
+    if (icon != null) body['icon'] = icon;
+    if (accentColor != null) body['accent_color'] = accentColor;
+    final j = await _client.patch('/api/provider-instances/$id', body);
+    return ProviderInfo.fromJson(j);
+  }
+
+  Future<void> deleteProviderInstance(String id) async {
+    await _client.delete('/api/provider-instances/$id');
+  }
+
+  Future<void> testProviderInstance(String id) async {
+    await _client.post('/api/provider-instances/$id/test', {});
+  }
+
+  Future<ProviderInstanceProbe> probeProviderInstance(String id) async {
+    final j = await _client.post('/api/provider-instances/$id/probe', {});
+    return ProviderInstanceProbe.fromJson(j);
   }
 
   Future<User> updateMe({

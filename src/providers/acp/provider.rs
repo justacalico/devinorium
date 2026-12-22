@@ -27,7 +27,7 @@ use agent_client_protocol::{
         SessionModeState, SessionNotification, SessionUpdate, SetSessionModeRequest, TextContent,
     },
     schema::ProtocolVersion as ProtocolVersionEnum,
-    AcpAgent, Agent, Client, ConnectionTo,
+    AcpAgent, AcpAgentConfig, Agent, Client, ConnectionTo,
 };
 
 use super::{
@@ -45,22 +45,84 @@ pub struct AcpProvider {
     pub(crate) kind: AgentKind,
     pub(crate) bin: String,
     default_model: String,
+    pub(crate) launch_args: Vec<String>,
+    pub(crate) env: Vec<(String, String)>,
+    instance_id: String,
+    display_name: String,
+    custom_models: Vec<ModelInfo>,
 }
 
 impl AcpProvider {
     pub fn new(kind: AgentKind, bin: String, default_model: String) -> Self {
+        Self::with_launch(
+            kind,
+            bin,
+            kind.acp_args().iter().map(|s| s.to_string()).collect(),
+            Vec::new(),
+            Vec::new(),
+            kind.id().to_string(),
+            kind.name().to_string(),
+            default_model,
+        )
+    }
+
+    /// Build an ACP provider from an explicitly resolved executable argv.
+    /// `launch_args` are passed in stored order with no shell interpretation.
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_launch(
+        kind: AgentKind,
+        bin: String,
+        launch_args: Vec<String>,
+        env: Vec<(String, String)>,
+        custom_models: Vec<ModelInfo>,
+        instance_id: String,
+        display_name: String,
+        default_model: String,
+    ) -> Self {
         Self {
             kind,
             bin,
             default_model,
+            launch_args,
+            env,
+            instance_id,
+            display_name,
+            custom_models,
         }
     }
 
-    /// argv that starts the agent's ACP stdio server.
-    pub(crate) fn agent_args(&self) -> Vec<String> {
-        std::iter::once(self.bin.clone())
-            .chain(self.kind.acp_args().iter().map(|s| s.to_string()))
-            .collect()
+    pub fn new_generic(
+        bin: String,
+        launch_args: Vec<String>,
+        env: Vec<(String, String)>,
+        custom_models: Vec<ModelInfo>,
+        instance_id: String,
+        display_name: String,
+        default_model: String,
+    ) -> Self {
+        Self::with_launch(
+            AgentKind::Generic,
+            bin,
+            launch_args,
+            env,
+            custom_models,
+            instance_id,
+            display_name,
+            default_model,
+        )
+    }
+
+    pub(crate) fn acp_agent(&self, extra_env: &[String], extra_args: Vec<String>) -> AcpAgent {
+        let mut config = AcpAgentConfig::new(self.bin.clone())
+            .args(self.launch_args.clone())
+            .args(extra_args)
+            .envs(self.env.iter().cloned());
+        for assignment in extra_env {
+            if let Some((name, value)) = assignment.split_once('=') {
+                config = config.env(name, value);
+            }
+        }
+        AcpAgent::new(config)
     }
 
     /// The thread's permission allowlist and the user's MCP servers reach
@@ -124,7 +186,7 @@ impl AcpProvider {
         }
 
         let health = Client.builder().name("devinorium").connect_with(
-            AcpAgent::from_args(self.agent_args())?,
+            self.acp_agent(&[], Vec::new()),
             async move |connection: ConnectionTo<Agent>| {
                 let _ = connection
                     .send_request(
@@ -180,11 +242,7 @@ impl AcpProvider {
         let replaying = Arc::new(AtomicBool::new(maybe_session.is_some()));
 
         let (env_args, config_root) = self.agent_config_env(options).await?;
-        let agent_args: Vec<String> = env_args
-            .into_iter()
-            .chain(self.agent_args())
-            .chain(self.kind.extra_spawn_args(&options.model))
-            .collect();
+        let agent = self.acp_agent(&env_args, self.kind.extra_spawn_args(&options.model));
 
         let result = Client
             .builder()
@@ -254,214 +312,207 @@ impl AcpProvider {
                 },
                 agent_client_protocol::on_receive_request!(),
             )
-            .connect_with(
-                AcpAgent::from_args(agent_args)?,
-                async move |connection: ConnectionTo<Agent>| {
-                    let init_response = connection
+            .connect_with(agent, async move |connection: ConnectionTo<Agent>| {
+                let init_response = connection
+                    .send_request(
+                        InitializeRequest::new(ProtocolVersionEnum::V1)
+                            .client_capabilities(client_capabilities()),
+                    )
+                    .block_task()
+                    .await?;
+
+                // `session/load` only exists when the agent advertises
+                // `loadSession`, and even then a stored session may be
+                // gone (agent restart, expired history). Fall back to a
+                // fresh session and persist the new id.
+                let can_load =
+                    maybe_session.is_some() && init_response.agent_capabilities.load_session;
+                if maybe_session.is_some() && !can_load {
+                    tracing::info!(
+                        "acp agent does not support session/load; starting a new session"
+                    );
+                }
+
+                // MCP servers go on the session request. Devin is
+                // covered by the merged mcp_config.json instead. Its
+                // richer per-server fields (oauthClientId etc.) do not
+                // map onto the ACP transport structs.
+                let mcp_servers: Vec<McpServer> = if self.kind.uses_config_file_mcp() {
+                    Vec::new()
+                } else {
+                    let caps = &init_response.agent_capabilities.mcp_capabilities;
+                    crate::mcp::enabled_servers(&options.mcp_servers)
+                        .filter_map(|s| {
+                            let acp = s.to_acp(caps);
+                            if acp.is_none() {
+                                tracing::warn!(
+                                    server = %s.name,
+                                    transport = %s.transport,
+                                    "agent does not support this MCP transport; skipped"
+                                );
+                            }
+                            acp
+                        })
+                        .collect()
+                };
+
+                let (session_id, config_options, modes) = if can_load {
+                    let sid = maybe_session.as_deref().unwrap();
+                    match connection
                         .send_request(
-                            InitializeRequest::new(ProtocolVersionEnum::V1)
-                                .client_capabilities(client_capabilities()),
+                            LoadSessionRequest::new(SessionId::new(sid.to_string()), cwd.clone())
+                                .mcp_servers(mcp_servers.clone()),
                         )
                         .block_task()
-                        .await?;
+                        .await
+                    {
+                        Ok(load_resp) => {
+                            (sid.to_string(), load_resp.config_options, load_resp.modes)
+                        }
+                        Err(e) => {
+                            tracing::warn!(
+                                session_id = %sid,
+                                error = %e,
+                                "acp session/load failed; starting a new session"
+                            );
+                            new_session(&connection, &cwd, mcp_servers.clone()).await?
+                        }
+                    }
+                } else {
+                    new_session(&connection, &cwd, mcp_servers).await?
+                };
 
-                    // `session/load` only exists when the agent advertises
-                    // `loadSession`, and even then a stored session may be
-                    // gone (agent restart, expired history). Fall back to a
-                    // fresh session and persist the new id.
-                    let can_load =
-                        maybe_session.is_some() && init_response.agent_capabilities.load_session;
-                    if maybe_session.is_some() && !can_load {
-                        tracing::info!(
-                            "acp agent does not support session/load; starting a new session"
+                // Persist the session id when it differs from the stored
+                // one: a fresh session, or a fallback after a failed or
+                // unsupported load.
+                if maybe_session.as_deref() != Some(session_id.as_str()) {
+                    if let Some(ref cb) = options.session_callback {
+                        cb(session_id.clone()).await;
+                    }
+                }
+
+                apply_session_config(
+                    &connection,
+                    &session_id,
+                    self.kind,
+                    &self.default_model,
+                    options,
+                    config_options.as_deref(),
+                )
+                .await?;
+
+                if let Some(mode_id) = self
+                    .kind
+                    .session_mode_id(&options.interaction_mode, &options.permission_mode)
+                {
+                    // Gemini advertises its approval modes per session;
+                    // an id the agent did not offer (`plan` needs plan
+                    // support enabled) would just error, so skip it.
+                    let send = match (self.kind, modes.as_ref()) {
+                        (AgentKind::Gemini, Some(m)) => {
+                            m.available_modes.iter().any(|m| m.id == mode_id)
+                        }
+                        (AgentKind::Gemini, None) => false,
+                        _ => true,
+                    };
+                    if !send {
+                        tracing::debug!(
+                            session_id = %session_id,
+                            mode = %mode_id.0,
+                            "acp agent did not advertise this session mode; skipping set_mode"
                         );
                     }
-
-                    // MCP servers go on the session request. Devin is
-                    // covered by the merged mcp_config.json instead — its
-                    // richer per-server fields (oauthClientId etc.) do not
-                    // map onto the ACP transport structs.
-                    let mcp_servers: Vec<McpServer> = if self.kind == AgentKind::Devin {
-                        Vec::new()
-                    } else {
-                        let caps = &init_response.agent_capabilities.mcp_capabilities;
-                        crate::mcp::enabled_servers(&options.mcp_servers)
-                            .filter_map(|s| {
-                                let acp = s.to_acp(caps);
-                                if acp.is_none() {
-                                    tracing::warn!(
-                                        server = %s.name,
-                                        transport = %s.transport,
-                                        "agent does not support this MCP transport; skipped"
-                                    );
-                                }
-                                acp
-                            })
-                            .collect()
-                    };
-
-                    let (session_id, config_options, modes) = if can_load {
-                        let sid = maybe_session.as_deref().unwrap();
-                        match connection
-                            .send_request(
-                                LoadSessionRequest::new(
-                                    SessionId::new(sid.to_string()),
-                                    cwd.clone(),
-                                )
-                                .mcp_servers(mcp_servers.clone()),
-                            )
+                    if send {
+                        if let Err(e) = connection
+                            .send_request(SetSessionModeRequest::new(
+                                SessionId::new(session_id.clone()),
+                                mode_id,
+                            ))
                             .block_task()
                             .await
                         {
-                            Ok(load_resp) => {
-                                (sid.to_string(), load_resp.config_options, load_resp.modes)
-                            }
-                            Err(e) => {
-                                tracing::warn!(
-                                    session_id = %sid,
-                                    error = %e,
-                                    "acp session/load failed; starting a new session"
-                                );
-                                new_session(&connection, &cwd, mcp_servers.clone()).await?
-                            }
-                        }
-                    } else {
-                        new_session(&connection, &cwd, mcp_servers).await?
-                    };
-
-                    // Persist the session id when it differs from the stored
-                    // one: a fresh session, or a fallback after a failed or
-                    // unsupported load.
-                    if maybe_session.as_deref() != Some(session_id.as_str()) {
-                        if let Some(ref cb) = options.session_callback {
-                            cb(session_id.clone()).await;
-                        }
-                    }
-
-                    apply_session_config(
-                        &connection,
-                        &session_id,
-                        self.kind,
-                        &self.default_model,
-                        options,
-                        config_options.as_deref(),
-                    )
-                    .await?;
-
-                    if let Some(mode_id) = self
-                        .kind
-                        .session_mode_id(&options.interaction_mode, &options.permission_mode)
-                    {
-                        // Gemini advertises its approval modes per session;
-                        // an id the agent did not offer (`plan` needs plan
-                        // support enabled) would just error, so skip it.
-                        let send = match (self.kind, modes.as_ref()) {
-                            (AgentKind::Gemini, Some(m)) => {
-                                m.available_modes.iter().any(|m| m.id == mode_id)
-                            }
-                            (AgentKind::Gemini, None) => false,
-                            _ => true,
-                        };
-                        if !send {
-                            tracing::debug!(
+                            tracing::warn!(
                                 session_id = %session_id,
-                                mode = %mode_id.0,
-                                "acp agent did not advertise this session mode; skipping set_mode"
+                                provider = %self.kind.id(),
+                                error = %e,
+                                "failed to set acp session mode"
                             );
                         }
-                        if send {
-                            if let Err(e) = connection
-                                .send_request(SetSessionModeRequest::new(
-                                    SessionId::new(session_id.clone()),
-                                    mode_id,
-                                ))
-                                .block_task()
-                                .await
-                            {
-                                tracing::warn!(
-                                    session_id = %session_id,
-                                    provider = %self.kind.id(),
-                                    error = %e,
-                                    "failed to set acp session mode"
-                                );
-                            }
+                    }
+                }
+
+                let prompt = Self::apply_interaction_mode_prefix(prompt, &options.interaction_mode);
+
+                let mut prompt_blocks = vec![ContentBlock::Text(TextContent::new(prompt))];
+                let (attachment_blocks, _staged) = self
+                    .attachment_blocks(&options.attachments, &options.working_dir)
+                    .await?;
+                prompt_blocks.extend(attachment_blocks);
+
+                replaying.store(false, Ordering::SeqCst);
+                let sent =
+                    connection.send_request(PromptRequest::new(session_id.clone(), prompt_blocks));
+                let prompt_result = if let Some(ref cancel) = cancel_signal {
+                    let cancel_clone = cancel.clone();
+                    tokio::select! {
+                        r = sent.block_task() => r,
+                        _ = cancel_wait(cancel_clone) => {
+                            // `session/cancel` aborts the turn on the
+                            // agent; the dropped `sent` only retracts
+                            // this client's pending request.
+                            let _ = connection.send_notification(
+                                CancelNotification::new(session_id.clone()),
+                            );
+                            Err(agent_client_protocol::Error::request_cancelled())
                         }
                     }
+                } else {
+                    sent.block_task().await
+                };
 
-                    let prompt =
-                        Self::apply_interaction_mode_prefix(prompt, &options.interaction_mode);
-
-                    let mut prompt_blocks = vec![ContentBlock::Text(TextContent::new(prompt))];
-                    let (attachment_blocks, _staged) = self
-                        .attachment_blocks(&options.attachments, &options.working_dir)
-                        .await?;
-                    prompt_blocks.extend(attachment_blocks);
-
-                    replaying.store(false, Ordering::SeqCst);
-                    let sent = connection
-                        .send_request(PromptRequest::new(session_id.clone(), prompt_blocks));
-                    let prompt_result = if let Some(ref cancel) = cancel_signal {
-                        let cancel_clone = cancel.clone();
-                        tokio::select! {
-                            r = sent.block_task() => r,
-                            _ = cancel_wait(cancel_clone) => {
-                                // `session/cancel` aborts the turn on the
-                                // agent; the dropped `sent` only retracts
-                                // this client's pending request.
-                                let _ = connection.send_notification(
-                                    CancelNotification::new(session_id.clone()),
-                                );
-                                Err(agent_client_protocol::Error::request_cancelled())
-                            }
-                        }
-                    } else {
-                        sent.block_task().await
-                    };
-
-                    if let Err(e) = &prompt_result {
-                        if !cancel_signal
-                            .as_ref()
-                            .map(|c| c.load(Ordering::SeqCst))
-                            .unwrap_or(false)
-                        {
-                            return Err(e.clone());
-                        }
-                        tracing::debug!(error = %e, "prompt cancelled by user");
-                    }
-
-                    let usage = prompt_result
+                if let Err(e) = &prompt_result {
+                    if !cancel_signal
                         .as_ref()
-                        .ok()
-                        .and_then(|resp| usage_from_prompt_response(self.kind, resp));
-                    let cost = turn_cost.lock().await.clone();
-                    let usage = match (usage, cost) {
-                        (Some(mut u), Some((amount, currency))) if !u.per_turn => {
-                            u.cost_amount = Some(amount);
-                            u.cost_currency = Some(currency);
-                            Some(u)
-                        }
-                        (Some(u), _) => Some(u),
-                        (None, Some((amount, currency))) => Some(UsageSnapshot {
-                            cost_amount: Some(amount),
-                            cost_currency: Some(currency),
-                            ..UsageSnapshot::default()
-                        }),
-                        (None, None) => None,
-                    };
+                        .map(|c| c.load(Ordering::SeqCst))
+                        .unwrap_or(false)
+                    {
+                        return Err(e.clone());
+                    }
+                    tracing::debug!(error = %e, "prompt cancelled by user");
+                }
 
-                    let parts = parts.lock().await.clone();
-                    let reply = collect_text(&parts);
-                    let thinking = collect_thinking(&parts);
+                let usage = prompt_result
+                    .as_ref()
+                    .ok()
+                    .and_then(|resp| usage_from_prompt_response(self.kind, resp));
+                let cost = turn_cost.lock().await.clone();
+                let usage = match (usage, cost) {
+                    (Some(mut u), Some((amount, currency))) if !u.per_turn => {
+                        u.cost_amount = Some(amount);
+                        u.cost_currency = Some(currency);
+                        Some(u)
+                    }
+                    (Some(u), _) => Some(u),
+                    (None, Some((amount, currency))) => Some(UsageSnapshot {
+                        cost_amount: Some(amount),
+                        cost_currency: Some(currency),
+                        ..UsageSnapshot::default()
+                    }),
+                    (None, None) => None,
+                };
 
-                    Ok::<_, agent_client_protocol::Error>(PromptResult {
-                        session_id,
-                        reply,
-                        thinking,
-                        parts,
-                        usage,
-                    })
-                },
-            )
+                let parts = parts.lock().await.clone();
+                let reply = collect_text(&parts);
+                let thinking = collect_thinking(&parts);
+
+                Ok::<_, agent_client_protocol::Error>(PromptResult {
+                    session_id,
+                    reply,
+                    thinking,
+                    parts,
+                    usage,
+                })
+            })
             .await
             .map_err(|e| anyhow::anyhow!("acp connection failed: {e}"));
 
@@ -527,11 +578,14 @@ impl AcpProvider {
     async fn fetch_models(&self) -> anyhow::Result<Vec<ModelInfo>> {
         match self.kind {
             AgentKind::Devin => self.fetch_devin_models().await,
-            AgentKind::Opencode => models::fetch_opencode_models(&self.bin).await,
-            AgentKind::Grok => models::fetch_grok_models(&self.bin).await,
+            AgentKind::Opencode => models::fetch_opencode_models(&self.bin, &self.env).await,
+            AgentKind::Grok => models::fetch_grok_models(&self.bin, &self.env).await,
             // Gemini only reports its catalog inside an authenticated
             // session response, so the static list is the catalog.
             AgentKind::Gemini => Ok(models::static_models(AgentKind::Gemini)),
+            AgentKind::Generic => {
+                models::fetch_initialize_models(&self.bin, &self.launch_args, &self.env).await
+            }
         }
     }
 
@@ -540,6 +594,7 @@ impl AcpProvider {
             std::time::Duration::from_secs(15),
             Command::new(&self.bin)
                 .args(["models", "list", "--format", "json"])
+                .envs(self.env.iter().cloned())
                 .current_dir(".")
                 .kill_on_drop(true)
                 .output(),
@@ -899,16 +954,28 @@ async fn write_devin_config_root(
 #[async_trait]
 impl Provider for AcpProvider {
     fn id(&self) -> &str {
-        self.kind.id()
+        &self.instance_id
     }
 
     fn name(&self) -> &str {
-        self.kind.name()
+        &self.display_name
     }
 
     async fn list_models(&self) -> anyhow::Result<Vec<ModelInfo>> {
         match self.fetch_models().await {
-            Ok(models) if !models.is_empty() => Ok(models),
+            Ok(models) if !models.is_empty() => {
+                let mut seen: std::collections::HashSet<String> =
+                    models.iter().map(|model| model.id.clone()).collect();
+                let mut merged = models;
+                merged.extend(
+                    self.custom_models
+                        .iter()
+                        .filter(|model| seen.insert(model.id.clone()))
+                        .cloned(),
+                );
+                Ok(merged)
+            }
+            Ok(_) | Err(_) if !self.custom_models.is_empty() => Ok(self.custom_models.clone()),
             Ok(_) | Err(_) => Ok(models::static_models(self.kind)),
         }
     }
@@ -1070,6 +1137,98 @@ mod tests {
             sets.contains(&("reasoning_effort".into(), "low".into())),
             "{sets:?}"
         );
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn generic_launch_preserves_literal_args_and_environment() {
+        let (dir, agent, _log) = fake_acp_agent();
+        let wrapper = dir.path().join("wrapped agent");
+        let argv_log = dir.path().join("argv.log");
+        let env_log = dir.path().join("env.log");
+        fs::write(
+            &wrapper,
+            format!(
+                "#!/bin/sh\n\
+                 for arg in \"$@\"; do printf '<%s>\\n' \"$arg\"; done > '{}'\n\
+                 printf '%s\\n' \"$FAKE_AGENT_HOME\" > '{}'\n\
+                 exec '{}' \"$@\"\n",
+                argv_log.display(),
+                env_log.display(),
+                agent
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let provider = AcpProvider::new_generic(
+            wrapper.to_string_lossy().to_string(),
+            vec!["--acp".into(), "two words".into()],
+            vec![("FAKE_AGENT_HOME".into(), "value with spaces".into())],
+            Vec::new(),
+            "my-agent".into(),
+            "My Agent".into(),
+            "grok-4.6".into(),
+        );
+        let workdir = tempfile::tempdir().unwrap();
+
+        let res = tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            provider.start(StartRequest {
+                prompt: "hi".into(),
+                options: send_options(workdir.path().to_path_buf(), None),
+            }),
+        )
+        .await
+        .expect("prompt timed out")
+        .unwrap();
+
+        assert_eq!(res.session_id, "fake-session");
+        assert_eq!(
+            fs::read_to_string(argv_log).unwrap(),
+            "<--acp>\n<two words>\n"
+        );
+        assert_eq!(
+            fs::read_to_string(env_log).unwrap().trim_end(),
+            "value with spaces"
+        );
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn generic_models_probe_session_config_options() {
+        let (_dir, bin, _log) = fake_acp_agent();
+        let provider = AcpProvider::new_generic(
+            bin,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            "my-agent".into(),
+            "My Agent".into(),
+            String::new(),
+        );
+        let models = provider.list_models().await.unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].id, "grok-4.6");
+    }
+
+    #[tokio::test]
+    async fn custom_models_are_fallback_for_generic_instances() {
+        let provider = AcpProvider::new_generic(
+            "definitely-not-a-real-acp-agent".into(),
+            vec!["--acp".into()],
+            Vec::new(),
+            vec![ModelInfo {
+                id: "local-model".into(),
+                label: "Local Model".into(),
+                ..ModelInfo::default()
+            }],
+            "my-agent".into(),
+            "My Agent".into(),
+            String::new(),
+        );
+        let models = provider.list_models().await.unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].id, "local-model");
     }
 
     #[tokio::test]

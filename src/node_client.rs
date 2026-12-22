@@ -494,18 +494,14 @@ impl NodeClient {
     /// `POST /api/node/provider/models`.
     pub async fn provider_models(
         &self,
-        provider_id: &str,
-        command: &str,
-        default_model: &str,
+        provider: &crate::node::WireProvider,
     ) -> Result<Vec<crate::providers::ModelInfo>, NodeCallError> {
         let resp = self
             .authed(
                 self.client
                     .post(self.url("provider/models"))
                     .json(&ProviderOpRequest {
-                        id: provider_id.to_string(),
-                        command: command.to_string(),
-                        default_model: default_model.to_string(),
+                        provider: provider.clone(),
                     }),
             )
             .send()
@@ -520,18 +516,14 @@ impl NodeClient {
     /// `POST /api/node/provider/health`.
     pub async fn provider_health(
         &self,
-        provider_id: &str,
-        command: &str,
-        default_model: &str,
+        provider: &crate::node::WireProvider,
     ) -> Result<(), NodeCallError> {
         let resp = self
             .authed(
                 self.client
                     .post(self.url("provider/health"))
                     .json(&ProviderOpRequest {
-                        id: provider_id.to_string(),
-                        command: command.to_string(),
-                        default_model: default_model.to_string(),
+                        provider: provider.clone(),
                     }),
             )
             .send()

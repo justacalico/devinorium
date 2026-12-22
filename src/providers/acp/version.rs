@@ -8,6 +8,13 @@ use super::provider::AcpProvider;
 use super::spec::AgentKind;
 use crate::providers::version::{fetch_latest_version, parse_version_output, ProviderVersion};
 
+fn execution_cache_key(provider: &AcpProvider) -> String {
+    use sha2::Digest;
+    let raw = serde_json::to_string(&(&provider.bin, &provider.launch_args, &provider.env))
+        .unwrap_or_else(|_| provider.bin.clone());
+    hex::encode(sha2::Sha256::digest(raw.as_bytes()))
+}
+
 /// `--version` results keyed by command, so revisiting Settings does not
 /// spawn a process every time.
 static INSTALLED_CACHE: Lazy<mini_moka::sync::Cache<String, String>> = Lazy::new(|| {
@@ -38,6 +45,7 @@ impl AcpProvider {
             std::time::Duration::from_secs(10),
             Command::new(&self.bin)
                 .args(["update", "--check", "--json"])
+                .envs(self.env.iter().cloned())
                 .kill_on_drop(true)
                 .output(),
         )
@@ -73,7 +81,8 @@ impl AcpProvider {
     }
 
     async fn installed_version(&self) -> Option<String> {
-        if let Some(cached) = INSTALLED_CACHE.get(&self.bin) {
+        let cache_key = execution_cache_key(self);
+        if let Some(cached) = INSTALLED_CACHE.get(&cache_key) {
             return Some(cached);
         }
 
@@ -85,6 +94,7 @@ impl AcpProvider {
                 std::time::Duration::from_secs(10),
                 Command::new(&self.bin)
                     .arg("--version")
+                    .envs(self.env.iter().cloned())
                     .kill_on_drop(true)
                     .output(),
             )
@@ -116,7 +126,7 @@ impl AcpProvider {
         };
         let version = parse_version_output(&text);
         if let Some(ref v) = version {
-            INSTALLED_CACHE.insert(self.bin.clone(), v.clone());
+            INSTALLED_CACHE.insert(cache_key, v.clone());
         }
         version
     }

@@ -204,6 +204,7 @@ class AppState extends AppStateBase
     int? selectedProjectGroupId = kUncategorizedProjectGroupId,
     List<ModelInfo> models = const [],
     List<ProviderInfo> providers = const [],
+    List<ProviderDriverInfo> providerDrivers = const [],
     Map<String, ProviderVersion> providerVersions = const {},
     List<GitConnection> gitConnections = const [],
     bool loadingGitConnections = false,
@@ -315,6 +316,7 @@ class AppState extends AppStateBase
     _selectedProjectGroupId = selectedProjectGroupId;
     _models = models;
     _providers = providers;
+    _providerDrivers = providerDrivers;
     _providerVersions.addAll(providerVersions);
     _activeProjectId = activeProjectId;
     _dialog = dialog ?? DialogKind.none;

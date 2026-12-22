@@ -484,11 +484,19 @@ class _MessageItemState extends State<_MessageItem> {
         theme.colorScheme.onErrorContainer,
       ),
     };
+    final providers = context.select<AppState, List<ProviderInfo>>(
+      (state) => state.providers,
+    );
+    final messageProvider = providerInfoFor(providers, widget.providerId);
     final avatar = switch (message.role) {
       'assistant' => ProviderIcon(
         providerId: widget.providerId,
+        driver: messageProvider?.driver,
+        icon: messageProvider?.icon,
+        accentColor: messageProvider?.accentColor,
         size: 18,
         color: avatarFg,
+        semanticLabel: providerDisplayName(providers, widget.providerId),
       ),
       'user' => const Icon(Icons.person_outline, size: 18),
       'system' => const Icon(Icons.info_outline, size: 18),
