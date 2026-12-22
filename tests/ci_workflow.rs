@@ -60,6 +60,26 @@ fn flutter_version_is_consistent_across_ci_and_aur_packages() {
 }
 
 #[test]
+fn desktop_packages_include_the_tui_executable() {
+    let workflow = ci_contents();
+    assert!(workflow.contains("dart compile exe bin/client_core_compile_guard.dart"));
+    assert!(workflow.contains("dart compile exe bin/devinorium_tui.dart"));
+    assert!(workflow.contains(r#"cp build/devinorium-tui "$BUNDLE/devinorium-tui""#));
+    assert!(workflow.contains(r#"cp build/devinorium-tui.exe "$RELEASE_DIR/devinorium-tui.exe""#));
+    assert!(workflow
+        .contains(r#"ln -sf /opt/devinorium/devinorium-tui "$pkgdir/usr/bin/devinorium-tui""#));
+
+    let rpm = fs::read_to_string("scripts/build-rpm.sh").expect("failed to read rpm script");
+    assert!(rpm.contains("/usr/bin/devinorium-tui"));
+    let installer = fs::read_to_string("scripts/build-windows-installer.sh")
+        .expect("failed to read Windows installer script");
+    assert!(installer.contains("devinorium-tui.exe"));
+    let pkgbuild = fs::read_to_string("packaging/aur/devinorium/PKGBUILD")
+        .expect("failed to read AUR package");
+    assert!(pkgbuild.contains("devinorium-tui"));
+}
+
+#[test]
 fn frontend_ci_uploads_golden_failure_output() {
     let workflow = ci_contents();
     assert!(workflow.contains("name: golden-test-failures"));
@@ -180,6 +200,27 @@ esac
 "#,
     );
     write_tool(
+        "dart",
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+if [ "${1:-}" = "compile" ] && [ "${2:-}" = "exe" ]; then
+  out=""
+  while [ $# -gt 0 ]; do
+    if [ "$1" = "-o" ]; then
+      out="$2"
+      shift 2
+    else
+      shift
+    fi
+  done
+  [ -n "$out" ]
+  mkdir -p "$(dirname "$out")"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$out"
+  chmod +x "$out"
+fi
+"#,
+    );
+    write_tool(
         "cargo",
         r#"#!/usr/bin/env bash
 set -euo pipefail
@@ -247,4 +288,7 @@ fi
     )
     .unwrap();
     assert!(bundled.contains("<html>placeholder</html>"));
+    assert!(project
+        .join(".apple-ci/macos/build/macos/Build/Products/Release/Devinorium.app/Contents/MacOS/devinorium-tui")
+        .exists());
 }
