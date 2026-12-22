@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
-import '../l10n/global_l10n.dart';
+import '../client/core_strings.dart';
 import 'api_types.dart';
 
 Stream<SseEvent> platformFetchSseStream({
@@ -13,5 +13,5 @@ Stream<SseEvent> platformFetchSseStream({
   Map<String, String>? fields,
   List<({String filename, String mime, Uint8List bytes})>? attachments,
 }) {
-  return Stream.error(ApiException(appL10n.sseOnlySupportedOnWeb, 0));
+  return Stream.error(ApiException(coreStrings.sseOnlySupportedOnWeb, 0));
 }

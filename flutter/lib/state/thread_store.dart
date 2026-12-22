@@ -1,11 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:math';
-
-import 'package:flutter/foundation.dart';
 
 import '../api/api_client.dart';
 import '../api/api_service.dart';
-import '../l10n/global_l10n.dart';
+import '../client/core_strings.dart';
 import '../models/composer_mode.dart';
 import '../models/models.dart';
 import '../utils/debug_log.dart';
@@ -159,7 +158,7 @@ class ThreadStore {
   final ThreadCommandScheduler _scheduler = ThreadCommandScheduler();
 
   /// Called whenever any piece of thread state changes.
-  VoidCallback? onStateChanged;
+  void Function()? onStateChanged;
 
   /// Called when the thread metadata is updated by the server, so the global
   /// thread list can be kept in sync without waiting for a full refresh.
@@ -181,11 +180,11 @@ class ThreadStore {
 
   /// Called when a request fails with an expired credential so the app can
   /// drop the token and route to login instead of a dead banner.
-  VoidCallback? onAuthFailure;
+  void Function()? onAuthFailure;
 
   /// Called when list-level thread metadata (ordering, last-message
   /// preview) may have changed so the app can refresh the sidebar list.
-  VoidCallback? onThreadsListRefresh;
+  void Function()? onThreadsListRefresh;
 
   // ---- getters ----
 
@@ -1407,7 +1406,7 @@ class ThreadStore {
       // restored and the failure is visible. A definitive 4xx surfaces its
       // own message rather than a generic connection error.
       _finishStream(
-        error: error ?? probeError ?? appL10n.connectionFailed,
+        error: error ?? probeError ?? coreStrings.connectionFailed,
         phase: StreamPhase.failed,
       );
       return;
@@ -1454,7 +1453,7 @@ class ThreadStore {
       // message: the send genuinely did not land.
       _finishStream(
         phase: StreamPhase.failed,
-        error: error ?? appL10n.connectionFailed,
+        error: error ?? coreStrings.connectionFailed,
       );
       return;
     }

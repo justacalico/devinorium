@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import '../client/equality.dart';
 import 'package:path/path.dart' as p;
 
 import 'git.dart';

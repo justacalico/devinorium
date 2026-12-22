@@ -10,6 +10,7 @@ import 'package:devinorium_frontend/generated/l10n/app_localizations.dart';
 import 'package:devinorium_frontend/servers/server_profile.dart';
 import 'package:devinorium_frontend/services/local_server.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
+import 'package:devinorium_frontend/utils/debug_log.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart' show Locale;
@@ -1914,7 +1915,13 @@ void main() {
       final original = debugPrint;
       final logs = <String>[];
       debugPrint = (message, {wrapWidth}) => logs.add(message ?? '');
-      addTearDown(() => debugPrint = original);
+      debugLogSink = (message) => debugPrint(message);
+      debugLogEnabled = true;
+      addTearDown(() {
+        debugPrint = original;
+        debugLogSink = null;
+        debugLogEnabled = false;
+      });
 
       final client = _clientFor([
         _json(200, {
@@ -1970,7 +1977,13 @@ void main() {
       final original = debugPrint;
       final logs = <String>[];
       debugPrint = (message, {wrapWidth}) => logs.add(message ?? '');
-      addTearDown(() => debugPrint = original);
+      debugLogSink = (message) => debugPrint(message);
+      debugLogEnabled = true;
+      addTearDown(() {
+        debugPrint = original;
+        debugLogSink = null;
+        debugLogEnabled = false;
+      });
 
       final messagesCompleter = Completer<MessagePage>();
       final client = _clientFor([
@@ -2130,7 +2143,13 @@ void main() {
       final original = debugPrint;
       final logs = <String>[];
       debugPrint = (message, {wrapWidth}) => logs.add(message ?? '');
-      addTearDown(() => debugPrint = original);
+      debugLogSink = (message) => debugPrint(message);
+      debugLogEnabled = true;
+      addTearDown(() {
+        debugPrint = original;
+        debugLogSink = null;
+        debugLogEnabled = false;
+      });
 
       // A 500 response makes deleteThread throw, which the store catches.
       final state = AppState(

@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:web/web.dart' as web;
 
-import '../l10n/global_l10n.dart';
+import '../client/core_strings.dart';
 import '../models/models.dart' show tryDecodeJson, sanitizeHttpErrorBody;
 import 'api_types.dart';
 import 'sse_parser.dart';
@@ -78,20 +78,22 @@ Future<void> _runSse({
     if (response.status >= 400) {
       final text = (await response.text().toDart).toDart;
       final err = tryDecodeJson(text);
-      final fallback = appL10n.httpErrorStatus(response.status);
+      final fallback = coreStrings.httpErrorStatus(response.status);
       final sanitized = sanitizeHttpErrorBody(text, fallback);
       throw ApiException(
         err != null && err['error'] is String
             ? err['error'] as String
             : (sanitized == fallback
-                ? fallback
-                : appL10n.httpErrorWithText(response.status, sanitized)),
+                  ? fallback
+                  : coreStrings.httpErrorWithText(response.status, sanitized)),
         response.status,
       );
     }
 
     final body = response.body;
-    if (body == null) throw ApiException(appL10n.noResponseBody, response.status);
+    if (body == null) {
+      throw ApiException(coreStrings.noResponseBody, response.status);
+    }
     reader = web.ReadableStreamDefaultReader(body);
 
     final decoder = web.TextDecoder(
@@ -109,7 +111,7 @@ Future<void> _runSse({
       final value = result.value;
       if (value == null) continue;
       if (!value.typeofEquals('object')) {
-        throw ApiException(appL10n.unexpectedStreamChunkType, 0);
+        throw ApiException(coreStrings.unexpectedStreamChunkType, 0);
       }
       buffer += decoder.decode(
         value as JSObject,

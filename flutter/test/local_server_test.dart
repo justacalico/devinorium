@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:devinorium_frontend/services/local_server_io.dart';
@@ -107,7 +108,10 @@ void main() {
         environment: const {},
         dataDir: dir.path,
       );
-      addTearDown(() async { await manager.stop(); manager.dispose(); });
+      addTearDown(() async {
+        await manager.stop();
+        manager.dispose();
+      });
       expect(await manager.ensureRunning(), isNull);
     });
 
@@ -117,7 +121,9 @@ void main() {
       Future<bool> Function(Uri)? healthCheck,
       Future<bool> Function(LocalServerEndpoint)? verifyEndpoint,
       void Function(int)? onExit,
+      void Function(String line)? serverLogSink,
       List<Map<String, String>>? capturedEnv,
+      bool preserveActiveRunsOnExit = false,
     }) async {
       final binary = File('${dir.path}/devinorium')..createSync();
       return LocalServerManager(
@@ -126,14 +132,17 @@ void main() {
         environment: const {},
         binaryPath: binary.path,
         dataDir: dir.path,
-        spawnProcess: spawnProcess ??
+        spawnProcess:
+            spawnProcess ??
             (exe, args, {required environment, required workingDirectory}) {
               capturedEnv?.add(environment);
               return Process.start('sleep', ['30']);
             },
         healthCheck: healthCheck ?? (_) async => true,
         verifyEndpoint: verifyEndpoint ?? (_) async => true,
+        serverLogSink: serverLogSink,
         onExit: onExit,
+        preserveActiveRunsOnExit: preserveActiveRunsOnExit,
       );
     }
 
@@ -142,7 +151,10 @@ void main() {
       addTearDown(() => dir.deleteSync(recursive: true));
       final capturedEnv = <Map<String, String>>[];
       final manager = await fakeManager(dir: dir, capturedEnv: capturedEnv);
-      addTearDown(() async { await manager.stop(); manager.dispose(); });
+      addTearDown(() async {
+        await manager.stop();
+        manager.dispose();
+      });
 
       final endpoint = await manager.ensureRunning();
       expect(endpoint, isNotNull);
@@ -162,26 +174,72 @@ void main() {
       expect(capturedEnv, hasLength(1));
     });
 
-    test('ensureRunning returns null when the process dies at startup',
-        () async {
+    test('worker-owned servers opt into waiting for active runs', () async {
       final dir = Directory.systemTemp.createTempSync('local_server_test');
       addTearDown(() => dir.deleteSync(recursive: true));
-      int? exitCode;
+      final capturedEnv = <Map<String, String>>[];
       final manager = await fakeManager(
         dir: dir,
-        onExit: (code) => exitCode = code,
+        capturedEnv: capturedEnv,
+        preserveActiveRunsOnExit: true,
+      );
+      addTearDown(() async {
+        await manager.stop();
+        manager.dispose();
+      });
+
+      expect(await manager.ensureRunning(), isNotNull);
+      expect(capturedEnv.single['DEVINORIUM_STDIN_EOF_WAIT_FOR_RUNS'], '1');
+    });
+
+    test('forwards bundled server output to the configured sink', () async {
+      final dir = Directory.systemTemp.createTempSync('local_server_test');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final logs = <String>[];
+      final manager = await fakeManager(
+        dir: dir,
+        serverLogSink: logs.add,
         spawnProcess:
             (exe, args, {required environment, required workingDirectory}) =>
-                Process.start('sh', ['-c', 'exit 1']),
-        healthCheck: (_) async => false,
+                Process.start('sh', ['-c', 'echo server-ready >&2; sleep 30']),
       );
-      addTearDown(() async { await manager.stop(); manager.dispose(); });
+      addTearDown(() async {
+        await manager.stop();
+        manager.dispose();
+      });
 
-      expect(await manager.ensureRunning(), isNull);
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(exitCode, 1);
-      expect(manager.endpoint, isNull);
+      expect(await manager.ensureRunning(), isNotNull);
+      for (var i = 0; i < 20 && logs.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      expect(logs, contains('server-ready'));
     });
+
+    test(
+      'ensureRunning returns null when the process dies at startup',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('local_server_test');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        int? exitCode;
+        final manager = await fakeManager(
+          dir: dir,
+          onExit: (code) => exitCode = code,
+          spawnProcess:
+              (exe, args, {required environment, required workingDirectory}) =>
+                  Process.start('sh', ['-c', 'exit 1']),
+          healthCheck: (_) async => false,
+        );
+        addTearDown(() async {
+          await manager.stop();
+          manager.dispose();
+        });
+
+        expect(await manager.ensureRunning(), isNull);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(exitCode, 1);
+        expect(manager.endpoint, isNull);
+      },
+    );
 
     test('ensureRunning returns null when spawn fails', () async {
       final dir = Directory.systemTemp.createTempSync('local_server_test');
@@ -192,7 +250,10 @@ void main() {
             (exe, args, {required environment, required workingDirectory}) =>
                 throw ProcessException(exe, args, 'no such file'),
       );
-      addTearDown(() async { await manager.stop(); manager.dispose(); });
+      addTearDown(() async {
+        await manager.stop();
+        manager.dispose();
+      });
       expect(await manager.ensureRunning(), isNull);
     });
 
@@ -207,13 +268,21 @@ void main() {
         // The old endpoint file is stale once the process is gone.
         verifyEndpoint: (_) async => false,
         spawnProcess:
-            (exe, args, {required environment, required workingDirectory}) async {
-          final proc = await Process.start('sleep', ['30']);
-          spawned.add(proc);
-          return proc;
-        },
+            (
+              exe,
+              args, {
+              required environment,
+              required workingDirectory,
+            }) async {
+              final proc = await Process.start('sleep', ['30']);
+              spawned.add(proc);
+              return proc;
+            },
       );
-      addTearDown(() async { await manager.stop(); manager.dispose(); });
+      addTearDown(() async {
+        await manager.stop();
+        manager.dispose();
+      });
 
       expect(await manager.ensureRunning(), isNotNull);
       spawned.single.kill();
@@ -236,13 +305,21 @@ void main() {
         dir: dir,
         onExit: (_) => exitFired = true,
         spawnProcess:
-            (exe, args, {required environment, required workingDirectory}) async {
-          final proc = await Process.start('sleep', ['30']);
-          spawned.add(proc);
-          return proc;
-        },
+            (
+              exe,
+              args, {
+              required environment,
+              required workingDirectory,
+            }) async {
+              final proc = await Process.start('sleep', ['30']);
+              spawned.add(proc);
+              return proc;
+            },
       );
-      addTearDown(() async { await manager.stop(); manager.dispose(); });
+      addTearDown(() async {
+        await manager.stop();
+        manager.dispose();
+      });
 
       await manager.ensureRunning();
       await manager.stop();
@@ -264,11 +341,14 @@ void main() {
         dir: dir,
         spawnProcess:
             (exe, args, {required environment, required workingDirectory}) {
-          spawns++;
-          return Process.start('sleep', ['30']);
-        },
+              spawns++;
+              return Process.start('sleep', ['30']);
+            },
       );
-      addTearDown(() async { await manager.stop(); manager.dispose(); });
+      addTearDown(() async {
+        await manager.stop();
+        manager.dispose();
+      });
 
       final endpoint = await manager.ensureRunning();
       expect(endpoint!.baseUrl, 'http://127.0.0.1:45000');
@@ -276,30 +356,47 @@ void main() {
       expect(spawns, 0);
     });
 
-    test('spawns fresh when the published endpoint no longer verifies',
-        () async {
-      final dir = Directory.systemTemp.createTempSync('local_server_test');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      File('${dir.path}/endpoint.json').writeAsStringSync(
-        '{"base_url": "http://127.0.0.1:1", "token": "stale"}',
-      );
-      var spawns = 0;
-      final manager = await fakeManager(
-        dir: dir,
-        verifyEndpoint: (_) async => false,
-        spawnProcess:
-            (exe, args, {required environment, required workingDirectory}) {
-          spawns++;
-          return Process.start('sleep', ['30']);
-        },
-      );
-      addTearDown(() async { await manager.stop(); manager.dispose(); });
+    test(
+      'spawns fresh when the published endpoint no longer verifies',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('local_server_test');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        File('${dir.path}/endpoint.json').writeAsStringSync(
+          '{"base_url": "http://127.0.0.1:1", "token": "stale"}',
+        );
+        var spawns = 0;
+        final manager = await fakeManager(
+          dir: dir,
+          verifyEndpoint: (_) async => false,
+          spawnProcess:
+              (exe, args, {required environment, required workingDirectory}) {
+                spawns++;
+                return Process.start('sleep', ['30']);
+              },
+        );
+        addTearDown(() async {
+          await manager.stop();
+          manager.dispose();
+        });
 
-      final endpoint = await manager.ensureRunning();
-      expect(endpoint, isNotNull);
-      expect(endpoint!.token, isNot('stale'));
-      expect(spawns, 1);
-    });
+        final endpoint = await manager.ensureRunning();
+        expect(endpoint, isNotNull);
+        expect(endpoint!.token, isNot('stale'));
+        expect(spawns, 1);
+        final endpointFile = File('${dir.path}/endpoint.json');
+        for (var i = 0; i < 40; i++) {
+          if (endpointFile.existsSync() &&
+              jsonDecode(endpointFile.readAsStringSync())['token'] != 'stale') {
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+        expect(
+          jsonDecode(endpointFile.readAsStringSync()),
+          isNot(containsPair('token', 'stale')),
+        );
+      },
+    );
 
     test('stops retrying after repeated quick exits', () async {
       final dir = Directory.systemTemp.createTempSync('local_server_test');
@@ -309,12 +406,15 @@ void main() {
         dir: dir,
         spawnProcess:
             (exe, args, {required environment, required workingDirectory}) {
-          spawns++;
-          return Process.start('sh', ['-c', 'exit 1']);
-        },
+              spawns++;
+              return Process.start('sh', ['-c', 'exit 1']);
+            },
         healthCheck: (_) async => false,
       );
-      addTearDown(() async { await manager.stop(); manager.dispose(); });
+      addTearDown(() async {
+        await manager.stop();
+        manager.dispose();
+      });
 
       for (var i = 0; i < 5; i++) {
         expect(await manager.ensureRunning(), isNull);
@@ -322,69 +422,84 @@ void main() {
       expect(spawns, 3);
     });
 
-    test('stop during an in-flight start kills it and keeps the retry budget',
-        () async {
-      final dir = Directory.systemTemp.createTempSync('local_server_test');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      var spawns = 0;
-      final manager = await fakeManager(
-        dir: dir,
-        spawnProcess:
-            (exe, args, {required environment, required workingDirectory}) {
-          spawns++;
-          // The first spawn stays alive so stop() can abort it mid-start;
-          // later spawns die instantly and consume the quick-exit budget.
-          return spawns == 1
-              ? Process.start('sleep', ['30'])
-              : Process.start('sh', ['-c', 'exit 1']);
-        },
-        healthCheck: (_) async => false,
-      );
-      addTearDown(() async { await manager.stop(); manager.dispose(); });
+    test(
+      'stop during an in-flight start kills it and keeps the retry budget',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('local_server_test');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        var spawns = 0;
+        final manager = await fakeManager(
+          dir: dir,
+          spawnProcess:
+              (exe, args, {required environment, required workingDirectory}) {
+                spawns++;
+                // The first spawn stays alive so stop() can abort it mid-start;
+                // later spawns die instantly and consume the quick-exit budget.
+                return spawns == 1
+                    ? Process.start('sleep', ['30'])
+                    : Process.start('sh', ['-c', 'exit 1']);
+              },
+          healthCheck: (_) async => false,
+        );
+        addTearDown(() async {
+          await manager.stop();
+          manager.dispose();
+        });
 
-      final first = manager.ensureRunning();
-      // Let _start reach the health-wait loop, then abort it.
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      await manager.stop();
-      expect(await first, isNull);
+        final first = manager.ensureRunning();
+        // Let _start reach the health-wait loop, then abort it.
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await manager.stop();
+        expect(await first, isNull);
 
-      // The aborted spawn was not counted as a quick exit: exactly three
-      // more starts happen before the cooldown kicks in.
-      for (var i = 0; i < 4; i++) {
+        // The aborted spawn was not counted as a quick exit: exactly three
+        // more starts happen before the cooldown kicks in.
+        for (var i = 0; i < 4; i++) {
+          expect(await manager.ensureRunning(), isNull);
+        }
+        expect(spawns, 4);
+      },
+    );
+
+    test(
+      'a second stop while one is in flight cannot reopen spawning',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('local_server_test');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final procs = <_FakeProcess>[];
+        final manager = await fakeManager(
+          dir: dir,
+          spawnProcess:
+              (
+                exe,
+                args, {
+                required environment,
+                required workingDirectory,
+              }) async {
+                final proc = _FakeProcess();
+                procs.add(proc);
+                return proc;
+              },
+        );
+        addTearDown(() async {
+          await manager.stop();
+          manager.dispose();
+        });
+        expect(await manager.ensureRunning(), isNotNull);
+
+        final stop1 = manager.stop();
+        final stop2 = manager.stop();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        // The first stop still waits for a child that refuses to die; the
+        // second stop must share it instead of dropping _stopping early and
+        // letting a fresh spawn slip through.
         expect(await manager.ensureRunning(), isNull);
-      }
-      expect(spawns, 4);
-    });
+        expect(procs, hasLength(1));
 
-    test('a second stop while one is in flight cannot reopen spawning',
-        () async {
-      final dir = Directory.systemTemp.createTempSync('local_server_test');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      final procs = <_FakeProcess>[];
-      final manager = await fakeManager(
-        dir: dir,
-        spawnProcess:
-            (exe, args, {required environment, required workingDirectory}) async {
-          final proc = _FakeProcess();
-          procs.add(proc);
-          return proc;
-        },
-      );
-      addTearDown(() async { await manager.stop(); manager.dispose(); });
-      expect(await manager.ensureRunning(), isNotNull);
-
-      final stop1 = manager.stop();
-      final stop2 = manager.stop();
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      // The first stop still waits for a child that refuses to die; the
-      // second stop must share it instead of dropping _stopping early and
-      // letting a fresh spawn slip through.
-      expect(await manager.ensureRunning(), isNull);
-      expect(procs, hasLength(1));
-
-      procs.single.exitCompleter.complete(0);
-      await Future.wait([stop1, stop2]);
-      expect(procs.single.killCalls, 1);
-    });
+        procs.single.exitCompleter.complete(0);
+        await Future.wait([stop1, stop2]);
+        expect(procs.single.killCalls, 1);
+      },
+    );
   });
 }

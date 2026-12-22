@@ -1,8 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
-
-import '../l10n/global_l10n.dart';
+import '../client/core_strings.dart';
 import '../models/models.dart';
 import 'api_client.dart';
 import 'client_factory.dart';
@@ -25,8 +24,8 @@ class ApiService {
 
   ApiService({
     BaseApiClient? client,
-    @visibleForTesting Duration? requestTimeout,
-    @visibleForTesting Duration? fileContentTimeout,
+    Duration? requestTimeout,
+    Duration? fileContentTimeout,
   }) : _client = client ?? createApiClient(),
        _requestTimeout = requestTimeout ?? _defaultRequestTimeout,
        _fileContentTimeout = fileContentTimeout ?? _defaultFileContentTimeout;
@@ -670,7 +669,7 @@ class ApiService {
           : base;
       return '$trimmed$path$shareId';
     }
-    if (kIsWeb) {
+    if (!_client.isNative) {
       return Uri.base.resolve('$path$shareId').toString();
     }
     return '$path$shareId';
@@ -1283,7 +1282,8 @@ class ApiService {
     );
   }
 
-  static Never _timedOut() => throw ApiException(appL10n.requestTimedOut, 0);
+  static Never _timedOut() =>
+      throw ApiException(coreStrings.requestTimedOut, 0);
 
   /// Build a path with optional query parameters, encoding values safely.
   static String _buildPath(String path, Map<String, String> params) {
