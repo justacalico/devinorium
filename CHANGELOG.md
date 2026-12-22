@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.126.0 - 2026-12-22
+#### Features
+- 添加用户自定义提供方实例 - (63d6a2f) - HttpAnimations
+#### Bug Fixes
+- 修复提供方实例 clippy 警告 - (9075cbd) - HttpAnimations
+
+- - -
+
 ## v0.125.1 - 2026-12-22
 #### Performance
 - 重构会话流式渲染与命令输出 - (b63583f) - HttpAnimations
