@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.125.1 - 2026-12-22
+#### Performance
+- 重构会话流式渲染与命令输出 - (b63583f) - HttpAnimations
+
+- - -
+
 ## v0.125.0 - 2026-12-21
 #### Features
 - 支持拖拽线程分栏与分组 - (388e09d) - HttpAnimations
