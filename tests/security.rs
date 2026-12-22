@@ -55,6 +55,7 @@ async fn make_app(allowed_origin: Option<String>) -> (Router, db::Db) {
         push_contact: "mailto:test@localhost".into(),
         satellite: false,
         node_name: String::new(),
+        stdin_eof_wait_for_runs: false,
     };
 
     let provider = providers::build_provider(providers::ProviderConfig {
@@ -421,6 +422,7 @@ async fn body_size_limit_rejects_oversized() {
         push_contact: "mailto:test@localhost".into(),
         satellite: false,
         node_name: String::new(),
+        stdin_eof_wait_for_runs: false,
     };
     let provider = providers::build_provider(providers::ProviderConfig {
         id: "devin-cli".into(),

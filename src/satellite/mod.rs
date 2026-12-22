@@ -488,7 +488,7 @@ pub async fn run(cfg: crate::config::Config) -> anyhow::Result<()> {
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-    .with_graceful_shutdown(crate::shutdown_signal(None))
+    .with_graceful_shutdown(crate::shutdown::shutdown_signal(None))
     .await?;
 
     // Tell in-flight runs to stop gracefully so provider children are

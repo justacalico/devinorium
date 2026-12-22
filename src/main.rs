@@ -75,8 +75,9 @@ async fn main() -> Result<()> {
     }
 
     // The desktop app holds our stdin pipe; when it exits or crashes the
-    // pipe closes and we shut down instead of lingering as an orphan. Not
-    // wanted in dev mode: a detached run has no stdin.
+    // pipe closes and shutdown starts instead of lingering as an orphan.
+    // TUI-owned servers may briefly extend that shutdown for active runs and
+    // connected clients. Not wanted in dev mode: a detached run has no stdin.
     let mut stdin_closed = None;
     if cfg.dev_mode {
         // Dev mode needs no interactive accounts; the passwordless local
@@ -259,7 +260,11 @@ async fn main() -> Result<()> {
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-    .with_graceful_shutdown(devinorium::shutdown_signal(stdin_closed))
+    .with_graceful_shutdown(devinorium::shutdown::bundled_shutdown_signal(
+        stdin_closed,
+        state.thread_runner.clone(),
+        state.config.stdin_eof_wait_for_runs,
+    ))
     .await?;
 
     // Drain active runs so provider children are reaped instead of orphaned,

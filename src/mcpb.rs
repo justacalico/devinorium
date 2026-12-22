@@ -1217,6 +1217,7 @@ mod tests {
             push_contact: "mailto:t@localhost".into(),
             satellite: false,
             node_name: String::new(),
+            stdin_eof_wait_for_runs: false,
         };
         let root = bundle_root(&cfg);
         assert!(root.is_absolute(), "{root:?}");

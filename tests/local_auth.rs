@@ -59,6 +59,7 @@ async fn make_app(local_token: Option<&str>) -> (axum::Router, db::Db) {
         push_contact: "mailto:test@localhost".into(),
         satellite: false,
         node_name: String::new(),
+        stdin_eof_wait_for_runs: false,
     };
 
     let provider = providers::build_provider(providers::ProviderConfig {

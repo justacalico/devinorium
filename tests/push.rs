@@ -58,6 +58,7 @@ async fn app_state(push_enabled: bool) -> (AppState, db::Db) {
         push_contact: "mailto:test@localhost".into(),
         satellite: false,
         node_name: String::new(),
+        stdin_eof_wait_for_runs: false,
     };
 
     let provider = providers::build_provider(providers::ProviderConfig {
