@@ -221,6 +221,8 @@ mod tests {
                     status: "completed".into(),
                     command: Some(format!("curl -H 'Authorization: Bearer {token}' http://x")),
                     output: Some(format!("used {token}")),
+                    output_delta: None,
+                    output_truncated: false,
                     output_preview: None,
                     changed_files: vec![],
                     diffs: vec![],

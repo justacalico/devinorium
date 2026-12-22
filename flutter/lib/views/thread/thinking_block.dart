@@ -10,7 +10,23 @@ class _ThinkingBlock extends StatefulWidget {
 }
 
 class _ThinkingBlockState extends State<_ThinkingBlock> {
+  final _stripper = PlanMarkupStreamStripper();
+  late String _text;
   bool _expanded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _text = _stripper.update(widget.text);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ThinkingBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.text != oldWidget.text) {
+      _text = _stripper.update(widget.text);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +40,7 @@ class _ThinkingBlockState extends State<_ThinkingBlock> {
       fontWeight: FontWeight.w500,
     );
 
-    final text = stripPlanMarkup(widget.text);
+    final text = _text;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

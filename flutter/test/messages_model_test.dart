@@ -101,17 +101,16 @@ void main() {
         MessagePart.text(content: 'a'),
         MessagePart.thinking(content: 'b'),
       ];
-      final a = Message(
-        role: 'assistant',
-        content: '',
-        parts: parts,
-      );
+      final a = Message(role: 'assistant', content: '', parts: parts);
       expect(a.partsDigest, listDigest(parts));
 
       final b = Message(
         role: 'assistant',
         content: '',
-        parts: [...parts, MessagePart.text(content: 'c')],
+        parts: [
+          ...parts,
+          MessagePart.text(content: 'c'),
+        ],
       );
       expect(a.partsDigest, isNot(b.partsDigest));
       expect(a, isNot(b));
@@ -119,11 +118,7 @@ void main() {
 
     test('precomputed partsDigest avoids recomputing the list hash', () {
       final parts = [MessagePart.text(content: 'x' * 1000)];
-      final a = Message(
-        role: 'assistant',
-        content: '',
-        parts: parts,
-      );
+      final a = Message(role: 'assistant', content: '', parts: parts);
       final b = Message(
         role: 'assistant',
         content: '',
@@ -253,6 +248,65 @@ void main() {
       expect(isImageMime('image/jpg'), isTrue);
       expect(isImageMime('image/png; charset=binary'), isTrue);
       expect(isImageMime('image/svg+xml; charset=utf-8'), isFalse);
+    });
+  });
+
+  group('tool output deltas', () {
+    test('parses delta wire fields', () {
+      final tool = ToolCallData.fromJson({
+        'id': 'cmd',
+        'title': 'Run',
+        'kind': 'execute',
+        'status': 'in_progress',
+        'output_delta': 'line\n',
+        'output_truncated': true,
+      });
+      expect(tool.outputDelta, 'line\n');
+      expect(tool.outputTruncated, isTrue);
+    });
+
+    test('mergeToolOutputDelta appends and preserves omitted metadata', () {
+      final existing = ToolCallData(
+        id: 'cmd',
+        title: 'Run',
+        kind: 'execute',
+        status: 'in_progress',
+        command: 'make test',
+        output: 'first\n',
+        changedFiles: ['a.dart'],
+      );
+      final update = ToolCallData(
+        id: 'cmd',
+        title: 'Run',
+        kind: 'execute',
+        status: 'in_progress',
+        outputDelta: 'second\n',
+      );
+      final merged = mergeToolOutputDelta(existing, update);
+      expect(merged.output, 'first\nsecond\n');
+      expect(merged.command, 'make test');
+      expect(merged.changedFiles, ['a.dart']);
+      expect(merged.outputDelta, isNull);
+    });
+
+    test('mergeToolOutputDelta keeps only the bounded tail', () {
+      final existing = ToolCallData(
+        id: 'cmd',
+        title: 'Run',
+        kind: 'execute',
+        status: 'in_progress',
+        output: 'a' * (toolOutputTailChars - 1),
+      );
+      final update = existing.copyWith(outputDelta: 'bc');
+      final merged = mergeToolOutputDelta(existing, update);
+      expect(merged.output!.length, toolOutputTailChars);
+      expect(merged.outputTruncated, isTrue);
+      expect(merged.output!.endsWith('bc'), isTrue);
+    });
+
+    test('toolOutputTail does not split a surrogate pair', () {
+      final tail = toolOutputTail('a😀bc', 3);
+      expect(tail, 'bc');
     });
   });
 }

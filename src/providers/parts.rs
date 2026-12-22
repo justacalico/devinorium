@@ -17,7 +17,7 @@ pub enum MessagePart {
     #[serde(rename = "tool_call")]
     ToolCall {
         #[serde(flatten)]
-        payload: ToolCallEvent,
+        payload: Box<ToolCallEvent>,
     },
 }
 
@@ -34,8 +34,10 @@ impl MessagePart {
         }
     }
 
-    pub fn tool_call(payload: ToolCallEvent) -> Self {
-        Self::ToolCall { payload }
+    pub fn tool_call(payload: impl Into<Box<ToolCallEvent>>) -> Self {
+        Self::ToolCall {
+            payload: payload.into(),
+        }
     }
 
     pub fn tool_id(&self) -> Option<&str> {
@@ -93,6 +95,108 @@ impl PartEvent {
 }
 
 pub type PartCallback = Arc<dyn Fn(PartEvent) + Send + Sync + 'static>;
+
+/// Maximum command output retained in a message part. Output is a tail, not
+/// the head: the most recent lines are what matter while a command is live.
+/// Bounding it keeps long-running commands from turning every stream update
+/// into an unbounded copy of everything they have printed.
+pub const TOOL_OUTPUT_TAIL_BYTES: usize = 64 * 1024;
+
+/// Return the trailing `max_bytes` of `s` on a UTF-8 boundary, plus whether
+/// anything was dropped from the front.
+pub fn output_tail(s: &str, max_bytes: usize) -> (String, bool) {
+    if s.len() <= max_bytes {
+        return (s.to_string(), false);
+    }
+    let mut start = s.len() - max_bytes;
+    while !s.is_char_boundary(start) {
+        start += 1;
+    }
+    (s[start..].to_string(), true)
+}
+
+/// Append `delta` to `output`, keeping only the bounded tail. Returns true
+/// when bytes have ever been dropped from the front.
+pub fn append_output_tail(output: &mut String, delta: &str, truncated: bool) -> bool {
+    output.push_str(delta);
+    if output.len() <= TOOL_OUTPUT_TAIL_BYTES {
+        return truncated;
+    }
+    let mut start = output.len() - TOOL_OUTPUT_TAIL_BYTES;
+    while !output.is_char_boundary(start) {
+        start += 1;
+    }
+    output.drain(..start);
+    true
+}
+
+/// Infer the appended portion between two bounded output tails. Before the
+/// tail limit only a strict prefix is trustworthy. After truncation, the old
+/// and new tails overlap instead, so find the new tail's anchor in the old one.
+/// Returning `None` means the output must be sent as a complete snapshot.
+pub fn output_append_delta(
+    existing: &str,
+    updated: &str,
+    existing_truncated: bool,
+) -> Option<String> {
+    if existing.is_empty() {
+        return None;
+    }
+    if let Some(stripped) = updated.strip_prefix(existing) {
+        return Some(stripped.to_string());
+    }
+    if !existing_truncated && existing.len() < TOOL_OUTPUT_TAIL_BYTES {
+        return None;
+    }
+
+    let mut anchor_len = existing.len().min(updated.len()).min(32);
+    while anchor_len > 0 && !updated.is_char_boundary(anchor_len) {
+        anchor_len -= 1;
+    }
+    if anchor_len == 0 {
+        return None;
+    }
+    let pos = existing.find(&updated[..anchor_len])?;
+    let overlap = existing.len() - pos;
+    if overlap > updated.len() || !updated.is_char_boundary(overlap) {
+        return None;
+    }
+    if updated.as_bytes()[..overlap] != existing.as_bytes()[pos..] {
+        return None;
+    }
+    Some(updated[overlap..].to_string())
+}
+
+/// Bound an optional complete output value for wire/storage use.
+pub fn bounded_output(output: Option<String>) -> (Option<String>, bool) {
+    match output {
+        Some(output) => {
+            let (tail, truncated) = output_tail(&output, TOOL_OUTPUT_TAIL_BYTES);
+            (Some(tail), truncated)
+        }
+        None => (None, false),
+    }
+}
+
+/// Return a copy of `part` with any complete output or output delta bounded
+/// to the canonical tail. Providers can report large raw results; everything
+/// downstream should only ever carry the renderable tail.
+pub fn bound_tool_output_part(part: MessagePart) -> MessagePart {
+    let MessagePart::ToolCall { mut payload } = part else {
+        return part;
+    };
+    if payload.output.is_some() {
+        let (output, truncated) = bounded_output(payload.output.take());
+        payload.output = output;
+        payload.output_truncated |= truncated;
+    }
+    if let Some(delta) = payload.output_delta.take() {
+        let (delta, delta_truncated) = output_tail(&delta, TOOL_OUTPUT_TAIL_BYTES);
+        payload.output_delta = Some(delta);
+        payload.output_truncated |= delta_truncated;
+    }
+    MessagePart::ToolCall { payload }
+}
 
 pub fn collect_text(parts: &[MessagePart]) -> String {
     parts
@@ -237,6 +341,118 @@ mod tests {
     }
 
     #[test]
+    fn output_tail_keeps_utf8_boundaries() {
+        let text = format!("{}é", "a".repeat(TOOL_OUTPUT_TAIL_BYTES));
+        let (tail, truncated) = output_tail(&text, TOOL_OUTPUT_TAIL_BYTES);
+        assert!(truncated);
+        assert!(tail.len() <= TOOL_OUTPUT_TAIL_BYTES);
+        assert!(tail.ends_with('é'));
+    }
+
+    #[test]
+    fn append_output_tail_marks_truncation_after_crossing_the_bound() {
+        let mut output = "a".repeat(TOOL_OUTPUT_TAIL_BYTES - 1);
+        let truncated = append_output_tail(&mut output, "bc", false);
+        assert!(truncated);
+        assert_eq!(output.len(), TOOL_OUTPUT_TAIL_BYTES);
+        assert!(output.ends_with("bc"));
+    }
+
+    #[test]
+    fn output_append_delta_uses_a_strict_prefix_before_the_tail_limit() {
+        assert_eq!(
+            output_append_delta("first", "firstsecond", false).as_deref(),
+            Some("second")
+        );
+        assert_eq!(output_append_delta("first", "rewritten", false), None);
+        assert_eq!(
+            output_append_delta("same", "same", false).as_deref(),
+            Some("")
+        );
+    }
+
+    #[test]
+    fn output_append_delta_infers_overlap_after_truncation() {
+        let delta = "new output";
+        let existing = (0..TOOL_OUTPUT_TAIL_BYTES)
+            .map(|i| char::from(b'a' + (i % 26) as u8))
+            .collect::<String>();
+        let updated = format!("{}{}", &existing[delta.len()..], delta);
+        assert_eq!(
+            output_append_delta(&existing, &updated, true).as_deref(),
+            Some(delta)
+        );
+    }
+
+    #[test]
+    fn output_append_delta_rejects_unrelated_truncated_output() {
+        let existing = "x".repeat(TOOL_OUTPUT_TAIL_BYTES);
+        assert_eq!(output_append_delta(&existing, "completely new", true), None);
+    }
+
+    #[test]
+    fn bound_tool_output_part_bounds_complete_output_and_deltas() {
+        let large = "x".repeat(TOOL_OUTPUT_TAIL_BYTES + 8);
+        let part = bound_tool_output_part(MessagePart::tool_call(ToolCallEvent {
+            id: "cmd".into(),
+            title: "Run".into(),
+            kind: "execute".into(),
+            status: "in_progress".into(),
+            command: None,
+            output: Some(large.clone()),
+            output_delta: None,
+            output_truncated: false,
+            output_preview: None,
+            changed_files: vec![],
+            diffs: vec![],
+        }));
+        let MessagePart::ToolCall { payload } = part else {
+            panic!("expected tool call")
+        };
+        assert_eq!(
+            payload.output.as_deref().map(str::len),
+            Some(TOOL_OUTPUT_TAIL_BYTES)
+        );
+        assert!(payload.output_truncated);
+
+        let part = bound_tool_output_part(MessagePart::tool_call(ToolCallEvent {
+            output: None,
+            output_delta: Some(large),
+            output_truncated: false,
+            ..*payload
+        }));
+        let MessagePart::ToolCall { payload } = part else {
+            panic!("expected tool call")
+        };
+        assert_eq!(
+            payload.output_delta.as_deref().map(str::len),
+            Some(TOOL_OUTPUT_TAIL_BYTES)
+        );
+        assert!(payload.output_truncated);
+    }
+
+    #[test]
+    fn bound_tool_output_part_preserves_an_existing_truncation_flag() {
+        let part = bound_tool_output_part(MessagePart::tool_call(ToolCallEvent {
+            id: "cmd".into(),
+            title: "Run".into(),
+            kind: "execute".into(),
+            status: "completed".into(),
+            command: None,
+            output: Some("tail".into()),
+            output_delta: None,
+            output_truncated: true,
+            output_preview: None,
+            changed_files: vec![],
+            diffs: vec![],
+        }));
+        let MessagePart::ToolCall { payload } = part else {
+            panic!("expected tool call")
+        };
+        assert!(payload.output_truncated);
+    }
+
+    #[test]
     fn tool_call_flattens_payload_fields() {
         let part = MessagePart::tool_call(ToolCallEvent {
             id: "tc-1".into(),
@@ -245,6 +461,8 @@ mod tests {
             status: "completed".into(),
             command: Some("cat file.txt".into()),
             output: Some("hello".into()),
+            output_delta: None,
+            output_truncated: false,
             output_preview: Some("hello".into()),
             changed_files: vec!["file.txt".into()],
             diffs: vec![],
@@ -283,6 +501,8 @@ mod tests {
             status: "completed".into(),
             command: None,
             output: None,
+            output_delta: None,
+            output_truncated: false,
             output_preview: None,
             changed_files: vec![],
             diffs: vec![],
@@ -304,6 +524,8 @@ mod tests {
                 status: "completed".into(),
                 command: None,
                 output: None,
+                output_delta: None,
+                output_truncated: false,
                 output_preview: None,
                 changed_files: vec![],
                 diffs: vec![],
@@ -437,6 +659,8 @@ mod tests {
                 status: status.into(),
                 command: None,
                 output: None,
+                output_delta: None,
+                output_truncated: false,
                 output_preview: None,
                 changed_files: vec![],
                 diffs: vec![],

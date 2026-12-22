@@ -208,6 +208,51 @@ class _BlockingApi extends _FakeApiService {
   }) => Future.value(const MessagePage());
 }
 
+class _RunningThreadApi extends _BlockingApi {
+  final _eventControllers = <String, StreamController<SseEvent>>{};
+  final switchGate = Completer<void>();
+  var blockSwitch = false;
+
+  @override
+  Future<ThreadDetail> getThread(
+    String id, {
+    bool includeMessages = false,
+    int? turnLimit,
+  }) {
+    if (!blockSwitch) {
+      return super.getThread(
+        id,
+        includeMessages: includeMessages,
+        turnLimit: turnLimit,
+      );
+    }
+    return switchGate.future.then(
+      (_) => super.getThread(
+        id,
+        includeMessages: includeMessages,
+        turnLimit: turnLimit,
+      ),
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> getThreadRun(String id) =>
+      Future.value(const {'status': 'running', 'parts': []});
+
+  @override
+  Stream<SseEvent> watchThreadEvents(String id) {
+    return _eventControllers
+        .putIfAbsent(id, () => StreamController<SseEvent>.broadcast())
+        .stream;
+  }
+
+  void emitText(String id, String text) {
+    _eventControllers[id]!.add(
+      SseEvent('part', '{"type":"text","content":"$text"}', id: '1'),
+    );
+  }
+}
+
 Widget _buildWithState(AppState state) => MaterialApp(
   home: ChangeNotifierProvider<AppState>.value(
     value: state,
@@ -2359,6 +2404,123 @@ void main() {
     await tester.enterText(input, 'typed while loading');
     await tester.pump();
     expect(state.composerText, 'typed while loading');
+  });
+
+  testWidgets('a scoped thread reads streaming state from its own store', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _BlockingApi();
+    api.gate.complete();
+    final scopedThread = Thread(
+      id: 'b',
+      title: 'Scoped thread',
+      projectId: 1,
+      model: 'm1',
+      permissionMode: 'normal',
+      createdAt: '',
+      updatedAt: '',
+    );
+    final state = AppState.test(
+      api: api,
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+      ],
+      activeProjectId: 1,
+      activeThreadId: 'b',
+      activeThreadDetail: ThreadDetail(thread: scopedThread),
+      sending: true,
+      streamingParts: [MessagePart.text(content: 'scoped stream')],
+    );
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangeNotifierProvider<AppState>.value(
+          value: state,
+          child: const ThreadPage(threadId: 'b'),
+        ),
+      ),
+    );
+    state.setVisibleThreadIds({'b'});
+
+    final open = state.openThread('a');
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await open;
+    expect(state.activeThreadId, 'a');
+    await tester.pump();
+
+    expect(find.textContaining('scoped stream'), findsOneWidget);
+  });
+
+  testWidgets('switching active threads replaces equal-digest stream rows', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _RunningThreadApi();
+    api.gate.complete();
+    final state = AppState.test(
+      api: api,
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+      ],
+      activeProjectId: 1,
+    );
+    addTearDown(state.dispose);
+
+    Future<void> drain(Future<dynamic> future) async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await future;
+    }
+
+    await tester.pumpWidget(_buildWithState(state));
+    await drain(state.openThread('a'));
+    api.emitText('a', 'alpha stream');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.textContaining('alpha stream'), findsOneWidget);
+
+    await drain(state.ensureThreadStoreLoaded('b'));
+    api.emitText('b', 'beta stream');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.textContaining('beta stream'), findsNothing);
+    expect(state.threadStoreFor('a')!.streamingDigest, 1);
+    expect(state.threadStoreFor('b')!.streamingDigest, 1);
+
+    api.blockSwitch = true;
+    final openB = state.openThread('b');
+    await tester.pump();
+    expect(state.activeThreadId, 'b');
+    expect(state.activeThreadDetail?.thread.id, 'b');
+    expect(find.textContaining('beta stream'), findsOneWidget);
+    expect(find.textContaining('alpha stream'), findsNothing);
+
+    api.blockSwitch = false;
+    api.switchGate.complete();
+    await drain(openB);
   });
 
   testWidgets('a loading scoped thread does not mirror the active thread', (

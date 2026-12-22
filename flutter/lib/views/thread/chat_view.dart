@@ -16,8 +16,7 @@ class _ChatModel {
   final ThreadDetail? detail;
   final bool loading;
   final int messageCount;
-  final int streamingDigest;
-  final bool streamingThinkingActive;
+  final bool streamingHasParts;
   final String? pendingAskRequestId;
   final bool sending;
   final bool sendPending;
@@ -32,8 +31,7 @@ class _ChatModel {
     required this.detail,
     required this.loading,
     required this.messageCount,
-    required this.streamingDigest,
-    required this.streamingThinkingActive,
+    required this.streamingHasParts,
     required this.pendingAskRequestId,
     required this.sending,
     required this.sendPending,
@@ -52,8 +50,7 @@ class _ChatModel {
         detail == other.detail &&
         loading == other.loading &&
         messageCount == other.messageCount &&
-        streamingDigest == other.streamingDigest &&
-        streamingThinkingActive == other.streamingThinkingActive &&
+        streamingHasParts == other.streamingHasParts &&
         pendingAskRequestId == other.pendingAskRequestId &&
         sending == other.sending &&
         sendPending == other.sendPending &&
@@ -70,8 +67,7 @@ class _ChatModel {
     detail,
     loading,
     messageCount,
-    streamingDigest,
-    streamingThinkingActive,
+    streamingHasParts,
     pendingAskRequestId,
     sending,
     sendPending,
@@ -116,8 +112,9 @@ class _ChatViewState extends State<ChatView> {
   final _composerController = TextEditingController();
   bool _autoScroll = true;
   int _lastMessageCount = 0;
-  int _lastStreamingDigest = 0;
+  int _observedStreamingDigest = 0;
   String? _lastThreadId;
+  AppState? _appState;
   bool _loadingMore = false;
   bool _jumpingAfterLoad = false;
   ScrollPosition? _scrollPosition;
@@ -131,6 +128,28 @@ class _ChatViewState extends State<ChatView> {
       _autoScroll = position.pixels < _autoScrollThreshold;
       _attachScrollEndListener(position);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final state = context.read<AppState>();
+    if (identical(_appState, state)) return;
+    _appState?.removeListener(_onStreamingActivity);
+    _appState = state;
+    final store = context.read<ThreadStore?>();
+    _observedStreamingDigest = store?.streamingDigest ?? state.streamingDigest;
+    state.addListener(_onStreamingActivity);
+  }
+
+  void _onStreamingActivity() {
+    final state = _appState;
+    if (state == null) return;
+    final store = context.read<ThreadStore?>();
+    final digest = store?.streamingDigest ?? state.streamingDigest;
+    if (digest == _observedStreamingDigest) return;
+    _observedStreamingDigest = digest;
+    _maybeScrollToBottom();
   }
 
   void _attachScrollEndListener(ScrollPosition position) {
@@ -192,6 +211,7 @@ class _ChatViewState extends State<ChatView> {
 
   @override
   void dispose() {
+    _appState?.removeListener(_onStreamingActivity);
     _scrollPosition?.isScrollingNotifier.removeListener(_onScrollEnd);
     _scrollController.dispose();
     _composerController.dispose();
@@ -233,9 +253,8 @@ class _ChatViewState extends State<ChatView> {
                   ThreadStoreStatus.loading ||
               (store == null && state.activeThreadLoading),
           messageCount: detail?.messages.length ?? 0,
-          streamingDigest: store?.streamingDigest ?? state.streamingDigest,
-          streamingThinkingActive:
-              store?.streamingThinkingActive ?? state.streamingThinkingActive,
+          streamingHasParts:
+              (store?.streamingParts ?? state.streamingParts).isNotEmpty,
           pendingAskRequestId:
               (store == null
                       ? state.pendingAskRequest
@@ -252,18 +271,14 @@ class _ChatViewState extends State<ChatView> {
       },
       shouldRebuild: (prev, next) => prev != next,
       builder: (context, model, child) {
-        final state = context.read<AppState>();
-
         final msgCount = model.messageCount;
         final newMessage = msgCount != _lastMessageCount;
-        final newParts = model.streamingDigest != _lastStreamingDigest;
-        if (newMessage || newParts) {
+        if (newMessage) {
           // Keep the view at the bottom while the user is actively sending.
-          if (newMessage && model.sending) _autoScroll = true;
-          _maybeScrollToBottom(force: newMessage && model.sending);
+          if (model.sending) _autoScroll = true;
+          _maybeScrollToBottom(force: model.sending);
         }
         _lastMessageCount = msgCount;
-        _lastStreamingDigest = model.streamingDigest;
 
         // A page that fits inside the viewport gives the user no way to
         // scroll to the top, so earlier history would be unreachable.
@@ -295,10 +310,7 @@ class _ChatViewState extends State<ChatView> {
                   _MessagesPanel(
                     detail: model.detail,
                     loading: model.loading,
-                    streamingParts:
-                        threadStore?.streamingParts ?? state.streamingParts,
-                    streamingDigest: model.streamingDigest,
-                    streamingThinkingActive: model.streamingThinkingActive,
+                    streamingHasParts: model.streamingHasParts,
                     sending: model.sending,
                     sendPending: model.sendPending,
                     controller: _scrollController,
@@ -311,8 +323,7 @@ class _ChatViewState extends State<ChatView> {
                   // bottom so the list extent does not churn while the user
                   // is scrolled up.
                   if ((model.sending || model.sendPending) &&
-                      (threadStore?.streamingParts ?? state.streamingParts)
-                          .isEmpty)
+                      !model.streamingHasParts)
                     Positioned(
                       bottom: 8,
                       left: 24,

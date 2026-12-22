@@ -927,25 +927,63 @@ void main() {
       },
     );
 
-    test('digest matches StreamingSnapshot.digestForParts', () {
+    test('digest is a monotonic revision rather than a content hash', () {
       final res = reduceStreamingEvent(
         detail: null,
         snapshot: StreamingSnapshot.empty,
         event: SseEvent('part', '{"type":"text","content":"a"}', id: '1'),
       );
-      expect(
-        res.snapshot.digest,
-        StreamingSnapshot.digestForParts(res.snapshot.parts),
-      );
+      expect(res.snapshot.digest, 1);
       final res2 = reduceStreamingEvent(
         detail: null,
         snapshot: res.snapshot,
         event: SseEvent('part', '{"type":"text","content":"b"}', id: '2'),
       );
-      expect(
-        res2.snapshot.digest,
-        StreamingSnapshot.digestForParts(res2.snapshot.parts),
+      expect(res2.snapshot.digest, 2);
+    });
+
+    test('output_delta appends bounded output instead of replacing it', () {
+      final snapshot = runSnapshotFromJson({
+        'status': 'running',
+        'parts': [
+          {
+            'type': 'tool_call',
+            'id': 'cmd-1',
+            'title': 'Run',
+            'kind': 'execute',
+            'status': 'in_progress',
+            'output': 'first\n',
+          },
+        ],
+      });
+      final res = reduceStreamingEvent(
+        detail: null,
+        snapshot: snapshot,
+        event: SseEvent(
+          'part_update',
+          '{"type":"tool_call","id":"cmd-1","title":"Run","kind":"execute","status":"in_progress","output_delta":"second\\n"}',
+          id: '2',
+        ),
       );
+      final tool = res.snapshot.parts.single.toolCall!;
+      expect(tool.output, 'first\nsecond\n');
+      expect(tool.outputDelta, isNull);
+      expect(res.snapshot.digest, isNot(snapshot.digest));
+    });
+
+    test('output_delta without an existing row becomes initial output', () {
+      final res = reduceStreamingEvent(
+        detail: null,
+        snapshot: StreamingSnapshot.empty,
+        event: SseEvent(
+          'part_update',
+          '{"type":"tool_call","id":"cmd-1","title":"Run","kind":"execute","status":"in_progress","output_delta":"line\\n"}',
+          id: '1',
+        ),
+      );
+      final tool = res.snapshot.parts.single.toolCall!;
+      expect(tool.output, 'line\n');
+      expect(tool.outputDelta, isNull);
     });
   });
 }

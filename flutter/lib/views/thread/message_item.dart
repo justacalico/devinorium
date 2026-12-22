@@ -8,6 +8,7 @@ class _MessageItem extends StatefulWidget {
   final bool thinkingActive;
   final bool isLastMessage;
   final bool sending;
+  final bool streaming;
   final bool highlightCode;
   const _MessageItem({
     super.key,
@@ -18,6 +19,7 @@ class _MessageItem extends StatefulWidget {
     this.thinkingActive = false,
     this.isLastMessage = false,
     this.sending = false,
+    this.streaming = false,
     this.highlightCode = true,
   });
 
@@ -33,6 +35,9 @@ class _MessageItemState extends State<_MessageItem> {
 
   late Message _message;
   late Message _previewMessage;
+  final _runsProjector = IncrementalMessageRunsProjector();
+  final Map<String, ({MessageRun row, bool working, Widget widget})>
+  _rowWidgetCache = {};
   List<MessageRun> _rows = [];
   SyntaxHighlighter? _syntaxHighlighter;
   bool _expanded = false;
@@ -53,7 +58,7 @@ class _MessageItemState extends State<_MessageItem> {
     _previewMessage = widget.message;
     _message = widget.message;
     _isFull = !_message.truncated;
-    _rows = buildMessageRuns(_effectiveMessage.allParts);
+    _rows = _runsProjector.project(_effectiveMessage.allParts);
   }
 
   @override
@@ -61,6 +66,7 @@ class _MessageItemState extends State<_MessageItem> {
     super.didChangeDependencies();
     final theme = Theme.of(context);
     _syntaxHighlighter = SyntaxHighlighter(theme);
+    _rowWidgetCache.clear();
     final position = Scrollable.maybeOf(context)?.position;
     if (position != _scrollPosition) {
       _scrollPosition?.isScrollingNotifier.removeListener(_onScrollActivity);
@@ -73,6 +79,9 @@ class _MessageItemState extends State<_MessageItem> {
   @override
   void didUpdateWidget(covariant _MessageItem oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.highlightCode != widget.highlightCode) {
+      _rowWidgetCache.clear();
+    }
     final incoming = widget.message;
     final idChanged = incoming.id != _previewMessage.id;
     if (idChanged ||
@@ -83,11 +92,12 @@ class _MessageItemState extends State<_MessageItem> {
       _message = incoming;
       if (idChanged) {
         _expanded = false;
+        _rowWidgetCache.clear();
       }
       _isFull = !incoming.truncated;
       _loadingMore = false;
       _error = '';
-      _rows = buildMessageRuns(_effectiveMessage.allParts);
+      _rows = _runsProjector.project(_effectiveMessage.allParts);
       _maybeScheduleVisibilityCheck();
     }
   }
@@ -102,7 +112,9 @@ class _MessageItemState extends State<_MessageItem> {
 
   bool get _working {
     if (widget.thinkingActive) return true;
-    return _message.allParts.any(
+    final parts = _message.parts;
+    if (parts == null) return false;
+    return parts.any(
       (p) =>
           p.type == 'tool_call' &&
           p.toolCall != null &&
@@ -206,7 +218,7 @@ class _MessageItemState extends State<_MessageItem> {
       _isFull = !_previewMessage.truncated;
       _error = '';
       _loadingMore = false;
-      _rows = buildMessageRuns(_effectiveMessage.allParts);
+      _rows = _runsProjector.project(_effectiveMessage.allParts);
     });
   }
 
@@ -273,7 +285,7 @@ class _MessageItemState extends State<_MessageItem> {
           _error = '';
           _isFull =
               _message.content.runes.length >= (_message.totalChars ?? total);
-          _rows = buildMessageRuns(_effectiveMessage.allParts);
+          _rows = _runsProjector.project(_effectiveMessage.allParts);
         });
       } catch (e) {
         if (!mounted) return;
@@ -295,49 +307,19 @@ class _MessageItemState extends State<_MessageItem> {
 
   Widget _buildTextContent(BuildContext context, String text, String role) {
     final theme = Theme.of(context);
-    final displayText = stripPlanMarkup(text);
+    final displayText = widget.streaming ? text : stripPlanMarkup(text);
     if (role == 'assistant') {
       final highlighter = _syntaxHighlighter ?? SyntaxHighlighter(theme);
-      return MarkdownBody(
-        data: displayText,
-        selectable: false,
-        onTapLink: (txt, href, title) {
-          if (href != null) context.read<AppState>().openLink(href);
-        },
-        extensionSet: markdown.ExtensionSet.gitHubFlavored,
-        builders: {
-          'pre': _PreBuilder(
-            highlighter: highlighter,
-            highlight: widget.highlightCode,
-          ),
-        },
-        styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-          p: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
-          code: theme.textTheme.bodySmall?.copyWith(
-            fontFamily: 'monospace',
-            backgroundColor: theme.colorScheme.surfaceContainerHigh,
-          ),
-          codeblockDecoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          codeblockPadding: const EdgeInsets.all(12),
-          tableHead: theme.textTheme.bodySmall?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: theme.colorScheme.onSurface,
-          ),
-          tableBody: theme.textTheme.bodyMedium,
-          tableBorder: TableBorder(
-            horizontalInside: BorderSide(
-              color: theme.dividerColor.withAlpha(128),
-            ),
-          ),
-          tableCellsPadding: const EdgeInsets.symmetric(
-            horizontal: 8,
-            vertical: 4,
-          ),
-        ),
-      );
+      Widget markdownFor(String value) =>
+          _buildMarkdownBody(context, value, highlighter);
+      if (widget.streaming) {
+        return _StreamingMarkdownBody(
+          text: displayText,
+          builder: markdownFor,
+          cacheKey: highlighter,
+        );
+      }
+      return markdownFor(displayText);
     }
     return Linkify(
       text: displayText,
@@ -351,37 +333,99 @@ class _MessageItemState extends State<_MessageItem> {
     );
   }
 
+  Widget _buildMarkdownBody(
+    BuildContext context,
+    String data,
+    SyntaxHighlighter highlighter,
+  ) {
+    final theme = Theme.of(context);
+    return MarkdownBody(
+      data: data,
+      selectable: false,
+      onTapLink: (txt, href, title) {
+        if (href != null) context.read<AppState>().openLink(href);
+      },
+      extensionSet: markdown.ExtensionSet.gitHubFlavored,
+      builders: {
+        'pre': _PreBuilder(
+          highlighter: highlighter,
+          highlight: widget.highlightCode,
+        ),
+      },
+      styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+        p: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+        code: theme.textTheme.bodySmall?.copyWith(
+          fontFamily: 'monospace',
+          backgroundColor: theme.colorScheme.surfaceContainerHigh,
+        ),
+        codeblockDecoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        codeblockPadding: const EdgeInsets.all(12),
+        tableHead: theme.textTheme.bodySmall?.copyWith(
+          fontWeight: FontWeight.bold,
+          color: theme.colorScheme.onSurface,
+        ),
+        tableBody: theme.textTheme.bodyMedium,
+        tableBorder: TableBorder(
+          horizontalInside: BorderSide(
+            color: theme.dividerColor.withAlpha(128),
+          ),
+        ),
+        tableCellsPadding: const EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: 4,
+        ),
+      ),
+    );
+  }
+
   Widget _buildRows(BuildContext context, List<MessageRun> rows) {
     final children = <Widget>[];
+    final working = _working;
     for (var i = 0; i < rows.length; i++) {
       final row = rows[i];
-      switch (row) {
-        case TextRun(:final text):
-          children.add(
-            KeyedSubtree(
-              key: ValueKey(row.id),
-              child: _buildTextContent(context, text, _message.role),
-            ),
-          );
-        case ThinkingRun(:final text):
-          children.add(
-            _ThinkingBlock(
-              key: ValueKey(row.id),
-              text: text,
-              working: i == rows.length - 1 && _working,
-            ),
-          );
-        case ToolRun(:final tool):
-          children.add(_ToolCallItem(key: ValueKey(row.id), tool: tool));
-        case ToolGroupRun(:final tools):
-          children.add(_ToolGroupRow(key: ValueKey(row.id), tools: tools));
-      }
+      children.add(
+        _cachedRowWidget(context, row, working && i == rows.length - 1),
+      );
+    }
+    if (_rowWidgetCache.length > rows.length) {
+      final liveIds = rows.map((row) => row.id).toSet();
+      _rowWidgetCache.removeWhere((id, _) => !liveIds.contains(id));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: children,
     );
+  }
+
+  Widget _cachedRowWidget(BuildContext context, MessageRun row, bool working) {
+    final cached = _rowWidgetCache[row.id];
+    if (cached != null &&
+        identical(cached.row, row) &&
+        cached.working == working) {
+      return cached.widget;
+    }
+    final widget = switch (row) {
+      TextRun(:final text) => KeyedSubtree(
+        key: ValueKey(row.id),
+        child: _buildTextContent(context, text, _message.role),
+      ),
+      ThinkingRun(:final text) => _ThinkingBlock(
+        key: ValueKey(row.id),
+        text: text,
+        working: working,
+      ),
+      ToolRun(:final tool) => _ToolCallItem(key: ValueKey(row.id), tool: tool),
+      ToolGroupRun(:final tools) => _ToolGroupRow(
+        key: ValueKey(row.id),
+        tools: tools,
+      ),
+    };
+    _rowWidgetCache[row.id] = (row: row, working: working, widget: widget);
+    return widget;
   }
 
   Widget _buildAttachment(BuildContext context, Attachment a) {
@@ -515,7 +559,9 @@ class _MessageItemState extends State<_MessageItem> {
                   TextButton(
                     onPressed: () => setState(() {
                       _expanded = true;
-                      _rows = buildMessageRuns(_effectiveMessage.allParts);
+                      _rows = _runsProjector.project(
+                        _effectiveMessage.allParts,
+                      );
                     }),
                     child: Text(l10n(context).showMore),
                   ),
@@ -771,6 +817,53 @@ class _RemoteAttachmentThumbState extends State<_RemoteAttachmentThumb> {
         bytes: bytes,
         filename: widget.attachment.filename,
       ),
+    );
+  }
+}
+
+/// Markdown for the live assistant turn. Completed blocks keep their widget
+/// identity and input text, so flutter_markdown_plus does not parse them
+/// again; only the unfinished tail is rebuilt as tokens arrive.
+class _StreamingMarkdownBody extends StatefulWidget {
+  final String text;
+  final Widget Function(String text) builder;
+  final Object? cacheKey;
+
+  const _StreamingMarkdownBody({
+    required this.text,
+    required this.builder,
+    this.cacheKey,
+  });
+
+  @override
+  State<_StreamingMarkdownBody> createState() => _StreamingMarkdownBodyState();
+}
+
+class _StreamingMarkdownBodyState extends State<_StreamingMarkdownBody> {
+  final _stripper = PlanMarkupStreamStripper();
+  final _splitter = MarkdownStreamSplitter();
+  late MarkdownStreamSplit _split;
+
+  @override
+  void initState() {
+    super.initState();
+    _split = _splitter.update(_stripper.update(widget.text));
+  }
+
+  @override
+  void didUpdateWidget(covariant _StreamingMarkdownBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.text != oldWidget.text) {
+      _split = _splitter.update(_stripper.update(widget.text));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IncrementalMarkdownBlocks(
+      split: _split,
+      builder: widget.builder,
+      cacheKey: widget.cacheKey,
     );
   }
 }

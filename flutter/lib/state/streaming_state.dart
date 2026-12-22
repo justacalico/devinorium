@@ -9,8 +9,9 @@ enum StreamPhase { idle, sending, running, completed, stopped, failed }
 /// list and reduces it from events. This class is the same idea: a compact,
 /// immutable value that the UI can read and the reducer can transform.
 ///
-/// The [digest] is a fast, order-sensitive hash of [parts] so the UI can tell
-/// when the stream has changed without walking the whole list on every frame.
+/// The [digest] is a stream revision. Snapshots loaded from the backend seed
+/// it with a content hash, then the reducer increments it for each meaningful
+/// part change instead of rehashing the whole list on every frame.
 class StreamingSnapshot {
   final StreamPhase phase;
   final List<MessagePart> parts;
@@ -68,11 +69,12 @@ class StreamingSnapshot {
     int? digest,
   }) {
     final nextParts = parts ?? this.parts;
-    final nextDigest = digest ??
+    final nextDigest =
+        digest ??
         (parts != null
             ? (identical(parts, this.parts)
-                ? this.digest
-                : StreamingSnapshot.digestForParts(nextParts))
+                  ? this.digest
+                  : StreamingSnapshot.digestForParts(nextParts))
             : this.digest);
     return StreamingSnapshot(
       phase: phase ?? this.phase,

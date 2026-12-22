@@ -3,9 +3,7 @@ part of '../thread_page.dart';
 class _MessagesPanel extends StatelessWidget {
   final ThreadDetail? detail;
   final bool loading;
-  final List<MessagePart> streamingParts;
-  final int streamingDigest;
-  final bool streamingThinkingActive;
+  final bool streamingHasParts;
   final bool sending;
   final bool sendPending;
   final ScrollController controller;
@@ -15,9 +13,7 @@ class _MessagesPanel extends StatelessWidget {
   const _MessagesPanel({
     required this.detail,
     required this.loading,
-    required this.streamingParts,
-    required this.streamingDigest,
-    required this.streamingThinkingActive,
+    required this.streamingHasParts,
     required this.sending,
     required this.sendPending,
     required this.controller,
@@ -126,7 +122,7 @@ class _MessagesPanel extends StatelessWidget {
     }
 
     final messages = detail!.messages;
-    final hasStreaming = sending && streamingParts.isNotEmpty;
+    final hasStreaming = sending && streamingHasParts;
     // selectedProvider tracks the live picker value, so it stays correct when
     // the provider is switched on a thread that has no session yet; the
     // persisted thread.providerId would go stale until the next reload.
@@ -180,22 +176,12 @@ class _MessagesPanel extends StatelessWidget {
         itemCount: items.length + (hasStreaming ? 1 : 0),
         itemBuilder: (context, index) {
           if (hasStreaming && index == 0) {
-            return _MessageItem(
-              key: const ValueKey('streaming'),
-              message: Message(
-                role: 'assistant',
-                content: '',
-                attachments: null,
-                parts: streamingParts,
-                partsDigest: streamingDigest,
-                model: model,
-              ),
+            return _StreamingMessageTile(
+              key: ValueKey('streaming-${detail!.thread.id}'),
               threadId: detail!.thread.id,
               providerId: providerId,
               username: username,
-              thinkingActive: streamingThinkingActive,
-              sending: true,
-              highlightCode: false,
+              model: model,
             );
           }
           final offset = hasStreaming ? 1 : 0;
@@ -219,6 +205,83 @@ class _MessagesPanel extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+@immutable
+class _StreamingMessageModel {
+  final List<MessagePart> parts;
+  final int digest;
+  final bool thinkingActive;
+
+  const _StreamingMessageModel({
+    required this.parts,
+    required this.digest,
+    required this.thinkingActive,
+  });
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! _StreamingMessageModel) return false;
+    return digest == other.digest && thinkingActive == other.thinkingActive;
+  }
+
+  @override
+  int get hashCode => Object.hash(digest, thinkingActive);
+}
+
+/// The live assistant row subscribes to stream parts on its own. Keeping that
+/// subscription out of [_MessagesPanel] means a token does not rebuild the
+/// persisted timeline or rescan its date separators.
+class _StreamingMessageTile extends StatelessWidget {
+  final String threadId;
+  final String providerId;
+  final String username;
+  final String model;
+
+  const _StreamingMessageTile({
+    super.key,
+    required this.threadId,
+    required this.providerId,
+    required this.username,
+    required this.model,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final threadStore = context.read<ThreadStore?>();
+    return Selector<AppState, _StreamingMessageModel>(
+      selector: (_, state) => _StreamingMessageModel(
+        parts: threadStore?.streamingParts ?? state.streamingParts,
+        digest: threadStore?.streamingDigest ?? state.streamingDigest,
+        thinkingActive:
+            threadStore?.streamingThinkingActive ??
+            state.streamingThinkingActive,
+      ),
+      shouldRebuild: (prev, next) => prev != next,
+      builder: (context, streaming, _) {
+        if (streaming.parts.isEmpty) return const SizedBox.shrink();
+        return _MessageItem(
+          key: const ValueKey('streaming-message'),
+          message: Message(
+            role: 'assistant',
+            content: '',
+            attachments: null,
+            parts: streaming.parts,
+            partsDigest: streaming.digest,
+            model: model,
+          ),
+          threadId: threadId,
+          providerId: providerId,
+          username: username,
+          thinkingActive: streaming.thinkingActive,
+          sending: true,
+          streaming: true,
+          highlightCode: false,
+        );
+      },
     );
   }
 }
