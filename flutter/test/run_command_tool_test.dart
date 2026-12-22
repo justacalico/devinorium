@@ -16,7 +16,9 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: RunCommandTool(tool: tool))),
+        MaterialApp(
+          home: Scaffold(body: RunCommandTool(tool: tool)),
+        ),
       );
 
       expect(find.textContaining('echo hello'), findsOneWidget);
@@ -36,7 +38,9 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: RunCommandTool(tool: tool))),
+        MaterialApp(
+          home: Scaffold(body: RunCommandTool(tool: tool)),
+        ),
       );
 
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
@@ -53,7 +57,9 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: RunCommandTool(tool: tool))),
+        MaterialApp(
+          home: Scaffold(body: RunCommandTool(tool: tool)),
+        ),
       );
 
       expect(find.byIcon(Icons.cancel), findsOneWidget);
@@ -69,7 +75,9 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: RunCommandTool(tool: tool))),
+        MaterialApp(
+          home: Scaffold(body: RunCommandTool(tool: tool)),
+        ),
       );
 
       expect(find.byIcon(Icons.hourglass_empty), findsOneWidget);
@@ -86,7 +94,9 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: RunCommandTool(tool: tool))),
+        MaterialApp(
+          home: Scaffold(body: RunCommandTool(tool: tool)),
+        ),
       );
 
       expect(find.textContaining('result line'), findsOneWidget);
@@ -113,7 +123,9 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: RunCommandTool(tool: tool))),
+        MaterialApp(
+          home: Scaffold(body: RunCommandTool(tool: tool)),
+        ),
       );
 
       expect(find.textContaining('true'), findsOneWidget);
@@ -131,12 +143,83 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: RunCommandTool(tool: tool))),
+        MaterialApp(
+          home: Scaffold(body: RunCommandTool(tool: tool)),
+        ),
       );
 
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
       expect(find.text('Run cmd'), findsOneWidget);
       expect(find.textContaining('some output'), findsOneWidget);
+    });
+
+    testWidgets('running output starts collapsed and can be expanded', (
+      tester,
+    ) async {
+      final tool = ToolCallData(
+        id: '1',
+        title: 'Run cmd',
+        kind: 'execute',
+        status: 'in_progress',
+        command: 'tail -f log',
+        output: 'live line\n',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: RunCommandTool(tool: tool)),
+        ),
+      );
+
+      expect(find.textContaining('live line'), findsNothing);
+      await tester.tap(find.byIcon(Icons.expand_more));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('live line'), findsOneWidget);
+    });
+
+    testWidgets('long completed output starts collapsed', (tester) async {
+      final output = 'x' * 4100;
+      final tool = ToolCallData(
+        id: '1',
+        title: 'Run cmd',
+        kind: 'execute',
+        status: 'completed',
+        command: 'cat big',
+        output: output,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: RunCommandTool(tool: tool)),
+        ),
+      );
+
+      expect(find.textContaining('xxxx'), findsNothing);
+      await tester.tap(find.byIcon(Icons.expand_more));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('xxxx'), findsOneWidget);
+    });
+
+    testWidgets('shows an indicator when output is a truncated tail', (
+      tester,
+    ) async {
+      final tool = ToolCallData(
+        id: '1',
+        title: 'Run cmd',
+        kind: 'execute',
+        status: 'completed',
+        command: 'cat big',
+        output: 'tail\n',
+        outputTruncated: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: RunCommandTool(tool: tool)),
+        ),
+      );
+
+      expect(find.byIcon(Icons.more_horiz), findsOneWidget);
     });
 
     testWidgets('truncates very long output with scroll', (tester) async {
@@ -151,7 +234,9 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: RunCommandTool(tool: tool))),
+        MaterialApp(
+          home: Scaffold(body: RunCommandTool(tool: tool)),
+        ),
       );
 
       expect(find.textContaining('cat big.txt'), findsOneWidget);

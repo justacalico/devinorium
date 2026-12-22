@@ -41,7 +41,6 @@ class FileDiff {
   int get hashCode => Object.hash(path, oldText, newText);
 }
 
-
 class ToolCallData {
   final String id;
   final String title;
@@ -49,6 +48,8 @@ class ToolCallData {
   final String status;
   final String? command;
   final String? output;
+  final String? outputDelta;
+  final bool outputTruncated;
   final String? outputPreview;
   final List<String> changedFiles;
   final List<FileDiff> diffs;
@@ -61,6 +62,8 @@ class ToolCallData {
     required this.status,
     this.command,
     this.output,
+    this.outputDelta,
+    this.outputTruncated = false,
     this.outputPreview,
     this.changedFiles = const [],
     this.diffs = const [],
@@ -73,6 +76,8 @@ class ToolCallData {
     status: j['status'] as String,
     command: j['command'] as String?,
     output: j['output'] as String?,
+    outputDelta: j['output_delta'] as String?,
+    outputTruncated: j['output_truncated'] as bool? ?? false,
     outputPreview: j['output_preview'] as String?,
     changedFiles:
         (j['changed_files'] as List<dynamic>?)
@@ -92,6 +97,8 @@ class ToolCallData {
     String? status,
     String? command,
     String? output,
+    String? outputDelta,
+    bool? outputTruncated,
     String? outputPreview,
     List<String>? changedFiles,
     List<FileDiff>? diffs,
@@ -102,6 +109,8 @@ class ToolCallData {
     status: status ?? this.status,
     command: command ?? this.command,
     output: output ?? this.output,
+    outputDelta: outputDelta ?? this.outputDelta,
+    outputTruncated: outputTruncated ?? this.outputTruncated,
     outputPreview: outputPreview ?? this.outputPreview,
     changedFiles: changedFiles ?? this.changedFiles,
     diffs: diffs ?? this.diffs,
@@ -117,6 +126,8 @@ class ToolCallData {
         status == other.status &&
         command == other.command &&
         output == other.output &&
+        outputDelta == other.outputDelta &&
+        outputTruncated == other.outputTruncated &&
         outputPreview == other.outputPreview &&
         listEquals(changedFiles, other.changedFiles) &&
         listEquals(diffs, other.diffs);
@@ -133,6 +144,8 @@ class ToolCallData {
       status,
       command,
       output,
+      outputDelta,
+      outputTruncated,
       outputPreview,
     );
     for (final f in changedFiles) {
@@ -143,6 +156,43 @@ class ToolCallData {
     }
     return h;
   }
+}
+
+const toolOutputTailChars = 64 * 1024;
+
+String toolOutputTail(String value, [int maxChars = toolOutputTailChars]) {
+  if (value.length <= maxChars) return value;
+  var start = value.length - maxChars;
+  final unit = value.codeUnitAt(start);
+  if (unit >= 0xDC00 && unit <= 0xDFFF) start++;
+  return value.substring(start);
+}
+
+/// Merge a wire output delta into the stored tool state. Delta frames carry
+/// only the new bytes; the canonical value remains a bounded tail so large
+/// command results never grow the timeline without limit.
+ToolCallData mergeToolOutputDelta(ToolCallData existing, ToolCallData update) {
+  final delta = update.outputDelta;
+  if (delta == null) return update;
+  final mergedOutput = toolOutputTail((existing.output ?? '') + delta);
+  final truncated =
+      existing.outputTruncated ||
+      update.outputTruncated ||
+      (existing.output ?? '').length + delta.length > toolOutputTailChars;
+  return ToolCallData(
+    id: update.id,
+    title: update.title,
+    kind: update.kind,
+    status: update.status,
+    command: update.command ?? existing.command,
+    output: mergedOutput.isEmpty ? null : mergedOutput,
+    outputTruncated: truncated,
+    outputPreview: update.outputPreview ?? existing.outputPreview,
+    changedFiles: update.changedFiles.isNotEmpty
+        ? update.changedFiles
+        : existing.changedFiles,
+    diffs: update.diffs.isNotEmpty ? update.diffs : existing.diffs,
+  );
 }
 
 class MessagePart {
@@ -230,10 +280,10 @@ class Message {
     this.truncatedAt,
     int? partsDigest,
     int? attachmentsDigest,
-  // ignore: prefer_initializing_formals
-  })  : _partsDigest = partsDigest,
-        // ignore: prefer_initializing_formals
-        _attachmentsDigest = attachmentsDigest;
+    // ignore: prefer_initializing_formals
+  }) : _partsDigest = partsDigest,
+       // ignore: prefer_initializing_formals
+       _attachmentsDigest = attachmentsDigest;
 
   factory Message.fromJson(Map<String, dynamic> j) => Message(
     id: (j['id'] as num?)?.toInt(),
@@ -257,13 +307,20 @@ class Message {
   );
 
   List<MessagePart> get allParts {
-    final hasText = parts?.any((p) => p.type == 'text') ?? false;
-    final hasThinking = parts?.any((p) => p.type == 'thinking') ?? false;
+    final includeContent =
+        content.isNotEmpty && !(parts?.any((p) => p.type == 'text') ?? false);
+    final includeThinking =
+        thinking != null &&
+        thinking!.isNotEmpty &&
+        !(parts?.any((p) => p.type == 'thinking') ?? false);
+    if (!includeContent && !includeThinking) {
+      return parts ?? const [];
+    }
     final list = <MessagePart>[];
-    if (!hasText && content.isNotEmpty) {
+    if (includeContent) {
       list.add(MessagePart.text(content: content));
     }
-    if (!hasThinking && thinking != null && thinking!.isNotEmpty) {
+    if (includeThinking) {
       list.add(MessagePart.thinking(content: thinking!));
     }
     if (parts != null) {
@@ -317,7 +374,6 @@ class Message {
 
   int get attachmentsDigest =>
       _attachmentsDigest ??= listDigest(attachments ?? const <Attachment>[]);
-
 
   @override
   bool operator ==(Object other) {

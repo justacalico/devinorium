@@ -418,7 +418,7 @@ StreamingSnapshot _applyRunSnapshot({
   MessagePart part,
 ) {
   if (snapshot.parts.isEmpty) {
-    return ([part], combineDigests(snapshot.digest, part.hashCode));
+    return ([part], snapshot.digest + 1);
   }
   final last = snapshot.parts.last;
   if (_foldable(last, part)) {
@@ -433,10 +433,10 @@ StreamingSnapshot _applyRunSnapshot({
       ...snapshot.parts.sublist(0, snapshot.parts.length - 1),
       folded,
     ];
-    return (parts, listDigest(parts));
+    return (parts, snapshot.digest + 1);
   }
   final parts = [...snapshot.parts, part];
-  return (parts, combineDigests(snapshot.digest, part.hashCode));
+  return (parts, snapshot.digest + 1);
 }
 
 bool _foldable(MessagePart last, MessagePart next) {
@@ -450,11 +450,42 @@ bool _foldable(MessagePart last, MessagePart next) {
   MessagePart part,
 ) {
   if (part.id == null) return _appendPart(snapshot, part);
-  final idx = snapshot.parts.indexWhere((p) => p.id == part.id);
-  if (idx < 0) return _appendPart(snapshot, part);
+  final idx = snapshot.parts.isNotEmpty && snapshot.parts.last.id == part.id
+      ? snapshot.parts.length - 1
+      : snapshot.parts.indexWhere((p) => p.id == part.id);
+  if (idx < 0) return _appendPart(snapshot, _deltaAsInitialOutput(part));
+  final existing = snapshot.parts[idx];
+  final existingTool = existing.toolCall;
+  final updateTool = part.toolCall;
+  final resolved = existingTool != null && updateTool?.outputDelta != null
+      ? MessagePart.toolCall(
+          toolCall: mergeToolOutputDelta(existingTool, updateTool!),
+        )
+      : part;
   final parts = [...snapshot.parts];
-  parts[idx] = part;
-  return (parts, listDigest(parts));
+  parts[idx] = resolved;
+  return (parts, snapshot.digest + 1);
+}
+
+MessagePart _deltaAsInitialOutput(MessagePart part) {
+  final tool = part.toolCall;
+  final delta = tool?.outputDelta;
+  if (tool == null || delta == null) return part;
+  return MessagePart.toolCall(
+    toolCall: ToolCallData(
+      id: tool.id,
+      title: tool.title,
+      kind: tool.kind,
+      status: tool.status,
+      command: tool.command,
+      output: toolOutputTail(delta),
+      outputTruncated:
+          tool.outputTruncated || delta.length > toolOutputTailChars,
+      outputPreview: tool.outputPreview,
+      changedFiles: tool.changedFiles,
+      diffs: tool.diffs,
+    ),
+  );
 }
 
 StreamingSnapshot _recomputeThinking(StreamingSnapshot snapshot) {

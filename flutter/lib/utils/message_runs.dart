@@ -46,10 +46,37 @@ bool toolCallTerminal(ToolCallData tool) =>
 /// parts merge raw so markdown structure is never mutated. The leading
 /// finished stretch of a tool streak folds into a [ToolGroupRun] while an
 /// in-progress tail stays expanded.
-List<MessageRun> buildMessageRuns(List<MessagePart> parts) {
+List<MessageRun> buildMessageRuns(List<MessagePart> parts) =>
+    projectMessageRuns(parts).rows;
+
+typedef MessageRunSpan = ({int start, int end});
+
+class MessageRunsProjection {
+  final List<MessageRun> rows;
+  final List<MessageRunSpan> spans;
+
+  const MessageRunsProjection(this.rows, this.spans);
+}
+
+/// Projects ordered message parts into visual rows.
+///
+/// Consecutive text parts merge into one [TextRun] and consecutive thinking
+/// parts into one [ThinkingRun]; each tool call becomes its own [ToolRun].
+/// Thinking is plain text, so when a merged chunk clearly starts a new
+/// utterance (buffer ends a sentence, chunk starts like a new one) a blank
+/// line is inserted to keep separate narration runs visually distinct. Text
+/// parts merge raw so markdown structure is never mutated. The leading
+/// finished stretch of a tool streak folds into a [ToolGroupRun] while an
+/// in-progress tail stays expanded.
+MessageRunsProjection projectMessageRuns(
+  List<MessagePart> parts, {
+  int partOffset = 0,
+}) {
   final rows = <MessageRun>[];
+  final spans = <MessageRunSpan>[];
   var runType = '';
   var runStart = 0;
+  var runEnd = 0;
   var lastChar = 0;
   final buf = StringBuffer();
 
@@ -63,9 +90,11 @@ List<MessageRun> buildMessageRuns(List<MessagePart> parts) {
           ? ThinkingRun('thinking:$runStart', text)
           : TextRun('text:$runStart', text),
     );
+    spans.add((start: runStart, end: runEnd));
   }
 
   for (var i = 0; i < parts.length; i++) {
+    final partIndex = i + partOffset;
     final part = parts[i];
     switch (part.type) {
       case 'tool_call':
@@ -73,7 +102,8 @@ List<MessageRun> buildMessageRuns(List<MessagePart> parts) {
         runType = '';
         final tool = part.toolCall;
         if (tool != null) {
-          rows.add(ToolRun('tool:$i:${tool.id}', tool));
+          rows.add(ToolRun('tool:$partIndex:${tool.id}', tool));
+          spans.add((start: partIndex, end: partIndex));
         }
       case 'text' || 'thinking':
         final content = part.content ?? '';
@@ -81,13 +111,16 @@ List<MessageRun> buildMessageRuns(List<MessagePart> parts) {
         if (content.trim().isEmpty) {
           // Whitespace-only fragments never open a new run; inside a run they
           // are just spacing.
-          if (part.type == runType) buf.write(content);
+          if (part.type == runType) {
+            buf.write(content);
+            runEnd = partIndex;
+          }
           continue;
         }
         if (part.type != runType) {
           flush();
           runType = part.type;
-          runStart = i;
+          runStart = partIndex;
           buf.write(content);
         } else if (runType == 'thinking' &&
             utteranceBreakAfter(lastChar, content)) {
@@ -100,12 +133,117 @@ List<MessageRun> buildMessageRuns(List<MessagePart> parts) {
         } else {
           buf.write(content);
         }
+        runEnd = partIndex;
         final tail = content.trimRight();
         if (tail.isNotEmpty) lastChar = tail.codeUnitAt(tail.length - 1);
     }
   }
   flush();
-  return _groupTools(rows);
+  return _groupTools(rows, spans);
+}
+
+/// Incrementally projects append/replace-style streaming parts.
+///
+/// Unchanged row objects are reused by identity. That matters in Flutter: the
+/// message item can return the exact same child widget for an unchanged row,
+/// so a streamed token does not rebuild every tool and markdown row before it.
+class IncrementalMessageRunsProjector {
+  List<MessagePart> _parts = const [];
+  List<MessageRun> _rows = const [];
+  List<MessageRunSpan> _spans = const [];
+
+  List<MessageRun> project(List<MessagePart> parts) {
+    if (parts.isEmpty) {
+      _parts = const [];
+      _rows = const [];
+      _spans = const [];
+      return _rows;
+    }
+
+    final changed = _firstChangedPart(parts);
+    if (changed < 0) return _rows;
+    if (_rows.isEmpty || changed == 0 || parts.length < _parts.length) {
+      _replace(parts, projectMessageRuns(parts));
+      return _rows;
+    }
+
+    final changedIndex = changed.clamp(0, parts.length - 1);
+    final blockStart = _affectedBlockStart(parts, changedIndex);
+    var firstRecomputedRow = 0;
+    while (firstRecomputedRow < _spans.length &&
+        _spans[firstRecomputedRow].end < blockStart) {
+      firstRecomputedRow++;
+    }
+
+    final recomputeFrom = firstRecomputedRow < _spans.length
+        ? _spans[firstRecomputedRow].start
+        : blockStart;
+    final suffix = projectMessageRuns(
+      parts.sublist(recomputeFrom),
+      partOffset: recomputeFrom,
+    );
+    final previousSuffix = _rows.sublist(firstRecomputedRow);
+    final reusable = {for (final row in previousSuffix) row.id: row};
+    final suffixRows = suffix.rows.map((row) {
+      final previous = reusable[row.id];
+      return sameMessageRun(previous, row) ? previous! : row;
+    }).toList();
+    _parts = List.of(parts);
+    _rows = [..._rows.sublist(0, firstRecomputedRow), ...suffixRows];
+    _spans = [..._spans.sublist(0, firstRecomputedRow), ...suffix.spans];
+    return _rows;
+  }
+
+  void _replace(List<MessagePart> parts, MessageRunsProjection projection) {
+    _parts = List.of(parts);
+    _rows = projection.rows;
+    _spans = projection.spans;
+  }
+
+  int _firstChangedPart(List<MessagePart> parts) {
+    final shared = parts.length < _parts.length ? parts.length : _parts.length;
+    for (var i = 0; i < shared; i++) {
+      if (!identical(parts[i], _parts[i])) return i;
+    }
+    if (parts.length == _parts.length) return -1;
+    return shared;
+  }
+
+  int _affectedBlockStart(List<MessagePart> parts, int index) {
+    final types = <String>{parts[index].type};
+    if (index < _parts.length) types.add(_parts[index].type);
+    var start = index;
+    if (types.length == 1 &&
+        types.contains('tool_call') &&
+        index < _parts.length &&
+        parts[index].toolCall?.status == _parts[index].toolCall?.status) {
+      return start;
+    }
+    while (start > 0 && types.contains(parts[start - 1].type)) {
+      start--;
+    }
+    return start;
+  }
+}
+
+bool sameMessageRun(MessageRun? a, MessageRun b) {
+  if (a == null || a.runtimeType != b.runtimeType) return false;
+  return switch ((a, b)) {
+    (TextRun first, TextRun second) => first.text == second.text,
+    (ThinkingRun first, ThinkingRun second) => first.text == second.text,
+    (ToolRun first, ToolRun second) => first.tool == second.tool,
+    (ToolGroupRun first, ToolGroupRun second) =>
+      first.tools.length == second.tools.length &&
+          _toolsEqual(first.tools, second.tools),
+    _ => false,
+  };
+}
+
+bool _toolsEqual(List<ToolCallData> a, List<ToolCallData> b) {
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 /// Whether [next] clearly begins a new utterance after [prev]: the buffered
@@ -132,13 +270,18 @@ bool utteranceBreakAfter(int lastChar, String next) {
   return openers.contains(n[0]);
 }
 
-List<MessageRun> _groupTools(List<MessageRun> rows) {
+MessageRunsProjection _groupTools(
+  List<MessageRun> rows,
+  List<MessageRunSpan> spans,
+) {
   final result = <MessageRun>[];
+  final resultSpans = <MessageRunSpan>[];
   var i = 0;
   while (i < rows.length) {
     final row = rows[i];
     if (row is! ToolRun) {
       result.add(row);
+      resultSpans.add(spans[i]);
       i++;
       continue;
     }
@@ -158,13 +301,16 @@ List<MessageRun> _groupTools(List<MessageRun> rows) {
           streak.sublist(0, end).map((r) => r.tool).toList(),
         ),
       );
+      resultSpans.add((start: spans[i].start, end: spans[i + end - 1].end));
       result.addAll(streak.sublist(end));
+      resultSpans.addAll(spans.sublist(i + end, j));
     } else {
       result.addAll(streak);
+      resultSpans.addAll(spans.sublist(i, j));
     }
     i = j;
   }
-  return result;
+  return MessageRunsProjection(result, resultSpans);
 }
 
 /// Per-kind counts for a collapsed tool group summary.

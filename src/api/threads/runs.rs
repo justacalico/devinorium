@@ -18,8 +18,8 @@ use crate::auth::session::CurrentUser;
 use crate::db::{MessageRow, NewMessage, ThreadRow, UserRow};
 use crate::plan::PlanAccumulator;
 use crate::providers::{
-    collect_text, collect_thinking, strip_plan_markup_from_parts, MessagePart, PartCallback,
-    PartEvent,
+    bound_tool_output_part, collect_text, collect_thinking, strip_plan_markup_from_parts,
+    MessagePart, PartCallback, PartEvent,
 };
 use crate::thread_runner::{RunState, RunStatus};
 use crate::AppState;
@@ -388,8 +388,13 @@ pub(crate) async fn run_thread(
 
             // Remove `<proposed_plan>` / `<update_plan>` XML so the chat does
             // not render raw plan markup.
-            let part = original.strip_plan_markup();
+            let part = bound_tool_output_part(original.strip_plan_markup());
             let is_tool_update = ev.is_update() && part.tool_id().is_some();
+            let part = if is_tool_update {
+                run.tool_update_wire_part(part)
+            } else {
+                part
+            };
             let event = if is_tool_update {
                 "part_update"
             } else {
@@ -403,7 +408,15 @@ pub(crate) async fn run_thread(
                 MessagePart::ToolCall { .. } => false,
             };
             if !is_empty_non_tool {
-                run.apply_part(part, is_tool_update);
+                let has_output_delta = matches!(
+                    &part,
+                    MessagePart::ToolCall { payload } if payload.output_delta.is_some()
+                );
+                if has_output_delta {
+                    run.apply_tool_output_delta(part);
+                } else {
+                    run.apply_part(part, is_tool_update);
+                }
                 if let Ok(json) = part_json {
                     run.emit(event, &json);
                 }

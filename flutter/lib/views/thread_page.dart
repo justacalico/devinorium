@@ -22,8 +22,10 @@ import '../state/thread_store.dart';
 import '../theme/semantic_colors.dart';
 import '../utils/attachment_reader.dart';
 import '../utils/clipboard_image.dart';
+import '../utils/markdown_stream.dart';
 import '../utils/message_runs.dart';
 import '../utils/path_attachment.dart';
+import '../utils/plan_markup_stream.dart';
 import '../utils/permission_modes.dart';
 import '../utils/plan_markup.dart';
 import '../utils/thread_status.dart';
@@ -106,7 +108,11 @@ class ThreadPage extends StatelessWidget {
           embedBrowser: embedBrowser,
         );
         if (store == null) return body;
-        return Provider<ThreadStore>.value(value: store, child: body);
+        return Provider<ThreadStore>.value(
+          key: ObjectKey(store),
+          value: store,
+          child: body,
+        );
       },
     );
   }

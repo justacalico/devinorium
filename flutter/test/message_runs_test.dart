@@ -219,6 +219,115 @@ void main() {
     });
   });
 
+  group('IncrementalMessageRunsProjector', () {
+    test('reuses unchanged rows when only the trailing text changes', () {
+      final toolPart = _tool('t1');
+      final projector = IncrementalMessageRunsProjector();
+      final first = projector.project([toolPart, _text('hello')]);
+      final second = projector.project([toolPart, _text('hello world')]);
+
+      expect(identical(second[0], first[0]), isTrue);
+      expect(second[1], isA<TextRun>());
+      expect((second[1] as TextRun).text, 'hello world');
+    });
+
+    test('reuses every row when the same parts are copied into a new list', () {
+      final parts = [_thinking('think'), _tool('t1'), _text('answer')];
+      final projector = IncrementalMessageRunsProjector();
+      final first = projector.project(parts);
+      final second = projector.project(List.of(parts));
+
+      expect(second, hasLength(first.length));
+      for (var i = 0; i < first.length; i++) {
+        expect(identical(second[i], first[i]), isTrue);
+      }
+    });
+
+    test('matches a fresh projection when a middle part changes type', () {
+      final projector = IncrementalMessageRunsProjector();
+      projector.project([_thinking('old'), _text('tail')]);
+
+      final incremental = projector.project([_text('new'), _text('tail')]);
+      final fresh = buildMessageRuns([_text('new'), _text('tail')]);
+      expect(
+        incremental.map((r) => r.runtimeType).toList(),
+        fresh.map((r) => r.runtimeType).toList(),
+      );
+      expect((incremental.single as TextRun).text, 'newtail');
+    });
+
+    test('reuses an unchanged tool group when the running tail updates', () {
+      final a = _tool('a');
+      final b = _tool('b');
+      final running = _tool('c', kind: 'execute', status: 'in_progress');
+      final projector = IncrementalMessageRunsProjector();
+      final first = projector.project([a, b, running]);
+
+      final updated = ToolCallData(
+        id: 'c',
+        title: 'tool c',
+        kind: 'execute',
+        status: 'in_progress',
+        output: 'chunk',
+      );
+      final second = projector.project([
+        a,
+        b,
+        MessagePart.toolCall(toolCall: updated),
+      ]);
+
+      expect(first.first, isA<ToolGroupRun>());
+      expect(identical(second.first, first.first), isTrue);
+      expect(second.last, isA<ToolRun>());
+      expect(identical(second.last, first.last), isFalse);
+    });
+
+    test('matches a fresh projection when a tool becomes mergeable text', () {
+      final projector = IncrementalMessageRunsProjector();
+      projector.project([_text('before'), _tool('t1'), _text('after')]);
+
+      final incremental = projector.project([
+        _text('before'),
+        _text('middle'),
+        _text('after'),
+      ]);
+      final fresh = buildMessageRuns([
+        _text('before'),
+        _text('middle'),
+        _text('after'),
+      ]);
+
+      expect(
+        incremental.map((r) => r.runtimeType).toList(),
+        fresh.map((r) => r.runtimeType).toList(),
+      );
+      expect((incremental.single as TextRun).text, 'beforemiddleafter');
+    });
+
+    test(
+      'matches a fresh projection after tool completion regroups a streak',
+      () {
+        final a = _tool('a');
+        final bRunning = _tool('b', status: 'in_progress');
+        final projector = IncrementalMessageRunsProjector();
+        projector.project([a, bRunning, _text('working')]);
+
+        final bDone = _tool('b');
+        final incremental = projector.project([a, bDone, _text('working')]);
+        final fresh = buildMessageRuns([a, bDone, _text('working')]);
+
+        expect(
+          incremental.map((r) => r.runtimeType).toList(),
+          fresh.map((r) => r.runtimeType).toList(),
+        );
+        expect(
+          incremental.map((r) => r.id).toList(),
+          fresh.map((r) => r.id).toList(),
+        );
+      },
+    );
+  });
+
   group('startsNewUtterance', () {
     test('sentence end plus uppercase start splits', () {
       expect(startsNewUtterance('Done.', 'Next step'), isTrue);

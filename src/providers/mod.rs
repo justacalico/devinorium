@@ -23,8 +23,9 @@ pub mod version;
 
 pub use ask::{AskCallback, AskOption, AskOutcome, AskQuestion, AskRequest, AskResponse};
 pub use parts::{
-    collect_text, collect_thinking, strip_plan_markup_from_parts, MessagePart, PartCallback,
-    PartEvent,
+    append_output_tail, bound_tool_output_part, bounded_output, collect_text, collect_thinking,
+    output_append_delta, output_tail, strip_plan_markup_from_parts, MessagePart, PartCallback,
+    PartEvent, TOOL_OUTPUT_TAIL_BYTES,
 };
 pub use remote::RemoteProvider;
 pub use status::{ProviderStatus, ProviderStatusCache};
@@ -107,6 +108,14 @@ pub struct ToolCallEvent {
     pub status: String,
     pub command: Option<String>,
     pub output: Option<String>,
+    /// Incremental command output. When present, clients append this to the
+    /// existing output instead of replacing it; keeping the delta out of
+    /// `output` avoids re-sending the whole terminal buffer for every chunk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_delta: Option<String>,
+    /// Whether `output` is the bounded tail of a larger command result.
+    #[serde(default)]
+    pub output_truncated: bool,
     pub output_preview: Option<String>,
     pub changed_files: Vec<String>,
     /// Per-file diffs extracted from `ToolCallContent::Diff` updates. Later

@@ -3,7 +3,7 @@ use agent_client_protocol::schema::v1::{
     ToolCallUpdate, ToolKind,
 };
 
-use crate::providers::{FileDiff, MessagePart, PartEvent, ToolCallEvent};
+use crate::providers::{bounded_output, FileDiff, MessagePart, PartEvent, ToolCallEvent};
 
 use super::content::{json_to_compact_string, text_from_content_block, truncate_preview};
 
@@ -82,6 +82,7 @@ pub(crate) fn merge_tool_call_with_existing(
     if ev.output.is_none() {
         ev.output = existing.output.clone();
     }
+    ev.output_truncated |= existing.output_truncated;
     if ev.output_preview.is_none() {
         ev.output_preview = existing.output_preview.clone();
     }
@@ -181,6 +182,9 @@ pub(crate) fn merge_tool_call_update(
             .collect();
     }
 
+    let (output, output_truncated) = bounded_output(output);
+    let output_truncated =
+        output_truncated || existing.map(|e| e.output_truncated).unwrap_or(false);
     let output_preview = output.as_deref().map(|o| truncate_preview(o, 120));
 
     ToolCallEvent {
@@ -190,6 +194,8 @@ pub(crate) fn merge_tool_call_update(
         status,
         command,
         output,
+        output_delta: None,
+        output_truncated,
         output_preview,
         changed_files,
         diffs,
@@ -228,6 +234,7 @@ pub(crate) fn build_tool_call_event_core(
         }
     }
 
+    let (output, output_truncated) = bounded_output(output);
     let output_preview = output.as_deref().map(|o| truncate_preview(o, 120));
 
     ToolCallEvent {
@@ -237,6 +244,8 @@ pub(crate) fn build_tool_call_event_core(
         status,
         command,
         output,
+        output_delta: None,
+        output_truncated,
         output_preview,
         changed_files,
         diffs,
@@ -543,6 +552,29 @@ mod tests {
         let event = merge_tool_call_update(Some(&event), &second);
         assert_eq!(event.diffs.len(), 1);
         assert_eq!(event.diffs[0].new_text, "v2");
+    }
+
+    #[test]
+    fn merge_tool_call_update_preserves_truncation_across_updates() {
+        let mut existing = merge_tool_call_update(
+            None,
+            &ToolCallUpdate::new(
+                "tc-1",
+                ToolCallUpdateFields::new().raw_output(serde_json::Value::String(
+                    "x".repeat(crate::providers::TOOL_OUTPUT_TAIL_BYTES + 1),
+                )),
+            ),
+        );
+        assert!(existing.output_truncated);
+
+        existing = merge_tool_call_update(
+            Some(&existing),
+            &ToolCallUpdate::new(
+                "tc-1",
+                ToolCallUpdateFields::new().status(ToolCallStatus::Completed),
+            ),
+        );
+        assert!(existing.output_truncated);
     }
 
     #[test]

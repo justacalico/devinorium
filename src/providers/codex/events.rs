@@ -11,7 +11,10 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use crate::providers::acp::content::truncate_preview;
-use crate::providers::{MessagePart, PartEvent, ToolCallEvent, UsageSnapshot};
+use crate::providers::{
+    append_output_tail, bounded_output, MessagePart, PartEvent, ToolCallEvent, UsageSnapshot,
+    TOOL_OUTPUT_TAIL_BYTES,
+};
 
 use super::wire::{Item, TokenUsage};
 
@@ -22,11 +25,23 @@ pub struct TurnTranslator {
     /// Item ids whose content already arrived through deltas; the completed
     /// item is then not re-emitted.
     streamed: HashSet<String>,
-    /// Buffered `*/outputDelta` text for tool items that have not reported a
-    /// final `aggregatedOutput` yet.
-    output_buffers: HashMap<String, String>,
+    /// Bounded tail of `*/outputDelta` text for tool items that have not
+    /// reported a final `aggregatedOutput` yet.
+    output_buffers: HashMap<String, OutputBuffer>,
     /// Latest cumulative session token usage.
     pub usage: Option<UsageSnapshot>,
+}
+
+#[derive(Default)]
+struct OutputBuffer {
+    text: String,
+    truncated: bool,
+}
+
+impl OutputBuffer {
+    fn push(&mut self, delta: &str) {
+        self.truncated = append_output_tail(&mut self.text, delta, self.truncated);
+    }
 }
 
 impl TurnTranslator {
@@ -59,12 +74,11 @@ impl TurnTranslator {
             }
             "item/commandExecution/outputDelta" | "item/fileChange/outputDelta" => {
                 let (item_id, delta) = (str_field(params, "itemId")?, str_field(params, "delta")?);
-                self.output_buffers
-                    .entry(item_id.clone())
-                    .or_default()
-                    .push_str(&delta);
-                let idx = *self.tool_items.get(&item_id)?;
-                Some(self.refresh_tool_output(parts, idx, &item_id))
+                if let Some(&idx) = self.tool_items.get(&item_id) {
+                    return Some(self.refresh_tool_output(parts, idx, &delta));
+                }
+                self.output_buffers.entry(item_id).or_default().push(&delta);
+                None
             }
             "item/started" | "item/completed" => {
                 let item: Item = serde_json::from_value(params.get("item")?.clone()).ok()?;
@@ -90,20 +104,29 @@ impl TurnTranslator {
         }
     }
 
-    /// Re-emit a tool part after its buffered output changed.
+    /// Re-emit a tool part after its output changed. The provider's canonical
+    /// part carries the bounded tail for reconnects and persistence, while the
+    /// wire event carries only the new delta; clients append it themselves.
     fn refresh_tool_output(
         &mut self,
         parts: &mut [MessagePart],
         idx: usize,
-        item_id: &str,
+        delta: &str,
     ) -> PartEvent {
         if let MessagePart::ToolCall { payload } = &parts[idx] {
             let mut ev = payload.clone();
-            ev.output = self.output_buffers.get(item_id).cloned();
+            let mut output = ev.output.take().unwrap_or_default();
+            ev.output_truncated = append_output_tail(&mut output, delta, ev.output_truncated);
+            ev.output = (!output.is_empty()).then_some(output);
             ev.output_preview = ev.output.as_deref().map(|o| truncate_preview(o, 120));
-            let part = MessagePart::tool_call(ev);
-            parts[idx] = part.clone();
-            return PartEvent::Update(part);
+            ev.output_delta = None;
+            let part = MessagePart::tool_call(ev.clone());
+            parts[idx] = part;
+
+            let (wire_delta, _) = crate::providers::output_tail(delta, TOOL_OUTPUT_TAIL_BYTES);
+            ev.output = None;
+            ev.output_delta = Some(wire_delta);
+            return PartEvent::Update(MessagePart::tool_call(ev));
         }
         PartEvent::Update(parts[idx].clone())
     }
@@ -166,6 +189,8 @@ impl TurnTranslator {
                         status: "completed".into(),
                         command: Some(query.to_string()),
                         output: None,
+                        output_delta: None,
+                        output_truncated: false,
                         output_preview: None,
                         changed_files: vec![],
                         diffs: vec![],
@@ -177,13 +202,16 @@ impl TurnTranslator {
     }
 
     fn upsert_tool(&mut self, parts: &mut Vec<MessagePart>, ev: ToolCallEvent) -> PartEvent {
-        // Merge any buffered output deltas that arrived before the item did.
+        // Merge output deltas that arrived before the item did. The buffer is
+        // only needed until the item exists; afterwards deltas update the part
+        // directly.
+        let buffered = self.output_buffers.remove(&ev.id);
+        let mut ev = ev;
         if ev.output.is_none() {
-            if let Some(buf) = self.output_buffers.get(&ev.id) {
-                let mut ev = ev;
-                ev.output = Some(buf.clone());
+            if let Some(buf) = buffered {
+                ev.output = Some(buf.text);
+                ev.output_truncated = buf.truncated;
                 ev.output_preview = ev.output.as_deref().map(|o| truncate_preview(o, 120));
-                return self.upsert_tool(parts, ev);
             }
         }
         if let Some(&idx) = self.tool_items.get(&ev.id) {
@@ -196,7 +224,11 @@ impl TurnTranslator {
                     merged.title = ev.title;
                 }
                 merged.command = ev.command.or(merged.command);
-                merged.output = ev.output.or(merged.output);
+                if ev.output.is_some() {
+                    merged.output = ev.output;
+                    merged.output_truncated = ev.output_truncated;
+                }
+                merged.output_delta = None;
                 merged.output_preview = merged.output.as_deref().map(|o| truncate_preview(o, 120));
                 if !ev.changed_files.is_empty() {
                     merged.changed_files = ev.changed_files;
@@ -223,7 +255,7 @@ fn command_event(item: &Item) -> ToolCallEvent {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let output = output_from(item);
+    let (output, output_truncated) = bounded_output(output_from(item));
     ToolCallEvent {
         id: item.id.clone(),
         title: if command.is_empty() {
@@ -235,6 +267,8 @@ fn command_event(item: &Item) -> ToolCallEvent {
         status: map_status(item.fields.get("status")),
         command: (!command.is_empty()).then_some(command),
         output: output.clone(),
+        output_delta: None,
+        output_truncated,
         output_preview: output.as_deref().map(|o| truncate_preview(o, 120)),
         changed_files: vec![],
         diffs: vec![],
@@ -258,7 +292,7 @@ fn file_change_event(item: &Item) -> ToolCallEvent {
             diffs.push(diff.to_string());
         }
     }
-    let output = (!diffs.is_empty()).then(|| diffs.join("\n"));
+    let (output, output_truncated) = bounded_output((!diffs.is_empty()).then(|| diffs.join("\n")));
     ToolCallEvent {
         id: item.id.clone(),
         title: if files.len() == 1 {
@@ -270,6 +304,8 @@ fn file_change_event(item: &Item) -> ToolCallEvent {
         status: map_status(item.fields.get("status")),
         command: None,
         output: output.clone(),
+        output_delta: None,
+        output_truncated,
         output_preview: output.as_deref().map(|o| truncate_preview(o, 120)),
         changed_files: files,
         diffs: vec![],
@@ -287,12 +323,13 @@ fn tool_event(item: &Item) -> ToolCallEvent {
         Some(s) => format!("{s} · {tool}"),
         None => tool.to_string(),
     };
-    let output = item
-        .fields
-        .get("result")
-        .or_else(|| item.fields.get("error"))
-        .or_else(|| item.fields.get("arguments"))
-        .map(compact_json);
+    let (output, output_truncated) = bounded_output(
+        item.fields
+            .get("result")
+            .or_else(|| item.fields.get("error"))
+            .or_else(|| item.fields.get("arguments"))
+            .map(compact_json),
+    );
     ToolCallEvent {
         id: item.id.clone(),
         title,
@@ -304,6 +341,8 @@ fn tool_event(item: &Item) -> ToolCallEvent {
             .map(compact_json)
             .filter(|s| !s.is_empty()),
         output: output.clone(),
+        output_delta: None,
+        output_truncated,
         output_preview: output.as_deref().map(|o| truncate_preview(o, 120)),
         changed_files: vec![],
         diffs: vec![],
@@ -421,6 +460,8 @@ mod tests {
                 status: "completed".into(),
                 command: None,
                 output: None,
+                output_delta: None,
+                output_truncated: false,
                 output_preview: None,
                 changed_files: vec![],
                 diffs: vec![],
@@ -481,16 +522,58 @@ mod tests {
             &json!({"item":{"id":"c1","type":"commandExecution","command":"ls","status":"inProgress"}}),
             &mut parts,
         );
-        t.apply(
-            "item/commandExecution/outputDelta",
-            &json!({"itemId":"c1","delta":"file.txt\n"}),
-            &mut parts,
-        );
+        let event = t
+            .apply(
+                "item/commandExecution/outputDelta",
+                &json!({"itemId":"c1","delta":"file.txt\n"}),
+                &mut parts,
+            )
+            .expect("output delta should emit an update");
         let MessagePart::ToolCall { payload } = &parts[0] else {
             panic!("expected tool call")
         };
         assert_eq!(payload.output.as_deref(), Some("file.txt\n"));
         assert_eq!(payload.status, "in_progress");
+
+        let MessagePart::ToolCall { payload: wire } = event.part() else {
+            panic!("expected tool call")
+        };
+        assert_eq!(wire.output, None);
+        assert_eq!(wire.output_delta.as_deref(), Some("file.txt\n"));
+    }
+
+    #[test]
+    fn output_delta_before_the_item_is_merged_when_it_starts() {
+        let mut t = TurnTranslator::new();
+        let mut parts = vec![];
+        let early = t.apply(
+            "item/commandExecution/outputDelta",
+            &json!({"itemId":"c1","delta":"early\n"}),
+            &mut parts,
+        );
+        assert!(early.is_none());
+
+        t.apply(
+            "item/started",
+            &json!({"item":{"id":"c1","type":"commandExecution","command":"ls","status":"inProgress"}}),
+            &mut parts,
+        );
+        let MessagePart::ToolCall { payload } = &parts[0] else {
+            panic!("expected tool call")
+        };
+        assert_eq!(payload.output.as_deref(), Some("early\n"));
+
+        let event = t
+            .apply(
+                "item/commandExecution/outputDelta",
+                &json!({"itemId":"c1","delta":"late\n"}),
+                &mut parts,
+            )
+            .expect("later delta should update the part");
+        let MessagePart::ToolCall { payload: wire } = event.part() else {
+            panic!("expected tool call")
+        };
+        assert_eq!(wire.output_delta.as_deref(), Some("late\n"));
     }
 
     #[test]

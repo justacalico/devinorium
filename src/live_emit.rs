@@ -4,6 +4,7 @@ use serde_json::Value;
 use tokio::sync::{broadcast, mpsc};
 use tokio::time::{sleep_until, Instant};
 
+use crate::providers::{append_output_tail, output_tail, TOOL_OUTPUT_TAIL_BYTES};
 use crate::thread_runner::RunEvent;
 
 pub const COALESCE_WINDOW: Duration = Duration::from_millis(50);
@@ -28,8 +29,9 @@ pub fn absorb_live_event(pending: &mut Vec<RunEvent>, incoming: RunEvent) {
                     (e.event == "part" || e.event == "part_update")
                         && part_tool_id(&e.data).as_deref() == Some(id.as_str())
                 }) {
-                    existing.event = incoming.event;
-                    existing.data = incoming.data;
+                    existing.event = incoming.event.clone();
+                    existing.data =
+                        merge_tool_frames(&existing.data, &incoming.data).unwrap_or(incoming.data);
                     existing.seq = incoming.seq;
                     return;
                 }
@@ -115,6 +117,58 @@ fn part_tool_id(data: &str) -> Option<String> {
     v.get("id")?.as_str().map(str::to_string)
 }
 
+/// Fold two pending frames for the same tool. Output deltas must accumulate;
+/// replacing the older frame would drop every chunk except the last one. A
+/// non-delta incoming frame is already a complete snapshot and replaces the
+/// older one unchanged.
+fn merge_tool_frames(existing: &str, incoming: &str) -> Option<String> {
+    let existing_v: Value = serde_json::from_str(existing).ok()?;
+    let mut incoming_v: Value = serde_json::from_str(incoming).ok()?;
+    let delta = incoming_v.get("output_delta")?.as_str()?.to_string();
+
+    if let Some(prior_delta) = existing_v.get("output_delta").and_then(Value::as_str) {
+        let mut combined = prior_delta.to_string();
+        combined.push_str(&delta);
+        let (combined, truncated) = output_tail(&combined, TOOL_OUTPUT_TAIL_BYTES);
+        incoming_v["output_delta"] = Value::String(combined);
+        incoming_v["output_truncated"] = Value::Bool(
+            truncated
+                || existing_v
+                    .get("output_truncated")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                || incoming_v
+                    .get("output_truncated")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+        );
+        return serde_json::to_string(&incoming_v).ok();
+    }
+
+    if let Some(output) = existing_v.get("output").and_then(Value::as_str) {
+        let mut merged = output.to_string();
+        merged.push_str(&delta);
+        let truncated = append_output_tail(
+            &mut merged,
+            "",
+            existing_v
+                .get("output_truncated")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+                || incoming_v
+                    .get("output_truncated")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+        );
+        incoming_v["output"] = Value::String(merged);
+        incoming_v["output_truncated"] = Value::Bool(truncated);
+        incoming_v.as_object_mut()?.remove("output_delta");
+        return serde_json::to_string(&incoming_v).ok();
+    }
+
+    Some(incoming.to_string())
+}
+
 fn merge_text_parts(a: &str, b: &str) -> Option<String> {
     let mut va: Value = serde_json::from_str(a).ok()?;
     let vb: Value = serde_json::from_str(b).ok()?;
@@ -159,6 +213,44 @@ mod tests {
             }
         }
         panic!("expected an event on the broadcast");
+    }
+
+    fn tool_delta(seq: u64, id: &str, delta: &str) -> RunEvent {
+        RunEvent {
+            event: "part_update".into(),
+            data: format!(
+                r#"{{"type":"tool_call","id":"{id}","title":"t","kind":"execute","status":"in_progress","output_delta":"{delta}","changed_files":[],"diffs":[]}}"#
+            ),
+            seq,
+        }
+    }
+
+    #[test]
+    fn accumulates_pending_output_deltas_for_the_same_tool() {
+        let mut pending = vec![tool(1, "part", "cmd", "in_progress")];
+        absorb_live_event(&mut pending, tool_delta(2, "cmd", "one"));
+        absorb_live_event(&mut pending, tool_delta(3, "cmd", "two"));
+
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].seq, 3);
+        let json: Value = serde_json::from_str(&pending[0].data).unwrap();
+        assert_eq!(json["output_delta"].as_str(), Some("onetwo"));
+        assert!(json.get("output").is_none());
+    }
+
+    #[test]
+    fn folds_a_delta_into_a_pending_complete_output_frame() {
+        let mut pending = vec![RunEvent {
+            event: "part_update".into(),
+            data: r#"{"type":"tool_call","id":"cmd","title":"t","kind":"execute","status":"in_progress","output":"first","changed_files":[],"diffs":[]}"#.into(),
+            seq: 1,
+        }];
+        absorb_live_event(&mut pending, tool_delta(2, "cmd", "second"));
+
+        assert_eq!(pending.len(), 1);
+        let json: Value = serde_json::from_str(&pending[0].data).unwrap();
+        assert_eq!(json["output"].as_str(), Some("firstsecond"));
+        assert!(json.get("output_delta").is_none());
     }
 
     #[test]

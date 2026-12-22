@@ -16,7 +16,9 @@ use tokio::task::AbortHandle;
 use uuid::Uuid;
 
 use crate::plan::Plan;
-use crate::providers::{AskRequest, MessagePart, PermissionRequest};
+use crate::providers::{
+    append_output_tail, output_append_delta, AskRequest, MessagePart, PermissionRequest,
+};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RunEvent {
@@ -104,16 +106,12 @@ pub struct RunLifecycleEvent {
     pub updated_at: String,
 }
 
+#[derive(Default)]
 enum LiveIngress {
+    #[default]
     Direct,
     Coalesce(mpsc::UnboundedSender<RunEvent>),
     Closed,
-}
-
-impl Default for LiveIngress {
-    fn default() -> Self {
-        Self::Direct
-    }
 }
 
 /// Shared state for a single run.
@@ -203,6 +201,90 @@ impl RunState {
             }
             _ => parts.push(part),
         }
+    }
+
+    /// Convert a complete tool-output update into the smallest wire frame the
+    /// current run state can support. The canonical state still receives the
+    /// result through [`Self::apply_tool_output_delta`], while clients avoid
+    /// downloading the same bounded tail again for every chunk.
+    pub fn tool_update_wire_part(&self, part: MessagePart) -> MessagePart {
+        let MessagePart::ToolCall { payload } = &part else {
+            return part;
+        };
+        if payload.output_delta.is_some() {
+            return part;
+        }
+        let Some(updated_output) = payload.output.as_deref() else {
+            return part;
+        };
+        let parts = self.parts.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(existing) = parts.iter().find_map(|p| match p {
+            MessagePart::ToolCall { payload: existing } if existing.id == payload.id => {
+                Some(existing)
+            }
+            _ => None,
+        }) else {
+            return part;
+        };
+        let Some(existing_output) = existing.output.as_deref() else {
+            return part;
+        };
+        let Some(delta) =
+            output_append_delta(existing_output, updated_output, existing.output_truncated)
+        else {
+            return part;
+        };
+        let mut wire = payload.clone();
+        wire.output = None;
+        wire.output_delta = Some(delta);
+        MessagePart::tool_call(wire)
+    }
+
+    /// Apply an incremental output chunk to a tool part. The stored output is
+    /// always the bounded tail; metadata from the update is merged without
+    /// discarding fields the provider omitted from the delta frame.
+    pub fn apply_tool_output_delta(&self, part: MessagePart) {
+        let MessagePart::ToolCall { payload: update } = part else {
+            return;
+        };
+        let Some(delta) = update.output_delta.clone() else {
+            return;
+        };
+        let mut parts = self.parts.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(idx) = parts
+            .iter()
+            .position(|p| p.tool_id() == Some(update.id.as_str()))
+        {
+            if let MessagePart::ToolCall { payload } = &parts[idx] {
+                let mut merged = payload.clone();
+                merged.title = update.title;
+                merged.kind = update.kind;
+                merged.status = update.status;
+                merged.command = update.command.or(merged.command);
+                let mut output = merged.output.take().unwrap_or_default();
+                merged.output_truncated = append_output_tail(
+                    &mut output,
+                    &delta,
+                    merged.output_truncated || update.output_truncated,
+                );
+                merged.output = (!output.is_empty()).then_some(output);
+                merged.output_preview = update.output_preview.or(merged.output_preview);
+                if !update.changed_files.is_empty() {
+                    merged.changed_files = update.changed_files;
+                }
+                if !update.diffs.is_empty() {
+                    merged.diffs = update.diffs;
+                }
+                merged.output_delta = None;
+                parts[idx] = MessagePart::tool_call(merged);
+            }
+            return;
+        }
+
+        let mut payload = update;
+        payload.output_delta = None;
+        payload.output = Some(delta);
+        parts.push(MessagePart::tool_call(payload));
     }
 
     pub fn set_permission_request(self: &Arc<Self>, req: Option<PermissionRequest>) {
@@ -806,6 +888,121 @@ mod tests {
         AskQuestion, AskRequest, MessagePart, PermissionRequest, ToolCallEvent,
     };
 
+    fn test_tool(id: &str, output: Option<&str>) -> MessagePart {
+        MessagePart::tool_call(ToolCallEvent {
+            id: id.into(),
+            title: "Run".into(),
+            kind: "execute".into(),
+            status: "in_progress".into(),
+            command: Some("cmd".into()),
+            output: output.map(str::to_string),
+            output_delta: None,
+            output_truncated: false,
+            output_preview: None,
+            changed_files: vec![],
+            diffs: vec![],
+        })
+    }
+
+    #[tokio::test]
+    async fn complete_output_update_is_converted_to_a_wire_delta() {
+        let state = RunState::test_running(8);
+        state.apply_part(test_tool("cmd", Some("first")), false);
+
+        let MessagePart::ToolCall { mut payload } = test_tool("cmd", Some("firstsecond")) else {
+            panic!("expected tool call")
+        };
+        payload.status = "completed".into();
+        let wire = state.tool_update_wire_part(MessagePart::tool_call(payload));
+        let MessagePart::ToolCall { payload } = wire else {
+            panic!("expected tool call")
+        };
+        assert_eq!(payload.output, None);
+        assert_eq!(payload.output_delta.as_deref(), Some("second"));
+    }
+
+    #[tokio::test]
+    async fn rewritten_output_stays_a_complete_wire_snapshot() {
+        let state = RunState::test_running(8);
+        state.apply_part(test_tool("cmd", Some("first")), false);
+
+        let wire = state.tool_update_wire_part(test_tool("cmd", Some("replacement")));
+        let MessagePart::ToolCall { payload } = wire else {
+            panic!("expected tool call")
+        };
+        assert_eq!(payload.output.as_deref(), Some("replacement"));
+        assert_eq!(payload.output_delta, None);
+    }
+
+    #[tokio::test]
+    async fn truncated_output_update_uses_tail_overlap_for_the_wire_delta() {
+        let state = RunState::test_running(8);
+        let delta = "new output";
+        let existing = (0..crate::providers::TOOL_OUTPUT_TAIL_BYTES)
+            .map(|i| char::from(b'a' + (i % 26) as u8))
+            .collect::<String>();
+        state.apply_part(test_tool("cmd", Some(&existing)), false);
+        let updated = format!("{}{}", &existing[delta.len()..], delta);
+        let MessagePart::ToolCall { mut payload } = test_tool("cmd", Some(&updated)) else {
+            panic!("expected tool call")
+        };
+        payload.output_truncated = true;
+        let wire = state.tool_update_wire_part(MessagePart::tool_call(payload));
+        let MessagePart::ToolCall { payload } = wire else {
+            panic!("expected tool call")
+        };
+        assert_eq!(payload.output_delta.as_deref(), Some(delta));
+    }
+
+    #[tokio::test]
+    async fn output_delta_appends_to_the_bounded_tool_tail() {
+        let state = RunState::test_running(8);
+        state.apply_part(test_tool("cmd", Some("first\n")), false);
+
+        let MessagePart::ToolCall { mut payload } = test_tool("cmd", None) else {
+            panic!("expected tool call")
+        };
+        payload.output_delta = Some("second\n".into());
+        state.apply_tool_output_delta(MessagePart::tool_call(payload));
+
+        let snapshot = state.snapshot().await;
+        let MessagePart::ToolCall { payload } = &snapshot.parts[0] else {
+            panic!("expected tool call")
+        };
+        assert_eq!(payload.output.as_deref(), Some("first\nsecond\n"));
+        assert_eq!(payload.output_delta, None);
+        assert!(!payload.output_truncated);
+    }
+
+    #[tokio::test]
+    async fn output_delta_truncates_the_stored_tail() {
+        let state = RunState::test_running(8);
+        state.apply_part(
+            test_tool(
+                "cmd",
+                Some(&"a".repeat(crate::providers::TOOL_OUTPUT_TAIL_BYTES - 1)),
+            ),
+            false,
+        );
+
+        let MessagePart::ToolCall { mut payload } = test_tool("cmd", None) else {
+            panic!("expected tool call")
+        };
+        payload.output_delta = Some("bc".into());
+        state.apply_tool_output_delta(MessagePart::tool_call(payload));
+
+        let snapshot = state.snapshot().await;
+        let MessagePart::ToolCall { payload } = &snapshot.parts[0] else {
+            panic!("expected tool call")
+        };
+        assert_eq!(
+            payload.output.as_deref().map(str::len),
+            Some(crate::providers::TOOL_OUTPUT_TAIL_BYTES)
+        );
+        assert!(payload.output_truncated);
+        assert!(payload.output.as_deref().unwrap().ends_with("bc"));
+    }
+
     #[tokio::test]
     async fn run_state_accumulates_text_and_thinking_for_snapshot() {
         let state = RunState {
@@ -843,6 +1040,8 @@ mod tests {
                 status: "completed".into(),
                 command: None,
                 output: None,
+                output_delta: None,
+                output_truncated: false,
                 output_preview: None,
                 changed_files: vec![],
                 diffs: vec![],
@@ -936,6 +1135,8 @@ mod tests {
                 status: "in_progress".into(),
                 command: None,
                 output: None,
+                output_delta: None,
+                output_truncated: false,
                 output_preview: None,
                 changed_files: vec![],
                 diffs: vec![],
@@ -950,6 +1151,8 @@ mod tests {
                 status: "completed".into(),
                 command: Some("cat file".into()),
                 output: Some("hello".into()),
+                output_delta: None,
+                output_truncated: false,
                 output_preview: None,
                 changed_files: vec![],
                 diffs: vec![],

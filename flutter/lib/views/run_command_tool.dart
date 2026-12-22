@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 
 /// Renders an `execute` tool call as a terminal-style block (like t3code).
 /// The command is shown in a header bar with a status icon, and the output
-/// is shown below in a monospace scroll area. No collapsible wrapper.
+/// is shown below in a bounded monospace scroll area. Live or large output
+/// starts collapsed so streaming does not lay out the terminal on every chunk.
 class RunCommandTool extends StatefulWidget {
   final ToolCallData tool;
 
@@ -14,7 +15,22 @@ class RunCommandTool extends StatefulWidget {
 }
 
 class _RunCommandToolState extends State<RunCommandTool> {
-  bool _outputCollapsed = false;
+  static const _collapsedOutputChars = 4000;
+
+  bool? _outputCollapsed;
+  final _outputScrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _outputScrollController.dispose();
+    super.dispose();
+  }
+
+  bool _collapsedByDefault(String output) {
+    final running =
+        widget.tool.status != 'completed' && widget.tool.status != 'failed';
+    return running || output.length > _collapsedOutputChars;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,17 +44,12 @@ class _RunCommandToolState extends State<RunCommandTool> {
     final (statusIcon, statusColor) = switch (tool.status) {
       'completed' => (Icons.check_circle, theme.colorScheme.primary),
       'failed' => (Icons.cancel, theme.colorScheme.error),
-      'pending' => (
-          Icons.hourglass_empty,
-          theme.colorScheme.onSurfaceVariant,
-        ),
-      _ => (
-          Icons.play_circle_outline,
-          theme.colorScheme.onSurfaceVariant,
-        ),
+      'pending' => (Icons.hourglass_empty, theme.colorScheme.onSurfaceVariant),
+      _ => (Icons.play_circle_outline, theme.colorScheme.onSurfaceVariant),
     };
 
     final hasOutput = output.isNotEmpty;
+    final outputCollapsed = _outputCollapsed ?? _collapsedByDefault(output);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 4),
@@ -51,8 +62,15 @@ class _RunCommandToolState extends State<RunCommandTool> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildHeader(context, command, statusIcon, statusColor, hasOutput),
-          if (hasOutput && !_outputCollapsed) _buildOutput(context, output),
+          _buildHeader(
+            context,
+            command,
+            statusIcon,
+            statusColor,
+            hasOutput,
+            outputCollapsed,
+          ),
+          if (hasOutput && !outputCollapsed) _buildOutput(context, output),
         ],
       ),
     );
@@ -64,6 +82,7 @@ class _RunCommandToolState extends State<RunCommandTool> {
     IconData statusIcon,
     Color statusColor,
     bool hasOutput,
+    bool collapsed,
   ) {
     final theme = Theme.of(context);
     return Container(
@@ -79,7 +98,11 @@ class _RunCommandToolState extends State<RunCommandTool> {
         children: [
           Icon(statusIcon, size: 14, color: statusColor),
           const SizedBox(width: 6),
-          Icon(Icons.terminal, size: 14, color: theme.colorScheme.onSurfaceVariant),
+          Icon(
+            Icons.terminal,
+            size: 14,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -92,13 +115,21 @@ class _RunCommandToolState extends State<RunCommandTool> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (widget.tool.outputTruncated) ...[
+            const SizedBox(width: 4),
+            Icon(
+              Icons.more_horiz,
+              size: 14,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ],
           if (hasOutput) ...[
             const SizedBox(width: 4),
             InkWell(
-              onTap: () => setState(() => _outputCollapsed = !_outputCollapsed),
+              onTap: () => setState(() => _outputCollapsed = !collapsed),
               borderRadius: BorderRadius.circular(3),
               child: Icon(
-                _outputCollapsed ? Icons.expand_more : Icons.expand_less,
+                collapsed ? Icons.expand_more : Icons.expand_less,
                 size: 16,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -111,9 +142,20 @@ class _RunCommandToolState extends State<RunCommandTool> {
 
   Widget _buildOutput(BuildContext context, String output) {
     final theme = Theme.of(context);
+    final running =
+        widget.tool.status != 'completed' && widget.tool.status != 'failed';
+    if (running) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_outputScrollController.hasClients) return;
+        _outputScrollController.jumpTo(
+          _outputScrollController.position.maxScrollExtent,
+        );
+      });
+    }
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 300),
       child: SingleChildScrollView(
+        controller: _outputScrollController,
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
