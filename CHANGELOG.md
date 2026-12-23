@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.127.0 - 2026-12-23
+#### Features
+- 添加键盘优先终端界面 - (b9ab46b) - HttpAnimations
+- 提取纯 Dart 客户端核心 - (f410537) - HttpAnimations
+- 保留客户端退出后的运行任务 - (ad668ad) - HttpAnimations
+
+- - -
+
 ## v0.126.0 - 2026-12-22
 #### Features
 - 添加用户自定义提供方实例 - (63d6a2f) - HttpAnimations
