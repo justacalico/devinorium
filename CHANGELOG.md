@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.128.0 - 2026-12-23
+#### Features
+- 按 T3 Code 重新设计模型选择器 - (916da14) - Zhenxi
+- 添加聊天语音输入 - (05ded3c) - HttpAnimations
+- 添加语音转写服务 - (bd0a755) - HttpAnimations
+
+- - -
+
 ## v0.127.0 - 2026-12-23
 #### Features
 - 添加键盘优先终端界面 - (b9ab46b) - HttpAnimations
