@@ -564,6 +564,11 @@ abstract class AppStateBase extends ChangeNotifier {
   void setDefaultPermission(String p);
   Future<void> setSelectedProvider(String id, {ThreadStore? threadStore});
   Future<void> ensureModelsFor(String providerId, {ThreadStore? threadStore});
+  List<ModelInfo> modelsForProvider(String providerId);
+  Future<void> preloadModelCatalogs();
+  bool get hasFavoriteModels;
+  bool isFavoriteModel(String providerId, String modelId);
+  void toggleFavoriteModel(String providerId, String modelId);
   void setComposerMode(
     ComposerMode m, {
     bool persist,

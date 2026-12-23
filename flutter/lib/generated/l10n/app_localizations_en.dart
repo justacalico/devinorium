@@ -563,16 +563,22 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get searchModels => 'Search models';
+  String get searchModels => 'Search models...';
 
   @override
-  String get noModelsMatch => 'No models match';
+  String get noModelsFound => 'No models found';
 
   @override
-  String get free => 'Free';
+  String get favorites => 'Favorites';
 
   @override
-  String get promo => 'Promo';
+  String get noFavoritesYet => 'No favorites yet';
+
+  @override
+  String get addToFavorites => 'Add to favorites';
+
+  @override
+  String get removeFromFavorites => 'Remove from favorites';
 
   @override
   String get newLabel => 'New';

@@ -361,10 +361,12 @@
       }
     }
   },
-  "searchModels": "Search models",
-  "noModelsMatch": "No models match",
-  "free": "Free",
-  "promo": "Promo",
+  "searchModels": "Search models...",
+  "noModelsFound": "No models found",
+  "favorites": "Favorites",
+  "noFavoritesYet": "No favorites yet",
+  "addToFavorites": "Add to favorites",
+  "removeFromFavorites": "Remove from favorites",
   "newLabel": "New",
   "beta": "Beta",
   "noModelSelected": "No model selected",

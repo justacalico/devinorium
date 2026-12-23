@@ -31,12 +31,8 @@ class _ProviderCard extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: OutlinedButton.icon(
               key: const Key('add_provider_instance'),
-              onPressed: () => unawaited(
-                showDialog<void>(
-                  context: context,
-                  builder: (_) => _ProviderInstanceDialog(state: state),
-                ),
-              ),
+              onPressed: () =>
+                  unawaited(showProviderInstanceDialog(context, state)),
               icon: const Icon(Icons.add, size: 18),
               label: Text(l.addProviderInstance),
             ),

@@ -1,6 +1,5 @@
 import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
-import 'package:devinorium_frontend/views/model_picker.dart';
 import 'package:devinorium_frontend/views/thread_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,91 +103,6 @@ void main() {
         ),
         findsNothing,
       );
-    });
-  });
-
-  group('ModelPicker compact', () {
-    testWidgets('uses a short label when compact is true', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: ModelPicker(
-                value: 'swe-1.7-max',
-                compact: true,
-                models: [
-                  ModelInfo(
-                    id: 'swe-1.7-max',
-                    label: 'SWE-1.7 Max',
-                    costTier: 'free',
-                    family: 'SWE-1.7',
-                  ),
-                ],
-                onChanged: (_) {},
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Max'), findsOneWidget);
-      expect(find.text('SWE-1.7 Max'), findsNothing);
-    });
-
-    testWidgets('strips the family and any leading separator', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: ModelPicker(
-                value: 'glm-5-2',
-                compact: true,
-                models: [
-                  ModelInfo(
-                    id: 'glm-5-2',
-                    label: 'GLM-5-2',
-                    costTier: 'free',
-                    family: 'GLM',
-                  ),
-                ],
-                onChanged: (_) {},
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('5-2'), findsOneWidget);
-      expect(find.text('-5-2'), findsNothing);
-      expect(find.text('GLM-5-2'), findsNothing);
-    });
-
-    testWidgets('uses the full label when compact is false', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: ModelPicker(
-                value: 'swe-1.7-max',
-                models: [
-                  ModelInfo(
-                    id: 'swe-1.7-max',
-                    label: 'SWE-1.7 Max',
-                    costTier: 'free',
-                    family: 'SWE-1.7',
-                  ),
-                ],
-                onChanged: (_) {},
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('SWE-1.7 Max'), findsOneWidget);
     });
   });
 }

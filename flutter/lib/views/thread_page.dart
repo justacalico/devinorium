@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:clock/clock.dart';
+import 'package:diacritic/diacritic.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -37,6 +39,7 @@ import '../widgets/provider_icons.dart';
 import '../widgets/thread_tag.dart';
 import 'ask_request_panel.dart';
 import 'branch_toolbar.dart';
+import 'settings_page.dart';
 import 'drop_zone.dart';
 import 'code_block.dart';
 import 'edit_file_tool.dart';
@@ -60,6 +63,10 @@ part 'thread/composer.dart';
 part 'thread/skill_picker.dart';
 part 'thread/permission_dropdown.dart';
 part 'thread/model_selector.dart';
+part 'thread/model_selector_popover.dart';
+part 'thread/model_selector_sidebar.dart';
+part 'thread/model_selector_rows.dart';
+part 'thread/model_search.dart';
 part 'thread/reasoning_dropdown.dart';
 part 'thread/mode_dropdown.dart';
 part 'thread/tool_call_item.dart';

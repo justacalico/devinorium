@@ -552,16 +552,22 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get searchModels => '搜索模型';
+  String get searchModels => '搜索模型…';
 
   @override
-  String get noModelsMatch => '没有匹配的模型';
+  String get noModelsFound => '未找到模型';
 
   @override
-  String get free => '免费';
+  String get favorites => '收藏';
 
   @override
-  String get promo => '促销';
+  String get noFavoritesYet => '还没有收藏';
+
+  @override
+  String get addToFavorites => '添加到收藏';
+
+  @override
+  String get removeFromFavorites => '取消收藏';
 
   @override
   String get newLabel => '新';
