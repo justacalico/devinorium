@@ -90,6 +90,11 @@ async fn make_app(allowed_origin: Option<String>) -> (Router, db::Db) {
             std::collections::HashMap::new(),
         )),
         rate_limiter: devinorium::security::RateLimiter::new(500, 2.0),
+        speech: devinorium::speech::SpeechService::production(
+            &cfg,
+            database.clone(),
+            reqwest::Client::new(),
+        ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
     };
     (devinorium::build_app(state), database)
@@ -124,6 +129,12 @@ async fn security_headers_present() {
         .to_str()
         .unwrap()
         .contains("camera=()"));
+    assert!(h
+        .get("permissions-policy")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .contains("microphone=(self)"));
 }
 
 #[tokio::test]
@@ -432,7 +443,7 @@ async fn body_size_limit_rejects_oversized() {
     .unwrap();
     let state = AppState {
         config: Arc::new(cfg.clone()),
-        db: database,
+        db: database.clone(),
         provider: Arc::from(provider),
         provider_status: devinorium::providers::ProviderStatusCache::new(),
         pending_permission_requests: Arc::new(tokio::sync::Mutex::new(
@@ -455,6 +466,11 @@ async fn body_size_limit_rejects_oversized() {
             std::collections::HashMap::new(),
         )),
         rate_limiter: devinorium::security::RateLimiter::new(500, 2.0),
+        speech: devinorium::speech::SpeechService::production(
+            &cfg,
+            database.clone(),
+            reqwest::Client::new(),
+        ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
     };
     let app = devinorium::build_app(state);

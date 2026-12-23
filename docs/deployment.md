@@ -7,11 +7,14 @@ TLS. This guide covers the common deployment patterns.
 ## Prerequisites
 
 - A Rust toolchain (or a pre-built `devinorium` binary)
+- A C++ toolchain and CMake when building from source
 - The Flutter SDK, used to build the web frontend
 - `git` — repositories are cloned and managed through the git CLI
 - The agent provider CLIs you plan to use (e.g. `devin`), installed and
   authenticated; threads cannot run without one
 - A directory for the SQLite database
+
+Speech transcription uses CPU inference by default. Source builds can opt into `cuda`, `vulkan`, or `openmp` Cargo features when the matching system SDK is installed.
 
 ## 1. Build
 

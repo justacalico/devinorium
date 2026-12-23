@@ -219,7 +219,7 @@ async fn main() -> Result<()> {
     let cfg = Arc::new(cfg);
     let state = AppState {
         config: cfg.clone(),
-        db: database,
+        db: database.clone(),
         provider: Arc::from(provider),
         provider_status,
         pending_permission_requests: Arc::new(tokio::sync::Mutex::new(
@@ -238,6 +238,11 @@ async fn main() -> Result<()> {
         http_client: devinorium::federation::http_client(),
         remote_terminals: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
+        speech: devinorium::speech::SpeechService::production(
+            cfg.as_ref(),
+            database,
+            devinorium::speech::download_http_client(),
+        ),
     };
 
     // Turn run lifecycle transitions into pushes for closed clients.
