@@ -106,6 +106,7 @@ async fn make_app() -> (Router, db::Db) {
         push_contact: "mailto:test@localhost".into(),
         satellite: false,
         node_name: String::new(),
+        stdin_eof_wait_for_runs: false,
     };
 
     let state = AppState {

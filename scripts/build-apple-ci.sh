@@ -59,6 +59,7 @@ cp target/release/devinorium "$ARTIFACTS_DIR/devinorium-server-macos-arm64"
   cd "$WORK/macos"
   flutter pub get
   flutter build macos --release --build-name="$VERSION" --build-number="$BUILD_NUMBER" "${DART_DEFINES[@]+"${DART_DEFINES[@]}"}"
+  dart compile exe bin/devinorium_tui.dart -o "$WORK/macos/devinorium-tui"
 ) >"$WORK/macos.log" 2>&1 &
 mac_pid=$!
 
@@ -84,6 +85,8 @@ if [ ! -d "$APP" ]; then
   exit 1
 fi
 scripts/bundle-server.sh target/release/devinorium "$APP/Contents/MacOS"
+cp "$WORK/macos/devinorium-tui" "$APP/Contents/MacOS/devinorium-tui"
+chmod +x "$APP/Contents/MacOS/devinorium-tui"
 codesign --force --deep --sign - "$APP"
 (cd "$(dirname "$APP")" && zip -r "$ARTIFACTS_DIR/devinorium-macos-arm64.zip" "Devinorium.app" >/dev/null)
 hdiutil create -volname "Devinorium" -srcfolder "$APP" -ov -format UDZO "$ARTIFACTS_DIR/devinorium-macos-arm64.dmg" >/dev/null

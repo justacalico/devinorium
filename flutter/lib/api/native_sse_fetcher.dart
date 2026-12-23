@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
-import '../l10n/global_l10n.dart';
+import '../client/core_strings.dart';
 import '../models/models.dart';
 import 'api_types.dart';
 import 'sse_parser.dart';
@@ -21,13 +21,15 @@ Stream<SseEvent> nativeSseStream({
   List<({String filename, String mime, Uint8List bytes})>? attachments,
 }) {
   if (baseUrl.isEmpty) {
-    return Stream.error(ApiException(appL10n.serverUrlNotConfigured, 0));
+    return Stream.error(ApiException(coreStrings.serverUrlNotConfigured, 0));
   }
   if (token.isEmpty) {
-    return Stream.error(ApiException(appL10n.authenticationTokenNotSet, 0));
+    return Stream.error(ApiException(coreStrings.authenticationTokenNotSet, 0));
   }
 
-  final base = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+  final base = baseUrl.endsWith('/')
+      ? baseUrl.substring(0, baseUrl.length - 1)
+      : baseUrl;
   final uri = Uri.parse('$base$path');
   late final http.BaseRequest req;
   if (method == 'GET') {
@@ -36,12 +38,14 @@ Stream<SseEvent> nativeSseStream({
     final multipart = http.MultipartRequest('POST', uri);
     if (fields != null) multipart.fields.addAll(fields);
     for (final a in attachments ?? []) {
-      multipart.files.add(http.MultipartFile.fromBytes(
-        'file',
-        a.bytes,
-        filename: a.filename,
-        contentType: http.MediaType.parse(a.mime),
-      ));
+      multipart.files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          a.bytes,
+          filename: a.filename,
+          contentType: http.MediaType.parse(a.mime),
+        ),
+      );
     }
     req = multipart;
   }
@@ -82,15 +86,17 @@ Future<void> _run(
     if (streamed.statusCode >= 400) {
       final body = await streamed.stream.bytesToString();
       final err = tryDecodeJson(body);
-      controller.addError(ApiException(
-        err != null && err['error'] is String
-            ? err['error'] as String
-            : sanitizeHttpErrorBody(
-                body,
-                appL10n.httpErrorStatus(streamed.statusCode),
-              ),
-        streamed.statusCode,
-      ));
+      controller.addError(
+        ApiException(
+          err != null && err['error'] is String
+              ? err['error'] as String
+              : sanitizeHttpErrorBody(
+                  body,
+                  coreStrings.httpErrorStatus(streamed.statusCode),
+                ),
+          streamed.statusCode,
+        ),
+      );
       return;
     }
 

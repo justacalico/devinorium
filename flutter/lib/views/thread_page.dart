@@ -48,6 +48,7 @@ import 'read_file_tool.dart';
 import 'run_command_tool.dart';
 import 'window_title_drag.dart';
 import 'syntax_highlighter.dart';
+import 'thread/composer_mode_label.dart';
 
 part 'thread/chat_view.dart';
 part 'thread/messages_panel.dart';

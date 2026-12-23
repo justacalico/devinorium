@@ -1,6 +1,7 @@
 import 'package:devinorium_frontend/api/sse_parser.dart';
 import 'package:devinorium_frontend/l10n/l10n.dart';
 import 'package:devinorium_frontend/models/composer_mode.dart';
+import 'package:devinorium_frontend/views/thread/composer_mode_label.dart';
 import 'package:devinorium_frontend/models/models.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

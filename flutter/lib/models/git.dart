@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import '../client/equality.dart';
 
 class GitBranch {
   final String name;
@@ -314,7 +314,8 @@ class LinkedMergeRequestRef {
             !projectPath.contains('//')) {
           return LinkedMergeRequestRef(
             provider: 'github',
-            hostname: (uri.host.isEmpty ? 'github.com' : uri.host).toLowerCase(),
+            hostname: (uri.host.isEmpty ? 'github.com' : uri.host)
+                .toLowerCase(),
             projectPath: projectPath,
             iid: iid,
             webUrl: url,
@@ -410,16 +411,17 @@ class MergeRequestLink {
     );
   }
 
-  factory MergeRequestLink.fromRef(LinkedMergeRequestRef ref) => MergeRequestLink(
-    provider: ref.provider,
-    iid: ref.iid,
-    title: '',
-    state: '',
-    sourceBranch: '',
-    targetBranch: '',
-    webUrl: ref.webUrl,
-    draft: false,
-  );
+  factory MergeRequestLink.fromRef(LinkedMergeRequestRef ref) =>
+      MergeRequestLink(
+        provider: ref.provider,
+        iid: ref.iid,
+        title: '',
+        state: '',
+        sourceBranch: '',
+        targetBranch: '',
+        webUrl: ref.webUrl,
+        draft: false,
+      );
 
   @override
   bool operator ==(Object other) {

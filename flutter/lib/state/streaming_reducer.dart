@@ -1,6 +1,6 @@
 import '../api/api_client.dart';
 import '../api/api_service.dart';
-import '../l10n/global_l10n.dart';
+import '../client/core_strings.dart';
 import '../models/models.dart';
 import 'streaming_state.dart';
 
@@ -108,7 +108,7 @@ StreamingReduceResult reduceStreamingEvent({
         return StreamingReduceResult(
           detail: detail,
           snapshot: snapshot.copyWith(
-            error: appL10n.failedToDecodePermissionRequest,
+            error: coreStrings.failedToDecodePermissionRequest,
             lastSeq: seq ?? snapshot.lastSeq,
           ),
         );
@@ -134,7 +134,7 @@ StreamingReduceResult reduceStreamingEvent({
         return StreamingReduceResult(
           detail: detail,
           snapshot: snapshot.copyWith(
-            error: appL10n.failedToDecodeAskRequest,
+            error: coreStrings.failedToDecodeAskRequest,
             lastSeq: seq ?? snapshot.lastSeq,
           ),
         );

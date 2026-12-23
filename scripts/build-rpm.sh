@@ -77,6 +77,7 @@ A secure, self-hostable Material 3 client for managing Devin work.
 mkdir -p %{buildroot}/opt/devinorium %{buildroot}/usr/bin
 cp -a "%{bundle_dir}/." %{buildroot}/opt/devinorium/
 ln -sf /opt/devinorium/devinorium_frontend %{buildroot}/usr/bin/devinorium
+ln -sf /opt/devinorium/devinorium-tui %{buildroot}/usr/bin/devinorium-tui
 # The desktop file is named after the app id so Wayland/GNOME can match the
 # running window to the launcher without relying on StartupWMClass alone.
 install -Dm644 "%{linux_assets}/devinorium.desktop" %{buildroot}/usr/share/applications/gitlab.openlyst.devinorium.desktop
@@ -86,6 +87,7 @@ install -Dm644 "%{license_file}" %{buildroot}/usr/share/licenses/devinorium/LICE
 %files
 /opt/devinorium
 /usr/bin/devinorium
+/usr/bin/devinorium-tui
 /usr/share/applications/gitlab.openlyst.devinorium.desktop
 /usr/share/icons/hicolor/scalable/apps/devinorium.svg
 %license /usr/share/licenses/devinorium/LICENSE

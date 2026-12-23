@@ -43,6 +43,10 @@ pub struct Config {
     /// Display name for this node, advertised to the hub and shown in node
     /// pickers. Defaults to the machine hostname.
     pub node_name: String,
+    /// Bundled local mode only: when the owner's stdin pipe closes, keep the
+    /// server alive until active agent runs finish instead of interrupting
+    /// them. Idle servers still shut down immediately.
+    pub stdin_eof_wait_for_runs: bool,
 }
 
 impl Config {
@@ -122,6 +126,7 @@ impl Config {
             push_contact: env_or("DEVINORIUM_PUSH_CONTACT", "mailto:devinorium@localhost"),
             satellite,
             node_name,
+            stdin_eof_wait_for_runs: truthy_env("DEVINORIUM_STDIN_EOF_WAIT_FOR_RUNS"),
         };
         Ok(cfg)
     }
@@ -302,6 +307,7 @@ mod tests {
             push_contact: "mailto:devinorium@localhost".into(),
             satellite: false,
             node_name: String::new(),
+            stdin_eof_wait_for_runs: false,
         }
     }
 

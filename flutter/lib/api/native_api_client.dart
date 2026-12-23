@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
-import '../l10n/global_l10n.dart';
+import '../client/core_strings.dart';
 import '../models/models.dart';
 import '../servers/server_profile.dart';
 import 'api_client.dart';
@@ -43,7 +43,7 @@ class NativeApiClient implements BaseApiClient {
 
   Uri _url(String path) {
     if (_baseUrl.isEmpty) {
-      throw ApiException(appL10n.serverUrlNotConfigured, 0);
+      throw ApiException(coreStrings.serverUrlNotConfigured, 0);
     }
     final base = _baseUrl.endsWith('/')
         ? _baseUrl.substring(0, _baseUrl.length - 1)
@@ -122,13 +122,13 @@ class NativeApiClient implements BaseApiClient {
         throw ApiException(
           sanitizeHttpErrorBody(
             text,
-            appL10n.httpErrorStatus(resp.statusCode),
+            coreStrings.httpErrorStatus(resp.statusCode),
           ),
           resp.statusCode,
         );
       }
       throw ApiException(
-        appL10n.httpErrorStatus(resp.statusCode),
+        coreStrings.httpErrorStatus(resp.statusCode),
         resp.statusCode,
       );
     }
@@ -136,7 +136,7 @@ class NativeApiClient implements BaseApiClient {
     final decoded = jsonDecode(text);
     if (decoded is Map<String, dynamic>) return decoded;
     if (decoded is List) return {'_list': decoded};
-    throw ApiException(appL10n.unexpectedResponseShape, resp.statusCode);
+    throw ApiException(coreStrings.unexpectedResponseShape, resp.statusCode);
   }
 
   @override
@@ -175,7 +175,7 @@ class NativeApiClient implements BaseApiClient {
             ? err['error'] as String
             : sanitizeHttpErrorBody(
                 resp.body,
-                appL10n.httpErrorStatus(resp.statusCode),
+                coreStrings.httpErrorStatus(resp.statusCode),
               ),
         resp.statusCode,
       );
@@ -184,7 +184,7 @@ class NativeApiClient implements BaseApiClient {
     if (decoded is List) {
       return decoded.map((e) => e as Map<String, dynamic>).toList();
     }
-    throw ApiException(appL10n.expectedAList, resp.statusCode);
+    throw ApiException(coreStrings.expectedAList, resp.statusCode);
   }
 
   @override

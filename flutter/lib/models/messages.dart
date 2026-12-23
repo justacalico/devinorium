@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import '../client/equality.dart';
 
 import 'attachment.dart';
 

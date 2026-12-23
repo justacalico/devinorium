@@ -44,6 +44,7 @@ fn base_config_with_host(db_url: &str, host: &str) -> Config {
         push_contact: "mailto:test@localhost".into(),
         satellite: false,
         node_name: String::new(),
+        stdin_eof_wait_for_runs: false,
     }
 }
 

@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
@@ -12,12 +11,13 @@ import 'local_server_types.dart';
 
 /// Signature for spawning the server process. Injectable so tests can supply
 /// a stand-in process without a real devinorium binary.
-typedef ServerProcessStarter = Future<Process> Function(
-  String executable,
-  List<String> arguments, {
-  required Map<String, String> environment,
-  required String workingDirectory,
-});
+typedef ServerProcessStarter =
+    Future<Process> Function(
+      String executable,
+      List<String> arguments, {
+      required Map<String, String> environment,
+      required String workingDirectory,
+    });
 
 /// Runs the devinorium server binary that ships inside desktop builds.
 ///
@@ -26,13 +26,16 @@ typedef ServerProcessStarter = Future<Process> Function(
 /// other users on the machine cannot use the API (the token stays in
 /// user-private storage; same-user processes could still read it from the
 /// child's environment — that is the accepted limit of local mode). The child
-/// process exits on its own when the app dies because the server watches
-/// stdin (see `spawn_stdin_watchdog` in `src/main.rs`).
+/// process normally exits on its own when the app dies because the server
+/// watches stdin (see `spawn_stdin_watchdog` in `src/main.rs`). Managers with
+/// [preserveActiveRunsOnExit] let active runs and connected clients finish
+/// first.
 class LocalServerManager implements LocalServerController {
   /// Optional binary override for development:
   /// `flutter run --dart-define=DEVINORIUM_SERVER_BINARY=/path/to/devinorium`.
-  static const _binaryOverride =
-      String.fromEnvironment('DEVINORIUM_SERVER_BINARY');
+  static const _binaryOverride = String.fromEnvironment(
+    'DEVINORIUM_SERVER_BINARY',
+  );
 
   static const _healthTimeout = Duration(seconds: 15);
   static const _maxQuickExits = 3;
@@ -48,14 +51,16 @@ class LocalServerManager implements LocalServerController {
     ServerProcessStarter? spawnProcess,
     Future<bool> Function(Uri url)? healthCheck,
     Future<bool> Function(LocalServerEndpoint endpoint)? verifyEndpoint,
+    this.serverLogSink,
     this.onExit,
-  })  : _executablePath = executablePath ?? Platform.resolvedExecutable,
-        _environment = environment ?? Platform.environment,
-        _binaryPath = _nonEmpty(binaryPath ?? _binaryOverride),
-        _supported = supported ?? _defaultSupported,
-        _spawn = spawnProcess ?? _defaultSpawn,
-        _healthCheck = healthCheck ?? _defaultHealthCheck,
-        _verifyEndpoint = verifyEndpoint ?? _defaultVerify;
+    this.preserveActiveRunsOnExit = false,
+  }) : _executablePath = executablePath ?? Platform.resolvedExecutable,
+       _environment = environment ?? Platform.environment,
+       _binaryPath = _nonEmpty(binaryPath ?? _binaryOverride),
+       _supported = supported ?? _defaultSupported,
+       _spawn = spawnProcess ?? _defaultSpawn,
+       _healthCheck = healthCheck ?? _defaultHealthCheck,
+       _verifyEndpoint = verifyEndpoint ?? _defaultVerify;
 
   /// A manager that never spawns anything. Used by tests that do not exercise
   /// the bundled server.
@@ -64,8 +69,7 @@ class LocalServerManager implements LocalServerController {
   static bool get _defaultSupported =>
       Platform.isLinux || Platform.isMacOS || Platform.isWindows;
 
-  static String? _nonEmpty(String? s) =>
-      s == null || s.isEmpty ? null : s;
+  static String? _nonEmpty(String? s) => s == null || s.isEmpty ? null : s;
 
   final String _executablePath;
   final Map<String, String> _environment;
@@ -74,6 +78,11 @@ class LocalServerManager implements LocalServerController {
   final ServerProcessStarter _spawn;
   final Future<bool> Function(Uri url) _healthCheck;
   final Future<bool> Function(LocalServerEndpoint endpoint) _verifyEndpoint;
+  final void Function(String line)? serverLogSink;
+
+  /// Whether this manager owns a backend that may finish active agent runs
+  /// after its owner exits instead of being killed immediately.
+  final bool preserveActiveRunsOnExit;
 
   Process? _process;
   bool _exited = true;
@@ -108,11 +117,7 @@ class LocalServerManager implements LocalServerController {
   List<String> binaryCandidates() {
     final exeDir = p.dirname(_executablePath);
     final name = binaryFileName(Platform.operatingSystem);
-    return [
-      ?_binaryPath,
-      p.join(exeDir, 'server', name),
-      p.join(exeDir, name),
-    ];
+    return [?_binaryPath, p.join(exeDir, 'server', name), p.join(exeDir, name)];
   }
 
   static String binaryFileName(String operatingSystem) =>
@@ -132,12 +137,7 @@ class LocalServerManager implements LocalServerController {
         }
       case 'macos':
         if (home != null && home.isNotEmpty) {
-          return ctx.join(
-            home,
-            'Library',
-            'Application Support',
-            'devinorium',
-          );
+          return ctx.join(home, 'Library', 'Application Support', 'devinorium');
         }
       default:
         final xdg = env['XDG_DATA_HOME'];
@@ -193,8 +193,9 @@ class LocalServerManager implements LocalServerController {
     if (_quickExits >= _maxQuickExits) {
       // The cap is a cooldown, not a lifetime ban: a burst of quick exits
       // pauses spawning, and once the window passes we try again.
-      final until =
-          _quickExitCooldownUntil ??= DateTime.now().add(_quickExitCooldown);
+      final until = _quickExitCooldownUntil ??= DateTime.now().add(
+        _quickExitCooldown,
+      );
       if (DateTime.now().isBefore(until)) return null;
       _quickExits = 0;
       _quickExitCooldownUntil = null;
@@ -372,6 +373,7 @@ class LocalServerManager implements LocalServerController {
         _endpoint = ep;
         return ep;
       }
+      await _deleteEndpointFile();
     } catch (_) {
       // A missing, corrupt, or stale endpoint file just means we spawn.
     }
@@ -392,14 +394,15 @@ class LocalServerManager implements LocalServerController {
     try {
       final target = _endpointFile;
       tmp = File('${target.path}.tmp');
-      await tmp.writeAsString(
-        jsonEncode({'base_url': ep.baseUrl, 'token': ep.token}),
-      );
-      // The file carries the token — do not publish it with default perms.
-      if (!await _makePrivate(tmp)) {
+      if (await tmp.exists()) await tmp.delete();
+      await tmp.create();
+      if (!await _makePrivate(tmp, mode: '600')) {
         await tmp.delete();
         return;
       }
+      await tmp.writeAsString(
+        jsonEncode({'base_url': ep.baseUrl, 'token': ep.token}),
+      );
       await tmp.rename(target.path);
     } catch (e) {
       debugLogFailure('localServer.endpointFile', e);
@@ -412,15 +415,15 @@ class LocalServerManager implements LocalServerController {
   /// Restrict a path to the current user where the platform supports it.
   /// Windows per-user directories are already private by ACL. Returns false
   /// when the restriction could not be applied.
-  static Future<bool> _makePrivate(FileSystemEntity entity) async {
+  static Future<bool> _makePrivate(
+    FileSystemEntity entity, {
+    String mode = '700',
+  }) async {
     if (Platform.isWindows) return true;
     try {
-      final result = await Process.run('chmod', ['700', entity.path]);
+      final result = await Process.run('chmod', [mode, entity.path]);
       if (result.exitCode == 0) return true;
-      debugLogFailure(
-        'localServer.chmod',
-        '${entity.path}: ${result.stderr}',
-      );
+      debugLogFailure('localServer.chmod', '${entity.path}: ${result.stderr}');
     } catch (e) {
       debugLogFailure('localServer.chmod', e);
     }
@@ -466,7 +469,6 @@ class LocalServerManager implements LocalServerController {
   }
 
   /// Generate a random 64-hex-char token for `DEVINORIUM_LOCAL_TOKEN`.
-  @visibleForTesting
   static String generateToken() {
     final rand = Random.secure();
     return List.generate(
@@ -493,14 +495,18 @@ class LocalServerManager implements LocalServerController {
     // An ephemeral session key silences the startup warning; local mode
     // never issues session cookies anyway.
     env['DEVINORIUM_SESSION_KEY'] = generateToken();
+    if (preserveActiveRunsOnExit) {
+      env['DEVINORIUM_STDIN_EOF_WAIT_FOR_RUNS'] = '1';
+    }
     return env;
   }
 
   /// sqlx treats the text after `sqlite:` as a literal path, so normalize
   /// Windows separators instead of percent-encoding.
   static String _sqliteUrl(String dbPath, String operatingSystem) {
-    final normalized =
-        operatingSystem == 'windows' ? dbPath.replaceAll('\\', '/') : dbPath;
+    final normalized = operatingSystem == 'windows'
+        ? dbPath.replaceAll('\\', '/')
+        : dbPath;
     return 'sqlite:$normalized?mode=rwc';
   }
 
@@ -516,7 +522,8 @@ class LocalServerManager implements LocalServerController {
       _exited = true;
       _process = null;
       _endpoint = null;
-      final quick = spawnedAt != null &&
+      final quick =
+          spawnedAt != null &&
           DateTime.now().difference(spawnedAt) < _quickExitWindow;
       _quickExits = quick ? _quickExits + 1 : 0;
       if (!_stopping) onExit?.call(code);
@@ -582,6 +589,11 @@ class LocalServerManager implements LocalServerController {
   }
 
   void _log(String line) {
-    if (kDebugMode) debugPrint('[local-server] $line');
+    final sink = serverLogSink;
+    if (sink != null) {
+      sink(line);
+      return;
+    }
+    if (debugLogEnabled) debugLogSink?.call('[local-server] $line');
   }
 }

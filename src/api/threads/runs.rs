@@ -95,8 +95,10 @@ pub(super) async fn runs_events(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
 ) -> Response {
-    // Subscribe before computing the snapshot so a run that starts while the
-    // snapshot is being built still lands in the live stream.
+    // Count the client before any await so teardown sees a connection that is
+    // still being established. Subscribe before computing the snapshot so a
+    // run that starts while the snapshot is being built still lands live.
+    let presence = state.thread_runner.attach_run_events_client();
     let receiver = state.thread_runner.subscribe_lifecycle();
     let snapshot = runs_snapshot_event(&state.thread_runner, user.id).await;
 
@@ -127,6 +129,10 @@ pub(super) async fn runs_events(
     );
 
     let stream = TokioStreamExt::chain(tokio_stream::once(Ok(snapshot)), live);
+    let stream = FuturesStreamExt::map(stream, move |event| {
+        let _presence = &presence;
+        event
+    });
     Sse::new(FuturesStreamExt::boxed(stream))
         .keep_alive(
             axum::response::sse::KeepAlive::new().interval(std::time::Duration::from_secs(15)),

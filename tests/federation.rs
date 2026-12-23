@@ -51,6 +51,7 @@ async fn make_state() -> (AppState, db::Db) {
         push_contact: "mailto:test@localhost".into(),
         satellite: false,
         node_name: "test-hub".into(),
+        stdin_eof_wait_for_runs: false,
     };
 
     let provider = providers::build_provider(providers::ProviderConfig {
@@ -110,6 +111,7 @@ fn test_config(dir: &std::path::Path, satellite: bool) -> Config {
         push_contact: "mailto:test@localhost".into(),
         satellite,
         node_name: "test-sat".into(),
+        stdin_eof_wait_for_runs: false,
     }
 }
 

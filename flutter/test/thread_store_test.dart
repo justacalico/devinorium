@@ -239,6 +239,15 @@ class _RecoverableApiService extends _TestApiService {
 }
 
 void main() {
+  setUp(() {
+    debugLogSink = (message) => debugPrint(message);
+    debugLogEnabled = true;
+  });
+  tearDown(() {
+    debugLogSink = null;
+    debugLogEnabled = false;
+  });
+
   providerSelectionTests();
   test('saveSettings reloads detail when none is loaded', () async {
     final api = _TestApiService();

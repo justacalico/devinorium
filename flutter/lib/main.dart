@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import 'l10n/localized_core_strings.dart';
 import 'l10n/l10n.dart';
 import 'utils/debug_log.dart';
 import 'services/pwa_chrome.dart';
@@ -21,6 +23,9 @@ import 'widgets/desktop_zoom.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  debugLogSink = debugPrint;
+  debugLogEnabled = kDebugMode;
+  useLocalizedCoreStrings();
   await initializeWindow();
 
   final themeProvider = ThemeProvider();

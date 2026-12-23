@@ -1698,8 +1698,7 @@ void main() {
     });
 
     test('shareUrl falls back to the path without a server URL', () async {
-      final mock = MockClient((req) async => _json(200, {}));
-      final service = _serviceFor(mock);
+      final service = ApiService(client: NativeApiClient());
       expect(await service.shareUrl('sh-1'), '/shared/sh-1');
     });
   });

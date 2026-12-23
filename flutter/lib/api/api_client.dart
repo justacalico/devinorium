@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
-import '../l10n/global_l10n.dart';
+import '../client/core_strings.dart';
 import '../models/models.dart';
 import 'api_types.dart';
 import 'client_factory_stub.dart'
@@ -194,13 +194,13 @@ class ApiClient implements BaseApiClient {
         throw ApiException(
           sanitizeHttpErrorBody(
             text,
-            appL10n.httpErrorStatus(resp.statusCode),
+            coreStrings.httpErrorStatus(resp.statusCode),
           ),
           resp.statusCode,
         );
       }
       throw ApiException(
-        appL10n.httpErrorStatus(resp.statusCode),
+        coreStrings.httpErrorStatus(resp.statusCode),
         resp.statusCode,
       );
     }
@@ -208,7 +208,7 @@ class ApiClient implements BaseApiClient {
     final decoded = jsonDecode(text);
     if (decoded is Map<String, dynamic>) return decoded;
     if (decoded is List) return {'_list': decoded};
-    throw ApiException(appL10n.unexpectedResponseShape, resp.statusCode);
+    throw ApiException(coreStrings.unexpectedResponseShape, resp.statusCode);
   }
 
   @override
@@ -224,7 +224,7 @@ class ApiClient implements BaseApiClient {
             ? err['error'] as String
             : sanitizeHttpErrorBody(
                 resp.body,
-                appL10n.httpErrorStatus(resp.statusCode),
+                coreStrings.httpErrorStatus(resp.statusCode),
               ),
         resp.statusCode,
       );
@@ -233,7 +233,7 @@ class ApiClient implements BaseApiClient {
     if (decoded is List) {
       return decoded.map((e) => e as Map<String, dynamic>).toList();
     }
-    throw ApiException(appL10n.expectedAList, resp.statusCode);
+    throw ApiException(coreStrings.expectedAList, resp.statusCode);
   }
 
   @override

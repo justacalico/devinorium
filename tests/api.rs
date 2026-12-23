@@ -461,6 +461,7 @@ async fn app_state() -> (AppState, db::Db) {
         push_contact: "mailto:test@localhost".into(),
         satellite: false,
         node_name: String::new(),
+        stdin_eof_wait_for_runs: false,
     };
 
     let state = AppState {
@@ -11755,12 +11756,16 @@ async fn runs_events_requires_auth() {
 
 #[tokio::test]
 async fn runs_events_snapshot_then_status_transitions() {
-    let (app, _db) = make_app_with_delay(80).await;
+    let (mut state, _db) = app_state().await;
+    state.provider = Arc::new(StubProvider { delay_ms: 80 }) as Arc<dyn Provider>;
+    let runner = state.thread_runner.clone();
+    let app = devinorium::build_app(state);
     let cookie = login(&app).await;
     let pid = create_project(&app, &cookie).await;
     let tid = make_thread(&app, &cookie, pid, "T").await;
 
     let mut stream = runs_events_stream(&app, &cookie).await;
+    assert_eq!(runner.run_events_client_count(), 1);
     let snapshot = collect_sse_until(&mut stream, std::time::Duration::from_secs(10), |t| {
         t.contains("event: runs")
     })
@@ -11789,6 +11794,14 @@ async fn runs_events_snapshot_then_status_transitions() {
             .any(|e| e["thread_id"] == tid && e["status"] == "completed"),
         "expected a completed transition for {tid}, got {text}"
     );
+    drop(stream);
+    for _ in 0..50 {
+        if runner.run_events_client_count() == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(runner.run_events_client_count(), 0);
 }
 
 #[tokio::test]

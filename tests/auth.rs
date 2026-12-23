@@ -55,6 +55,7 @@ async fn make_app(bootstrap_user: &str, bootstrap_pw: &str) -> (AppState, db::Db
         push_contact: "mailto:test@localhost".into(),
         satellite: false,
         node_name: String::new(),
+        stdin_eof_wait_for_runs: false,
     });
     cfg.db_url = db_url;
     cfg.bootstrap_username = bootstrap_user.into();

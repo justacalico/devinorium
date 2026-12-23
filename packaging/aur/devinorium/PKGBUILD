@@ -35,7 +35,9 @@ build() {
   cd flutter
   flutter pub get
   flutter build linux --release
+  dart compile exe bin/devinorium_tui.dart -o "$srcdir/devinorium-tui"
   install -Dm755 ../target/release/devinorium build/linux/x64/release/bundle/server/devinorium
+  install -Dm755 "$srcdir/devinorium-tui" build/linux/x64/release/bundle/devinorium-tui
 }
 
 package() {
@@ -45,6 +47,7 @@ package() {
 
   install -d "$pkgdir/usr/bin"
   ln -s /opt/devinorium/devinorium_frontend "$pkgdir/usr/bin/devinorium"
+  ln -s /opt/devinorium/devinorium-tui "$pkgdir/usr/bin/devinorium-tui"
 
   install -Dm644 "$srcdir/devinorium.desktop" "$pkgdir/usr/share/applications/gitlab.openlyst.devinorium.desktop"
   install -Dm644 "$srcdir/devinorium.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/devinorium.svg"

@@ -152,6 +152,8 @@ jobs:
           flutter config --no-analytics >/dev/null
           flutter pub get
           flutter analyze --no-pub
+          mkdir -p build
+          dart compile exe bin/client_core_compile_guard.dart -o build/client-core-compile-guard
           xvfb-run -a flutter test --no-pub
 
       - name: Upload golden test failures
@@ -385,6 +387,7 @@ jobs:
             MR_DART_DEFINES+=(--dart-define=MERGE_REQUEST_URL="$MERGE_REQUEST_URL")
           fi
           flutter build linux --release --build-name="$VERSION" --build-number="$BUILD_NUMBER" "${MR_DART_DEFINES[@]+"${MR_DART_DEFINES[@]}"}"
+          dart compile exe bin/devinorium_tui.dart -o build/devinorium-tui
           if [ "${{ matrix.target }}" = "linux-arm64" ]; then
             LINUX_ARCH=arm64
             DEB_ARCH=arm64
@@ -398,6 +401,8 @@ jobs:
           fi
           BUNDLE="build/linux/$LINUX_ARCH/release/bundle"
           ../scripts/bundle-server.sh ../target/release/devinorium "$BUNDLE"
+          cp build/devinorium-tui "$BUNDLE/devinorium-tui"
+          chmod +x "$BUNDLE/devinorium-tui"
           tar -czf "$ARTIFACTS_DIR/devinorium-linux-$OUT_ARCH.tar.gz" -C "$BUNDLE" .
           (cd "$BUNDLE" && zip -r "$ARTIFACTS_DIR/devinorium-linux-$OUT_ARCH.zip" . >/dev/null)
           pkgdir="$GITHUB_WORKSPACE/devinorium-linux-$OUT_ARCH-deb"
@@ -405,6 +410,7 @@ jobs:
           mkdir -p "$pkgdir/opt/devinorium" "$pkgdir/usr/bin" "$pkgdir/DEBIAN"
           cp -r "$BUNDLE/." "$pkgdir/opt/devinorium/"
           ln -sf /opt/devinorium/devinorium_frontend "$pkgdir/usr/bin/devinorium"
+          ln -sf /opt/devinorium/devinorium-tui "$pkgdir/usr/bin/devinorium-tui"
           install -Dm644 ../packaging/linux/devinorium.desktop "$pkgdir/usr/share/applications/gitlab.openlyst.devinorium.desktop"
           install -Dm644 ../packaging/linux/devinorium.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/devinorium.svg"
           install -Dm644 ../LICENSE "$pkgdir/usr/share/doc/devinorium/copyright"
@@ -453,6 +459,7 @@ jobs:
             MR_DART_DEFINES+=(--dart-define=MERGE_REQUEST_URL="$MERGE_REQUEST_URL")
           fi
           flutter build windows --release --build-name="$VERSION" --build-number="$BUILD_NUMBER" "${MR_DART_DEFINES[@]+"${MR_DART_DEFINES[@]}"}"
+          dart compile exe bin/devinorium_tui.dart -o build/devinorium-tui.exe
           if [ "${{ matrix.target }}" = "windows-arm64" ]; then
             WIN_ARCH=arm64
             OUT_ARCH=arm64
@@ -466,6 +473,7 @@ jobs:
             exit 1
           fi
           ../scripts/bundle-server.sh ../target/release/devinorium.exe "$RELEASE_DIR"
+          cp build/devinorium-tui.exe "$RELEASE_DIR/devinorium-tui.exe"
           powershell -NoProfile -Command \
             "Compress-Archive -Path '$(cygpath -w "$RELEASE_DIR")\\*' -DestinationPath '$(cygpath -w "$ARTIFACTS_DIR/devinorium-windows-$OUT_ARCH.zip")' -Force"
           ../scripts/build-windows-installer.sh "$RELEASE_DIR" "$VERSION" "$OUT_ARCH" \

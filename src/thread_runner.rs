@@ -614,6 +614,7 @@ impl std::fmt::Display for StartError {
 pub struct ThreadRunner {
     runs: Arc<Mutex<HashMap<String, Arc<RunState>>>>,
     lifecycle: broadcast::Sender<RunLifecycleEvent>,
+    run_events_clients: crate::client_presence::ClientPresence,
 }
 
 impl Default for ThreadRunner {
@@ -628,6 +629,7 @@ impl ThreadRunner {
         Self {
             runs: Arc::new(Mutex::new(HashMap::new())),
             lifecycle,
+            run_events_clients: crate::client_presence::ClientPresence::default(),
         }
     }
 
@@ -636,6 +638,18 @@ impl ThreadRunner {
     /// from `running_ids` and per-run snapshots.
     pub fn subscribe_lifecycle(&self) -> broadcast::Receiver<RunLifecycleEvent> {
         self.lifecycle.subscribe()
+    }
+
+    pub fn attach_run_events_client(&self) -> crate::client_presence::ClientPresenceGuard {
+        self.run_events_clients.attach()
+    }
+
+    pub fn run_events_client_count(&self) -> usize {
+        self.run_events_clients.count()
+    }
+
+    pub fn subscribe_run_events_clients(&self) -> tokio::sync::watch::Receiver<usize> {
+        self.run_events_clients.subscribe()
     }
 
     pub async fn get(&self, thread_id: &str) -> Option<Arc<RunState>> {

@@ -25,7 +25,7 @@ fi
 # ISCC resolves relative SourceDir paths against the .iss location, not the
 # caller's cwd, so the path must be absolute before cygpath converts it.
 RELEASE_DIR="$(cd "$RELEASE_DIR" && pwd)"
-for f in "$RELEASE_DIR/devinorium_frontend.exe" "$RELEASE_DIR/server/devinorium.exe"; do
+for f in "$RELEASE_DIR/devinorium_frontend.exe" "$RELEASE_DIR/devinorium-tui.exe" "$RELEASE_DIR/server/devinorium.exe"; do
   if [ ! -f "$f" ]; then
     echo "build-windows-installer: $RELEASE_DIR is missing $f" >&2
     exit 1
