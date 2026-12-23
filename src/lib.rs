@@ -30,6 +30,7 @@ pub mod satellite;
 pub mod security;
 pub mod shutdown;
 pub mod skills;
+pub mod speech;
 pub mod ssh;
 pub mod tailscale;
 pub mod terminal;
@@ -109,6 +110,7 @@ pub struct AppState {
     /// Live browser feeds keyed by thread id; entries carry the minted
     /// token browser-mcp posts back with plus the viewer broadcast.
     pub browser_feeds: browser_feed::Feeds,
+    pub speech: speech::SpeechService,
 }
 
 impl AppState {
@@ -233,6 +235,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(api::accounts::router())
         .merge(api::audit::router())
         .merge(api::settings::router())
+        .merge(api::speech::router())
         .merge(api::machines::router())
         .merge(api::federation::router())
         .merge(api::tailscale::router())

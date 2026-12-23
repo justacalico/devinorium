@@ -363,6 +363,67 @@ dev_dependencies:
   @override
   Future<List<McpServerConfig>> mcpServers() async => goldenMcpServers;
 
+  static const speechModelFixtures = [
+    SpeechModel(
+      id: 'handy-computer/parakeet-unified-en-0.6b-gguf',
+      revision: '7e948f21b7bdbac698d3318db9d350f1096f3b6c',
+      name: 'Parakeet Unified English 0.6B',
+      description: 'Best all-around choice for English dictation',
+      filename: 'parakeet-unified-en-0.6b-Q8_0.gguf',
+      size: 731357568,
+      sha256:
+          '4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795',
+      license: 'NVIDIA Open Model License',
+      languages: ['en'],
+      recommended: true,
+      supportsStreaming: true,
+      supportsLanguageDetection: false,
+      supportsTranslation: false,
+      state: 'installed',
+      selected: true,
+      downloadedBytes: 731357568,
+      totalBytes: 731357568,
+    ),
+    SpeechModel(
+      id: 'handy-computer/cohere-transcribe-2.0-nano-gguf',
+      revision: 'e964315c3683c5c767418452ccce0819f455ac11',
+      name: 'Cohere Transcribe 2 Nano',
+      description: 'Fast, accurate dictation in 14 languages',
+      filename: 'cohere-transcribe-2.0-nano-Q8_0.gguf',
+      size: 527797280,
+      sha256:
+          '2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89',
+      license: 'Apache 2.0',
+      languages: ['en', 'zh', 'fr', 'de'],
+      recommended: false,
+      supportsStreaming: false,
+      supportsLanguageDetection: true,
+      supportsTranslation: false,
+      state: 'downloadable',
+      selected: false,
+      downloadedBytes: 0,
+      totalBytes: 527797280,
+    ),
+  ];
+
+  @override
+  Future<SpeechModelsResponse> speechModels() async =>
+      const SpeechModelsResponse(
+        models: speechModelFixtures,
+        selectedModelId: 'handy-computer/parakeet-unified-en-0.6b-gguf',
+      );
+
+  @override
+  Future<SpeechSettings> speechSettings() async => const SpeechSettings(
+    language: 'auto',
+    removeFillers: true,
+    customVocabulary: ['Devinorium', 'GitLab'],
+  );
+
+  @override
+  Future<SpeechSettings> saveSpeechSettings(SpeechSettings settings) async =>
+      settings;
+
   @override
   Future<List<PluginInfo>> plugins({String? cwd}) async => const [
     PluginInfo(

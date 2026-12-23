@@ -29,7 +29,7 @@ Devinorium lets you use coding agents from a browser. The Rust backend handles a
 
 ## Quick start
 
-Prerequisites: Rust, the CLI for your chosen provider on PATH, and the Flutter SDK.
+Prerequisites: Rust, a C++ toolchain with CMake, the CLI for your chosen provider on PATH, and the Flutter SDK.
 For the Devin provider, authenticate with `devin login`; for OpenCode, authenticate with `opencode auth login`; for Codex, authenticate with `codex login`; for Grok Code, authenticate with `grok login`; for Gemini CLI, run `gemini` once to sign in with Google or set `GEMINI_API_KEY`.
 
 ```bash

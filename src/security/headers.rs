@@ -38,7 +38,7 @@ pub async fn security_headers(req: Request, next: Next) -> Response<axum::body::
     set_if_absent(
         headers,
         header::HeaderName::from_static("permissions-policy"),
-        "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+        "camera=(), microphone=(self), geolocation=(), payment=(), usb=()",
     );
     set_if_absent(
         headers,
