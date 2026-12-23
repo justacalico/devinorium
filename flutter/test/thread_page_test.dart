@@ -7,7 +7,6 @@ import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/views/elapsed_time_indicator.dart';
 import 'package:devinorium_frontend/views/thread_page.dart';
-import 'package:devinorium_frontend/widgets/provider_icons.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -156,6 +155,19 @@ class _FakeApiService extends ApiService {
   Future<void> stopThread(String id) => Future.value();
 }
 
+class _CatalogApi extends _FakeApiService {
+  _CatalogApi(this.catalogs);
+
+  final Map<String, List<ModelInfo>> catalogs;
+  final requestedProviders = <String?>[];
+
+  @override
+  Future<List<ModelInfo>> listModels({String? provider, String? nodeId}) {
+    requestedProviders.add(provider);
+    return Future.value(catalogs[provider] ?? const []);
+  }
+}
+
 /// _FakeApiService whose getThread blocks until [gate] completes, holding
 /// openThread in its in-flight window.
 class _BlockingApi extends _FakeApiService {
@@ -260,6 +272,51 @@ Widget _buildWithState(AppState state) => MaterialApp(
   ),
 );
 
+AppState _modelPickerState({
+  required ApiService api,
+  required List<ProviderInfo> providers,
+  required List<ModelInfo> models,
+  required String selectedProvider,
+  required String selectedModel,
+  bool providerLocked = false,
+  bool isOwner = true,
+}) {
+  SharedPreferences.setMockInitialValues({});
+  final state = AppState.test(
+    api: api,
+    user: User(
+      id: 1,
+      username: 'owner',
+      role: 'user',
+      totpEnabled: false,
+      isOwner: isOwner,
+      providerId: selectedProvider,
+      providerCommand: 'devin',
+    ),
+    providers: providers,
+    models: models,
+    selectedProvider: selectedProvider,
+    selectedModel: selectedModel,
+    activeThreadId: 't1',
+    activeThreadDetail: ThreadDetail(
+      thread: Thread(
+        id: 't1',
+        title: 'Test thread',
+        projectId: 1,
+        providerId: selectedProvider,
+        model: selectedModel,
+        permissionMode: 'normal',
+        devinSessionId: providerLocked ? 'session-1' : null,
+        createdAt: '',
+        updatedAt: '',
+      ),
+      messages: const [],
+    ),
+  );
+  state.setSelectedPermission('normal');
+  return state;
+}
+
 void main() {
   testWidgets(
     'Model picker and permission dropdown are disabled without a thread',
@@ -300,7 +357,7 @@ void main() {
 
       await tester.tap(modelSelector);
       await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsNothing);
+      expect(find.byKey(const Key('model_selector_popover')), findsNothing);
     },
   );
 
@@ -357,7 +414,7 @@ void main() {
 
       await tester.tap(modelSelector);
       await tester.pump();
-      expect(find.byType(Dialog), findsNothing);
+      expect(find.byKey(const Key('model_selector_popover')), findsNothing);
     },
   );
 
@@ -413,75 +470,86 @@ void main() {
 
       await tester.tap(modelSelector);
       await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.byKey(const Key('model_selector_popover')), findsOneWidget);
     },
   );
 
-  testWidgets(
-    'Model picker lists pricing and marks free models with a gift icon',
-    (tester) async {
-      final state = AppState.test(
-        user: User(
-          id: 1,
-          username: 'owner',
-          role: 'user',
-          totpEnabled: false,
-          isOwner: true,
-          providerId: 'devin-cli',
-          providerCommand: 'devin',
+  testWidgets('Model picker uses compact rows and focuses search', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      models: [
+        ModelInfo(
+          id: 'm1',
+          label: 'Free Model',
+          costTier: 'free',
+          family: 'test',
+          costSummary: 'Free',
         ),
-        providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
-        models: [
-          ModelInfo(
-            id: 'm1',
-            label: 'Free Model',
-            costTier: 'free',
-            family: 'test',
-            costSummary: 'Free',
-          ),
-          ModelInfo(
-            id: 'm2',
-            label: 'Paid Model',
-            costTier: 'high',
-            family: 'test',
-            costSummary: '\$5 / MTok In · \$25 / MTok Out',
-          ),
-        ],
-        selectedProvider: 'devin-cli',
-        activeThreadId: 't1',
-        activeThreadDetail: ThreadDetail(
-          thread: Thread(
-            id: 't1',
-            title: 'Test thread',
-            projectId: 1,
-            model: 'm1',
-            permissionMode: 'normal',
-            createdAt: '',
-            updatedAt: '',
-          ),
-          messages: const [],
+        ModelInfo(
+          id: 'm2',
+          label: 'Paid Model',
+          costTier: 'high',
+          family: 'test',
+          costSummary: '\$5 / MTok In · \$25 / MTok Out',
+          isNew: true,
         ),
-      );
-      state.setSelectedModel('m1');
-      state.setSelectedPermission('normal');
+      ],
+      selectedProvider: 'devin-cli',
+      activeThreadId: 't1',
+      activeThreadDetail: ThreadDetail(
+        thread: Thread(
+          id: 't1',
+          title: 'Test thread',
+          projectId: 1,
+          model: 'm1',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+        messages: const [],
+      ),
+    );
+    state.setSelectedModel('m1');
+    state.setSelectedPermission('normal');
 
-      await tester.pumpWidget(_buildWithState(state));
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('model_selector')));
-      await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget);
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+    final popover = find.byKey(const Key('model_selector_popover'));
+    expect(popover, findsOneWidget);
+    expect(tester.getSize(popover), const Size(360, 129));
 
-      // The free model gets a gift icon; the paid model does not.
-      expect(find.byIcon(Icons.card_giftcard), findsOneWidget);
-      // Paid pricing shows up next to the provider name.
-      expect(
-        find.text('Devin CLI · \$5 / MTok In · \$25 / MTok Out'),
-        findsOneWidget,
-      );
-      expect(find.text('Devin CLI · Free'), findsOneWidget);
-    },
-  );
+    expect(
+      find.descendant(of: popover, matching: find.text('Free Model')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: popover, matching: find.text('Paid Model')),
+      findsOneWidget,
+    );
+    expect(find.text('New'), findsOneWidget);
+    expect(find.byIcon(Icons.card_giftcard), findsNothing);
+    expect(find.textContaining('MTok'), findsNothing);
+
+    final searchField = find.descendant(
+      of: popover,
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(searchField).focusNode.hasFocus, isTrue);
+  });
 
   testWidgets(
     'Model picker greys out a provider whose CLI is missing on the host',
@@ -537,12 +605,12 @@ void main() {
 
       await tester.tap(find.byKey(const Key('model_selector')));
       await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.byKey(const Key('model_selector_popover')), findsOneWidget);
 
       // The missing provider stays listed but is dimmed and explains why.
       expect(
         find.descendant(
-          of: find.byType(Dialog),
+          of: find.byKey(const Key('model_selector_popover')),
           matching: find.byWidgetPredicate(
             (w) =>
                 w is Tooltip &&
@@ -553,7 +621,7 @@ void main() {
       );
       expect(
         find.descendant(
-          of: find.byType(Dialog),
+          of: find.byKey(const Key('model_selector_popover')),
           matching: find.byWidgetPredicate(
             (w) => w is Opacity && w.opacity == 0.5,
           ),
@@ -562,21 +630,17 @@ void main() {
       );
 
       // Tapping the greyed-out provider does not select it.
-      await tester.tap(
-        find.descendant(
-          of: find.byType(Dialog),
-          matching: find.byWidgetPredicate(
-            (w) => w is ProviderIcon && w.providerId == 'opencode',
-          ),
-        ),
-      );
+      final openCodeTab = find.byKey(const Key('model_provider_tab_opencode'));
+      await tester.ensureVisible(openCodeTab);
+      await tester.pumpAndSettle();
+      await tester.tap(openCodeTab);
       await tester.pumpAndSettle();
       expect(state.selectedProvider, 'devin-cli');
-      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.byKey(const Key('model_selector_popover')), findsOneWidget);
     },
   );
 
-  testWidgets('Model picker distinguishes multiple instances of one driver', (
+  testWidgets('Provider tabs browse without committing the thread provider', (
     tester,
   ) async {
     final state = AppState.test(
@@ -629,12 +693,588 @@ void main() {
     await tester.tap(find.byKey(const Key('model_selector')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Devin Work'), findsWidgets);
-    expect(find.text('Devin Personal'), findsOneWidget);
+    expect(find.text('Devin Work'), findsNothing);
+    expect(find.text('Devin Personal'), findsNothing);
+    expect(find.text('DW'), findsWidgets);
+    expect(find.text('DP'), findsOneWidget);
 
-    await tester.tap(find.text('Devin Personal'));
+    final personalTab = find.byKey(
+      const Key('model_provider_tab_devin-personal'),
+    );
+    await tester.ensureVisible(personalTab);
+    await tester.pumpAndSettle();
+    await tester.tap(personalTab);
+    await tester.pumpAndSettle();
+    expect(state.selectedProvider, 'devin-work');
+  });
+
+  testWidgets('Same-driver badges disambiguate shared initials', (
+    tester,
+  ) async {
+    final api = _CatalogApi({
+      'job-owen': [
+        ModelInfo(id: 'm1', label: 'Work Model', costTier: 'free', family: 'f'),
+      ],
+      'job-angel': [
+        ModelInfo(
+          id: 'm2',
+          label: 'Other Model',
+          costTier: 'free',
+          family: 'f',
+        ),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [
+        ProviderInfo(
+          id: 'job-owen',
+          name: 'Job Harness Owen',
+          driver: 'devin',
+          displayName: 'Job Harness Owen',
+        ),
+        ProviderInfo(
+          id: 'job-angel',
+          name: 'Job Harness Angel',
+          driver: 'devin',
+          displayName: 'Job Harness Angel',
+        ),
+      ],
+      models: api.catalogs['job-owen']!,
+      selectedProvider: 'job-owen',
+      selectedModel: 'm1',
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    final owenTab = find.byKey(const Key('model_provider_tab_job-owen'));
+    final angelTab = find.byKey(const Key('model_provider_tab_job-angel'));
+    expect(
+      find.descendant(of: owenTab, matching: find.text('OW')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: angelTab, matching: find.text('AN')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Provider initials keep inner apostrophes and camel humps', (
+    tester,
+  ) async {
+    final api = _CatalogApi({
+      'theos': [
+        ModelInfo(id: 'm1', label: 'Work Model', costTier: 'free', family: 'f'),
+      ],
+      'prox': [
+        ModelInfo(id: 'm2', label: 'Prox Model', costTier: 'free', family: 'f'),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [
+        ProviderInfo(
+          id: 'theos',
+          name: 'Theo’s Codex',
+          driver: 'devin',
+          displayName: 'Theo’s Codex',
+        ),
+        ProviderInfo(
+          id: 'prox',
+          name: 'ClaudeProx',
+          driver: 'devin',
+          displayName: 'ClaudeProx',
+        ),
+      ],
+      models: api.catalogs['theos']!,
+      selectedProvider: 'theos',
+      selectedModel: 'm1',
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model_provider_tab_theos')),
+        matching: find.text('TC'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model_provider_tab_prox')),
+        matching: find.text('CP'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Selecting a model commits its provider', (tester) async {
+    final api = _CatalogApi({
+      'devin-work': [
+        ModelInfo(id: 'm1', label: 'Work Model', costTier: 'free', family: 'f'),
+      ],
+      'devin-personal': [
+        ModelInfo(
+          id: 'm2',
+          label: 'Personal Model',
+          costTier: 'free',
+          family: 'f',
+        ),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [
+        ProviderInfo(id: 'devin-work', name: 'Devin Work', driver: 'devin'),
+        ProviderInfo(
+          id: 'devin-personal',
+          name: 'Devin Personal',
+          driver: 'devin',
+        ),
+      ],
+      models: api.catalogs['devin-work']!,
+      selectedProvider: 'devin-work',
+      selectedModel: 'm1',
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    final personalTab = find.byKey(
+      const Key('model_provider_tab_devin-personal'),
+    );
+    await tester.ensureVisible(personalTab);
+    await tester.pumpAndSettle();
+    await tester.tap(personalTab);
+    await tester.pumpAndSettle();
+    expect(state.selectedProvider, 'devin-work');
+    expect(find.text('Personal Model'), findsOneWidget);
+
+    await tester.tap(find.text('Personal Model'));
     await tester.pumpAndSettle();
     expect(state.selectedProvider, 'devin-personal');
+    expect(state.selectedModel, 'm2');
+    expect(find.byKey(const Key('model_selector_popover')), findsNothing);
+  });
+
+  testWidgets('Model search spans every provider catalog', (tester) async {
+    final api = _CatalogApi({
+      'devin-cli': [
+        ModelInfo(id: 'm1', label: 'SWE', costTier: 'free', family: 'f'),
+        ModelInfo(id: 'm3', label: 'Local', costTier: 'free', family: 'f'),
+      ],
+      'codex': [
+        ModelInfo(id: 'm2', label: 'GPT Terra', costTier: 'free', family: 'f'),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI'),
+        ProviderInfo(id: 'codex', name: 'Codex'),
+      ],
+      models: api.catalogs['devin-cli']!,
+      selectedProvider: 'devin-cli',
+      selectedModel: 'm1',
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    final popover = find.byKey(const Key('model_selector_popover'));
+    expect(tester.getSize(popover), const Size(360, 129));
+    await tester.enterText(
+      find.descendant(of: popover, matching: find.byType(EditableText)),
+      'terra',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('GPT Terra'), findsOneWidget);
+    expect(find.byKey(const Key('model_provider_tab_codex')), findsNothing);
+    expect(tester.getSize(popover), const Size(360, 129));
+
+    await tester.tap(find.byKey(const ValueKey('codex:m2')));
+    await tester.pumpAndSettle();
+    expect(state.selectedProvider, 'codex');
+    expect(state.selectedModel, 'm2');
+  });
+
+  testWidgets('Model search ranks fuzzy and favorite matches', (tester) async {
+    final api = _CatalogApi({
+      'devin-cli': [
+        ModelInfo(
+          id: 'alpha1',
+          label: 'Alpha One',
+          costTier: 'free',
+          family: 'f',
+        ),
+        ModelInfo(id: 'swe', label: 'SWE', costTier: 'free', family: 'f'),
+      ],
+      'codex': [
+        ModelInfo(
+          id: 'alpha2',
+          label: 'Alpha Two',
+          costTier: 'free',
+          family: 'f',
+        ),
+        ModelInfo(id: 'gpt', label: 'GPT Terra', costTier: 'free', family: 'f'),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [
+        ProviderInfo(id: 'devin-cli', name: 'Devin CLI'),
+        ProviderInfo(id: 'codex', name: 'Codex'),
+      ],
+      models: api.catalogs['devin-cli']!,
+      selectedProvider: 'devin-cli',
+      selectedModel: 'alpha1',
+    );
+    state.toggleFavoriteModel('codex', 'alpha2');
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    final search = find.descendant(
+      of: find.byKey(const Key('model_selector_popover')),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(search, 'gtr');
+    await tester.pumpAndSettle();
+    expect(find.text('GPT Terra'), findsOneWidget);
+    expect(find.text('SWE'), findsNothing);
+
+    await tester.enterText(search, 'alpha');
+    await tester.pumpAndSettle();
+    final first = tester.getTopLeft(find.byKey(const ValueKey('codex:alpha2')));
+    final second = tester.getTopLeft(
+      find.byKey(const ValueKey('devin-cli:alpha1')),
+    );
+    expect(first.dy, lessThan(second.dy));
+  });
+
+  testWidgets('Favorites open by default when a favorite is pickable', (
+    tester,
+  ) async {
+    final api = _CatalogApi({
+      'devin-cli': [
+        ModelInfo(id: 'm1', label: 'First', costTier: 'free', family: 'f'),
+        ModelInfo(id: 'm2', label: 'Second', costTier: 'free', family: 'f'),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      models: api.catalogs['devin-cli']!,
+      selectedProvider: 'devin-cli',
+      selectedModel: 'm1',
+    );
+    state.toggleFavoriteModel('devin-cli', 'm2');
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    final popover = find.byKey(const Key('model_selector_popover'));
+    expect(
+      find.descendant(of: popover, matching: find.text('Second')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: popover, matching: find.text('First')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('Model search folds latin accents', (tester) async {
+    final api = _CatalogApi({
+      'devin-cli': [
+        ModelInfo(id: 'm1', label: 'Sølveský', costTier: 'free', family: 'f'),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      models: api.catalogs['devin-cli']!,
+      selectedProvider: 'devin-cli',
+      selectedModel: 'm1',
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const Key('model_selector_popover')),
+        matching: find.byType(EditableText),
+      ),
+      'solvesky',
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model_selector_popover')),
+        matching: find.text('Sølveský'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('A locked provider opens its own tab instead of favorites', (
+    tester,
+  ) async {
+    final api = _CatalogApi({
+      'devin-work': [
+        ModelInfo(id: 'm1', label: 'Work Model', costTier: 'free', family: 'f'),
+      ],
+      'devin-personal': [
+        ModelInfo(
+          id: 'm2',
+          label: 'Personal Model',
+          costTier: 'free',
+          family: 'f',
+        ),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [
+        ProviderInfo(id: 'devin-work', name: 'Devin Work', driver: 'devin'),
+        ProviderInfo(
+          id: 'devin-personal',
+          name: 'Devin Personal',
+          driver: 'devin',
+        ),
+      ],
+      models: api.catalogs['devin-work']!,
+      selectedProvider: 'devin-work',
+      selectedModel: 'm1',
+      providerLocked: true,
+    );
+    state.toggleFavoriteModel('devin-personal', 'm2');
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    final popover = find.byKey(const Key('model_selector_popover'));
+    expect(
+      find.descendant(of: popover, matching: find.text('Work Model')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: popover, matching: find.text('Personal Model')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('Model favorites toggle without closing or selecting', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _CatalogApi({
+      'devin-cli': [
+        ModelInfo(id: 'm1', label: 'SWE', costTier: 'free', family: 'f'),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      models: api.catalogs['devin-cli']!,
+      selectedProvider: 'devin-cli',
+      selectedModel: 'm1',
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Add to favorites').first);
+    await tester.pumpAndSettle();
+
+    expect(state.isFavoriteModel('devin-cli', 'm1'), isTrue);
+    expect(state.selectedModel, 'm1');
+    expect(find.byKey(const Key('model_selector_popover')), findsOneWidget);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('devinorium_favorite_models'), ['devin-cli:m1']);
+
+    await tester.tap(find.byKey(const Key('model_provider_tab_favorites')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model_selector_popover')),
+        matching: find.text('SWE'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byTooltip('Remove from favorites').first);
+    await tester.pumpAndSettle();
+    expect(state.isFavoriteModel('devin-cli', 'm1'), isFalse);
+    expect(find.text('No favorites yet'), findsOneWidget);
+  });
+
+  testWidgets('Arrow keys and Enter choose a model', (tester) async {
+    final api = _CatalogApi({
+      'devin-cli': [
+        ModelInfo(id: 'm1', label: 'First', costTier: 'free', family: 'f'),
+        ModelInfo(id: 'm2', label: 'Second', costTier: 'free', family: 'f'),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      models: api.catalogs['devin-cli']!,
+      selectedProvider: 'devin-cli',
+      selectedModel: 'm1',
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(state.selectedModel, 'm2');
+    expect(find.byKey(const Key('model_selector_popover')), findsNothing);
+  });
+
+  testWidgets('Add provider action opens the provider editor', (tester) async {
+    final api = _CatalogApi({
+      'devin-cli': [
+        ModelInfo(id: 'm1', label: 'SWE', costTier: 'free', family: 'f'),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      models: api.catalogs['devin-cli']!,
+      selectedProvider: 'devin-cli',
+      selectedModel: 'm1',
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    final add = find.byKey(const Key('model_provider_add'));
+    expect(add, findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('model_selector_popover')), findsNothing);
+    expect(find.text('Add provider instance'), findsOneWidget);
+  });
+
+  testWidgets('Add provider action is owner-only', (tester) async {
+    final api = _CatalogApi({
+      'devin-cli': [
+        ModelInfo(id: 'm1', label: 'SWE', costTier: 'free', family: 'f'),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      models: api.catalogs['devin-cli']!,
+      selectedProvider: 'devin-cli',
+      selectedModel: 'm1',
+      isOwner: false,
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('model_provider_add')), findsNothing);
+  });
+
+  testWidgets('Keyboard focus moves between search and the provider rail', (
+    tester,
+  ) async {
+    final api = _CatalogApi({
+      'devin-work': [
+        ModelInfo(id: 'm1', label: 'Work Model', costTier: 'free', family: 'f'),
+      ],
+      'devin-personal': [
+        ModelInfo(
+          id: 'm2',
+          label: 'Personal Model',
+          costTier: 'free',
+          family: 'f',
+        ),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [
+        ProviderInfo(id: 'devin-work', name: 'Devin Work', driver: 'devin'),
+        ProviderInfo(
+          id: 'devin-personal',
+          name: 'Devin Personal',
+          driver: 'devin',
+        ),
+      ],
+      models: api.catalogs['devin-work']!,
+      selectedProvider: 'devin-work',
+      selectedModel: 'm1',
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+
+    final popover = find.byKey(const Key('model_selector_popover'));
+    final search = find.descendant(
+      of: popover,
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(search).focusNode.hasFocus, isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(tester.widget<EditableText>(search).focusNode.hasFocus, isFalse);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(state.selectedProvider, 'devin-work');
+    expect(
+      find.descendant(of: popover, matching: find.text('Personal Model')),
+      findsOneWidget,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(tester.widget<EditableText>(search).focusNode.hasFocus, isTrue);
   });
 
   testWidgets('A deleted historical provider is shown read-only', (
@@ -685,7 +1325,7 @@ void main() {
 
     await tester.tap(selector);
     await tester.pumpAndSettle();
-    expect(find.byType(Dialog), findsNothing);
+    expect(find.byKey(const Key('model_selector_popover')), findsNothing);
     final input = tester.widget<TextField>(
       find.byKey(const Key('composer_input')),
     );

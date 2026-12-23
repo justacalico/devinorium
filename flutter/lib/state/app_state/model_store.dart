@@ -4,6 +4,7 @@ const _selectedProviderKey = 'devinorium_selected_provider';
 const _selectedModelKey = 'devinorium_selected_model';
 const _selectedReasoningKey = 'devinorium_selected_reasoning';
 const _selectedPermissionKey = 'devinorium_selected_permission';
+const _favoriteModelsKey = 'devinorium_favorite_models';
 const _knownPermissionModes = {...permissionModeIds};
 
 mixin ModelStore on AppStateBase {
@@ -42,6 +43,7 @@ mixin ModelStore on AppStateBase {
   /// model switch does not refetch a provider once it is in here.
   @override
   final Map<String, List<ModelInfo>> _modelsByProvider = {};
+  final Set<String> _favoriteModelKeys = {};
   @override
   List<ModelInfo> get models => _models;
   @override
@@ -62,6 +64,84 @@ mixin ModelStore on AppStateBase {
   @override
   ProviderVersion? providerVersionFor(String providerId) =>
       _providerVersions[providerId];
+
+  String _favoriteKey(String providerId, String modelId) =>
+      '$providerId:$modelId';
+
+  @override
+  bool get hasFavoriteModels => _favoriteModelKeys.isNotEmpty;
+
+  @override
+  bool isFavoriteModel(String providerId, String modelId) =>
+      _favoriteModelKeys.contains(_favoriteKey(providerId, modelId));
+
+  @override
+  void toggleFavoriteModel(String providerId, String modelId) {
+    final key = _favoriteKey(providerId, modelId);
+    if (!_favoriteModelKeys.remove(key)) {
+      _favoriteModelKeys.add(key);
+    }
+    unawaited(_saveFavoriteModels());
+    notifyListeners();
+  }
+
+  Future<void> _saveFavoriteModels() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final keys = _favoriteModelKeys.toList()..sort();
+      await prefs.setStringList(_favoriteModelsKey, keys);
+    } catch (_) {}
+  }
+
+  @override
+  List<ModelInfo> modelsForProvider(String providerId) {
+    final nodeId = _activeProjectNodeId;
+    final key = _catalogKey(providerId, nodeId);
+    if (_modelsCatalogKey == key) return _models;
+    final selected = _activeStore?.selectedProvider ?? _selectedProvider;
+    if (providerId == selected) return _models;
+    final cached = _modelsByProvider[key];
+    if (cached != null) return cached;
+    return const [];
+  }
+
+  @override
+  Future<void> preloadModelCatalogs() async {
+    final nodeId = _activeProjectNodeId;
+    final generation = _serverSeq;
+    final requests = <Future<MapEntry<String, List<ModelInfo>>?>>[];
+    for (final provider in _providers) {
+      if (!provider.enabled) continue;
+      if (nodeId == null && !provider.isAvailable) continue;
+      final key = _catalogKey(provider.id, nodeId);
+      if (_modelsByProvider.containsKey(key) || _modelsCatalogKey == key) {
+        continue;
+      }
+      requests.add(() async {
+        try {
+          final models = await api.listModels(
+            provider: provider.id,
+            nodeId: nodeId,
+          );
+          return MapEntry(key, models);
+        } catch (_) {
+          return null;
+        }
+      }());
+    }
+    if (requests.isEmpty) return;
+    final results = await Future.wait(requests);
+    if (generation != _serverSeq || _isDisposed) return;
+    var changed = false;
+    for (final result in results) {
+      if (result == null || _modelsByProvider.containsKey(result.key)) {
+        continue;
+      }
+      _modelsByProvider[result.key] = result.value;
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
 
   /// Refresh the cached version info for one provider, or for every known
   /// provider when [providerId] is null. Failures keep the last known value
@@ -331,6 +411,9 @@ mixin ModelStore on AppStateBase {
       final model = prefs.getString(_selectedModelKey) ?? '';
       final reasoning = prefs.getString(_selectedReasoningKey) ?? '';
       final permission = prefs.getString(_selectedPermissionKey) ?? '';
+      _favoriteModelKeys
+        ..clear()
+        ..addAll(prefs.getStringList(_favoriteModelsKey) ?? const []);
       if (provider.isNotEmpty) _selectedProvider = provider;
       if (model.isNotEmpty) _selectedModel = model;
       if (reasoning.isNotEmpty) _selectedReasoning = reasoning;

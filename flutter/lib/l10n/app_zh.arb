@@ -340,10 +340,12 @@
       }
     }
   },
-  "searchModels": "搜索模型",
-  "noModelsMatch": "没有匹配的模型",
-  "free": "免费",
-  "promo": "促销",
+  "searchModels": "搜索模型…",
+  "noModelsFound": "未找到模型",
+  "favorites": "收藏",
+  "noFavoritesYet": "还没有收藏",
+  "addToFavorites": "添加到收藏",
+  "removeFromFavorites": "取消收藏",
   "newLabel": "新",
   "beta": "测试",
   "noModelSelected": "未选择模型",

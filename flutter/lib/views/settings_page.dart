@@ -70,6 +70,17 @@ Widget _sectionFor(SettingsTopic topic, AppState state) => switch (topic) {
   SettingsTopic.speech => _SpeechSection(state: state),
 };
 
+Future<void> showProviderInstanceDialog(
+  BuildContext context,
+  AppState state, {
+  ProviderInfo? instance,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (_) => _ProviderInstanceDialog(state: state, instance: instance),
+  );
+}
+
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 

@@ -1115,26 +1115,38 @@ abstract class AppLocalizations {
   /// No description provided for @searchModels.
   ///
   /// In en, this message translates to:
-  /// **'Search models'**
+  /// **'Search models...'**
   String get searchModels;
 
-  /// No description provided for @noModelsMatch.
+  /// No description provided for @noModelsFound.
   ///
   /// In en, this message translates to:
-  /// **'No models match'**
-  String get noModelsMatch;
+  /// **'No models found'**
+  String get noModelsFound;
 
-  /// No description provided for @free.
+  /// No description provided for @favorites.
   ///
   /// In en, this message translates to:
-  /// **'Free'**
-  String get free;
+  /// **'Favorites'**
+  String get favorites;
 
-  /// No description provided for @promo.
+  /// No description provided for @noFavoritesYet.
   ///
   /// In en, this message translates to:
-  /// **'Promo'**
-  String get promo;
+  /// **'No favorites yet'**
+  String get noFavoritesYet;
+
+  /// No description provided for @addToFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to favorites'**
+  String get addToFavorites;
+
+  /// No description provided for @removeFromFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favorites'**
+  String get removeFromFavorites;
 
   /// No description provided for @newLabel.
   ///
