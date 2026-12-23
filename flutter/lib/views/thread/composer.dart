@@ -116,6 +116,7 @@ class _ComposerState extends State<_Composer> {
   String? _lastThreadId;
   AppState? _appState;
   bool _wasSending = false;
+  VoiceInputController? _voiceController;
 
   ThreadStore? get _threadStore => context.read<ThreadStore?>();
 
@@ -163,6 +164,111 @@ class _ComposerState extends State<_Composer> {
     LogicalKeyboardKey.tab,
     shift: true,
   );
+
+  VoiceInputController _voice(AppState state) {
+    final existing = _voiceController;
+    if (existing != null) return existing;
+    final controller = VoiceInputController(
+      draftReader: () {
+        final value = widget.controller.value;
+        final text = value.text;
+        var selection = value.selection;
+        if (!selection.isValid || selection.start < 0 || selection.end < 0) {
+          selection = TextSelection.collapsed(offset: text.length);
+        }
+        final start = selection.start.clamp(0, text.length);
+        final end = selection.end.clamp(start, text.length);
+        final threadId = _threadStore?.threadId ?? state.activeThreadId;
+        return VoiceDraftSnapshot(
+          ownerKey: threadId ?? 'new-thread',
+          text: text,
+          selection: (start: start, end: end),
+        );
+      },
+      draftCommit: (text, selection) {
+        final start = selection.start.clamp(0, text.length);
+        final end = selection.end.clamp(start, text.length);
+        widget.controller.value = TextEditingValue(
+          text: text,
+          selection: TextSelection(baseOffset: start, extentOffset: end),
+        );
+        _updateComposerFromText(text, state);
+      },
+      createTranscriber: (draft) async {
+        final api = state.api;
+        final uri = await api.voiceWebSocketUri();
+        final token = await api.terminalToken;
+        var speechSettings = const SpeechSettings();
+        try {
+          speechSettings = await api.speechSettings();
+        } catch (_) {}
+        return VoiceSocketTranscriber.connect(
+          uri: uri,
+          token: token,
+          language: speechSettings.language,
+          removeFillers: speechSettings.removeFillers,
+          vocabulary: speechSettings.customVocabulary,
+          draftText: draft.text,
+          draftSelectionStart: draft.selection.start,
+          draftSelectionEnd: draft.selection.end,
+        );
+      },
+    );
+    _voiceController = controller;
+    return controller;
+  }
+
+  Future<void> _toggleDictation(AppState state) async {
+    final voice = _voice(state);
+    switch (voice.state.phase) {
+      case VoiceInputPhase.recording:
+        unawaited(voice.stop());
+        return;
+      case VoiceInputPhase.preparing:
+      case VoiceInputPhase.transcribing:
+      case VoiceInputPhase.postProcessing:
+        unawaited(voice.cancel());
+        return;
+      case VoiceInputPhase.idle:
+      case VoiceInputPhase.error:
+        break;
+    }
+
+    final l = l10n(context);
+    try {
+      var status = await state.api.speechStatus();
+      if (!mounted) return;
+      if (!status.ready && state.isOwner) {
+        await SpeechModelDownloadDialog.show(context, state.api);
+        if (!mounted) return;
+        status = await state.api.speechStatus();
+      }
+      if (!mounted) return;
+      if (!status.ready) {
+        voice.reportError(
+          l.noSpeechModelInstalled,
+          code: 'model-missing',
+          action: state.isOwner ? 'settings' : null,
+        );
+        return;
+      }
+      if (status.busy) {
+        voice.reportError(
+          l.anotherVoiceRecordingActive,
+          code: 'already-recording',
+          action: 'retry',
+        );
+        return;
+      }
+      unawaited(voice.start());
+    } catch (_) {
+      voice.reportError(
+        l.couldNotTranscribe,
+        code: 'unavailable',
+        action: 'retry',
+      );
+    }
+  }
 
   Future<void> _handlePaste() async {
     final state = context.read<AppState>();
@@ -538,6 +644,7 @@ class _ComposerState extends State<_Composer> {
     widget.controller.removeListener(_onControllerChanged);
     _focusNode.dispose();
     _attachmentsScroll.dispose();
+    _voiceController?.dispose();
     super.dispose();
   }
 
@@ -557,7 +664,8 @@ class _ComposerState extends State<_Composer> {
             (store?.threadReferences ?? state.threadReferences).isNotEmpty ||
             _machineRefsFor(state).isNotEmpty) &&
         !_sendingFor(state) &&
-        !_sendPendingFor(state)) {
+        !_sendPendingFor(state) &&
+        !(_voiceController?.state.busy ?? false)) {
       widget.controller.clear();
       state.sendMessage(threadStore: _threadStore);
     }
@@ -569,6 +677,23 @@ class _ComposerState extends State<_Composer> {
       prompt = stripAskPrefix(prompt);
     }
     return prompt;
+  }
+
+  String _voiceErrorText(AppLocalizations l, VoiceInputState voice) {
+    switch (voice.errorCode) {
+      case 'microphone-blocked':
+        return l.microphonePermissionRequired;
+      case 'already-recording':
+        return l.anotherVoiceRecordingActive;
+      case 'no-speech':
+        return l.noSpeechRecognized;
+      case 'draft-changed':
+        return l.draftChangedWhileDictating;
+      case 'transcription-failed':
+        return l.couldNotTranscribe;
+      default:
+        return voice.error ?? l.couldNotTranscribe;
+    }
   }
 
   void _cycleComposerMode(AppState state) {
@@ -1026,6 +1151,23 @@ class _ComposerState extends State<_Composer> {
                                 ),
                               ),
                             ),
+                          _ComposerVoiceFeedback(
+                            voice: _voice(state),
+                            errorText: (current) => _voiceErrorText(l, current),
+                            onAction: (action) {
+                              if (action == 'settings') {
+                                final speechIndex = settingsTopicOrder(
+                                  state.isOwner,
+                                ).indexOf(SettingsTopic.speech);
+                                if (speechIndex >= 0) {
+                                  state.setSettingsTopicIndex(speechIndex);
+                                }
+                                state.setPage(MainPage.settings);
+                              } else {
+                                unawaited(_toggleDictation(state));
+                              }
+                            },
+                          ),
                           CallbackShortcuts(
                             bindings: {
                               _pasteShortcut: () {
@@ -1089,6 +1231,18 @@ class _ComposerState extends State<_Composer> {
                                   LogicalKeyboardKey.escape,
                                 ): _dismissSkillPicker,
                               },
+                              if (_machineQuery == null && _skillQuery == null)
+                                const SingleActivator(
+                                  LogicalKeyboardKey.escape,
+                                ): () {
+                                  final voice = _voiceController;
+                                  if (voice != null &&
+                                      (voice.state.busy ||
+                                          voice.state.phase ==
+                                              VoiceInputPhase.error)) {
+                                    unawaited(voice.cancel());
+                                  }
+                                },
                             },
                             child: TextField(
                               key: const Key('composer_input'),
@@ -1241,43 +1395,59 @@ class _ComposerState extends State<_Composer> {
                                   },
                                 ),
                               ),
-                              IconButton.filled(
-                                style: isSending
-                                    ? IconButton.styleFrom(
-                                        backgroundColor:
-                                            theme.colorScheme.error,
-                                        foregroundColor:
-                                            theme.colorScheme.onError,
-                                      )
-                                    : null,
-                                tooltip: isSending
-                                    ? l10n(context).stopGenerating
-                                    : l10n(context).send,
-                                icon: isSending
-                                    ? const Icon(Icons.stop, size: 18)
-                                    : const Icon(Icons.send, size: 18),
-                                onPressed:
-                                    hasStore && (isSending || !missingProvider)
-                                    ? () {
-                                        if (isSending) {
-                                          state.stopThread(
-                                            threadStore: _threadStore,
-                                          );
-                                        } else if ((_effectivePrompt(
-                                              state,
-                                            ).isNotEmpty ||
-                                            model.pathRefs.isNotEmpty ||
-                                            model.threadReferences.isNotEmpty ||
-                                            model
-                                                .machineReferences
-                                                .isNotEmpty)) {
-                                          widget.controller.clear();
-                                          state.sendMessage(
-                                            threadStore: _threadStore,
-                                          );
-                                        }
-                                      }
-                                    : null,
+                              _ComposerMicButton(
+                                voice: _voice(state),
+                                enabled: interactive,
+                                onPressed: () =>
+                                    unawaited(_toggleDictation(state)),
+                              ),
+                              ListenableBuilder(
+                                listenable: _voice(state),
+                                builder: (context, _) {
+                                  final voiceBusy = _voice(state).state.busy;
+                                  return IconButton.filled(
+                                    style: isSending
+                                        ? IconButton.styleFrom(
+                                            backgroundColor:
+                                                theme.colorScheme.error,
+                                            foregroundColor:
+                                                theme.colorScheme.onError,
+                                          )
+                                        : null,
+                                    tooltip: isSending
+                                        ? l10n(context).stopGenerating
+                                        : l10n(context).send,
+                                    icon: isSending
+                                        ? const Icon(Icons.stop, size: 18)
+                                        : const Icon(Icons.send, size: 18),
+                                    onPressed:
+                                        hasStore &&
+                                            (isSending || !missingProvider)
+                                        ? () {
+                                            if (isSending) {
+                                              state.stopThread(
+                                                threadStore: _threadStore,
+                                              );
+                                            } else if (!voiceBusy &&
+                                                (_effectivePrompt(
+                                                      state,
+                                                    ).isNotEmpty ||
+                                                    model.pathRefs.isNotEmpty ||
+                                                    model
+                                                        .threadReferences
+                                                        .isNotEmpty ||
+                                                    model
+                                                        .machineReferences
+                                                        .isNotEmpty)) {
+                                              widget.controller.clear();
+                                              state.sendMessage(
+                                                threadStore: _threadStore,
+                                              );
+                                            }
+                                          }
+                                        : null,
+                                  );
+                                },
                               ),
                             ],
                           ),

@@ -28,6 +28,12 @@ COPY scripts/build-flutter.sh scripts/build-flutter.sh
 RUN bash scripts/build-flutter.sh
 
 FROM rust:1.88-slim-bookworm AS backend
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        cmake \
+        g++ \
+        make \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY src/ src/
@@ -42,6 +48,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         git \
+        libstdc++6 \
         openssh-client \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --create-home --shell /usr/sbin/nologin devinorium

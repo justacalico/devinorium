@@ -4549,6 +4549,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Separate values with commas'**
   String get commaSeparatedHint;
+
+  /// No description provided for @speechDictation.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice input'**
+  String get speechDictation;
+
+  /// No description provided for @startDictation.
+  ///
+  /// In en, this message translates to:
+  /// **'Start voice input'**
+  String get startDictation;
+
+  /// No description provided for @stopDictation.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop and transcribe'**
+  String get stopDictation;
+
+  /// No description provided for @cancelDictation.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel voice input'**
+  String get cancelDictation;
+
+  /// No description provided for @preparingVoiceInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing voice input'**
+  String get preparingVoiceInput;
+
+  /// No description provided for @dictating.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording'**
+  String get dictating;
+
+  /// No description provided for @transcribing.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcribing'**
+  String get transcribing;
+
+  /// No description provided for @cleaningUpTranscript.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleaning up transcript'**
+  String get cleaningUpTranscript;
+
+  /// No description provided for @downloadSpeechModelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Download a speech model'**
+  String get downloadSpeechModelTitle;
+
+  /// No description provided for @downloadSpeechModelBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice input runs on the server. Download a model once before dictating.'**
+  String get downloadSpeechModelBody;
+
+  /// No description provided for @noSpeechModelInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'No speech model is installed on the server.'**
+  String get noSpeechModelInstalled;
+
+  /// No description provided for @speechModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech model'**
+  String get speechModel;
+
+  /// No description provided for @speechModelSettingsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the server-side model and transcription behavior used for voice input.'**
+  String get speechModelSettingsDescription;
+
+  /// No description provided for @download.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get download;
+
+  /// No description provided for @downloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading'**
+  String get downloading;
+
+  /// No description provided for @verifyingDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying download'**
+  String get verifyingDownload;
+
+  /// No description provided for @installed.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed'**
+  String get installed;
+
+  /// No description provided for @select.
+  ///
+  /// In en, this message translates to:
+  /// **'Select'**
+  String get select;
+
+  /// No description provided for @speechLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Dictation language'**
+  String get speechLanguage;
+
+  /// No description provided for @speechLanguageAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get speechLanguageAuto;
+
+  /// No description provided for @removeFillerWords.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove filler words'**
+  String get removeFillerWords;
+
+  /// No description provided for @removeFillerWordsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove hesitation sounds such as um and uh from final transcripts.'**
+  String get removeFillerWordsHint;
+
+  /// No description provided for @customVocabulary.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom vocabulary'**
+  String get customVocabulary;
+
+  /// No description provided for @customVocabularyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Comma-separated names and terms the transcription model should recognize.'**
+  String get customVocabularyHint;
+
+  /// No description provided for @cleanupTranscriptsWithAi.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean up transcripts with AI'**
+  String get cleanupTranscriptsWithAi;
+
+  /// No description provided for @cleanupTranscriptsWithAiHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses your configured agent to fix punctuation and obvious recognition errors before insertion.'**
+  String get cleanupTranscriptsWithAiHint;
+
+  /// No description provided for @microphonePermissionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone access is required for voice input.'**
+  String get microphonePermissionRequired;
+
+  /// No description provided for @anotherVoiceRecordingActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Another voice recording is already active.'**
+  String get anotherVoiceRecordingActive;
+
+  /// No description provided for @noSpeechRecognized.
+  ///
+  /// In en, this message translates to:
+  /// **'No speech was recognized.'**
+  String get noSpeechRecognized;
+
+  /// No description provided for @draftChangedWhileDictating.
+  ///
+  /// In en, this message translates to:
+  /// **'The draft changed while voice input was running. The transcript was not added.'**
+  String get draftChangedWhileDictating;
+
+  /// No description provided for @couldNotTranscribe.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not transcribe this recording.'**
+  String get couldNotTranscribe;
+
+  /// No description provided for @modelSizeGigabytes.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} GB'**
+  String modelSizeGigabytes(Object size);
+
+  /// No description provided for @speechModelDownloadedAutomaticallySelected.
+  ///
+  /// In en, this message translates to:
+  /// **'The first downloaded model is selected automatically.'**
+  String get speechModelDownloadedAutomaticallySelected;
+
+  /// No description provided for @speechLanguages.
+  ///
+  /// In en, this message translates to:
+  /// **'Languages'**
+  String get speechLanguages;
+
+  /// No description provided for @speechStreaming.
+  ///
+  /// In en, this message translates to:
+  /// **'Streaming'**
+  String get speechStreaming;
+
+  /// No description provided for @speechBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch transcription'**
+  String get speechBatch;
 }
 
 class _AppLocalizationsDelegate

@@ -18,6 +18,7 @@ export 'provider.dart';
 export 'rate_limit.dart';
 export 'reasoning_effort.dart';
 export 'server_update.dart';
+export 'speech.dart';
 export 'tailscale.dart';
 export 'thread.dart';
 export 'totp.dart';

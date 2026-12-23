@@ -106,6 +106,11 @@ async fn make_app_on(dev_mode: bool, host: &str) -> (axum::Router, db::Db) {
             std::collections::HashMap::new(),
         )),
         rate_limiter: devinorium::security::RateLimiter::new(500, 2.0),
+        speech: devinorium::speech::SpeechService::production(
+            &cfg,
+            database.clone(),
+            reqwest::Client::new(),
+        ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
     };
     (devinorium::build_app(state), database)

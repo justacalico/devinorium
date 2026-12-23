@@ -1067,6 +1067,69 @@ class ApiService {
     await _client.uploadMultipart('/api/files', fields, files);
   }
 
+  // ---- Speech dictation ----
+
+  Future<SpeechModelsResponse> speechModels() async {
+    final j = await _client
+        .get('/api/speech/models')
+        .timeout(_requestTimeout, onTimeout: _timedOut);
+    return SpeechModelsResponse.fromJson(j);
+  }
+
+  Future<SpeechStatus> speechStatus() async {
+    final j = await _client
+        .get('/api/speech/status')
+        .timeout(_requestTimeout, onTimeout: _timedOut);
+    return SpeechStatus.fromJson(j);
+  }
+
+  Future<SpeechModelsResponse> downloadSpeechModel(String id) async {
+    final j = await _client.post(
+      '/api/speech/models/${Uri.encodeComponent(id)}/download',
+      {},
+    );
+    return SpeechModelsResponse.fromJson(j);
+  }
+
+  Future<SpeechModelsResponse> cancelSpeechModelDownload(String id) async {
+    final j = await _client.post(
+      '/api/speech/models/${Uri.encodeComponent(id)}/download/cancel',
+      {},
+    );
+    return SpeechModelsResponse.fromJson(j);
+  }
+
+  Future<SpeechModelsResponse> selectSpeechModel(String id) async {
+    final j = await _client.post(
+      '/api/speech/models/${Uri.encodeComponent(id)}/select',
+      {},
+    );
+    return SpeechModelsResponse.fromJson(j);
+  }
+
+  Future<SpeechModelsResponse> deleteSpeechModel(String id) async {
+    final j = await _client.delete(
+      '/api/speech/models/${Uri.encodeComponent(id)}',
+    );
+    return SpeechModelsResponse.fromJson(j);
+  }
+
+  Future<SpeechSettings> speechSettings() async {
+    final j = await _client
+        .get('/api/speech/settings')
+        .timeout(_requestTimeout, onTimeout: _timedOut);
+    return SpeechSettings.fromJson(j);
+  }
+
+  Future<SpeechSettings> saveSpeechSettings(SpeechSettings settings) async {
+    final j = await _client.put('/api/speech/settings', settings.toJson());
+    return SpeechSettings.fromJson(j);
+  }
+
+  Future<Uri> voiceWebSocketUri() async {
+    return _webSocketUri('/ws/voice');
+  }
+
   // ---- Users ----
 
   Future<List<User>> listUsers() async {
