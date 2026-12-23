@@ -2580,4 +2580,124 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commaSeparatedHint => 'Separate values with commas';
+
+  @override
+  String get speechDictation => 'Voice input';
+
+  @override
+  String get startDictation => 'Start voice input';
+
+  @override
+  String get stopDictation => 'Stop and transcribe';
+
+  @override
+  String get cancelDictation => 'Cancel voice input';
+
+  @override
+  String get preparingVoiceInput => 'Preparing voice input';
+
+  @override
+  String get dictating => 'Recording';
+
+  @override
+  String get transcribing => 'Transcribing';
+
+  @override
+  String get cleaningUpTranscript => 'Cleaning up transcript';
+
+  @override
+  String get downloadSpeechModelTitle => 'Download a speech model';
+
+  @override
+  String get downloadSpeechModelBody =>
+      'Voice input runs on the server. Download a model once before dictating.';
+
+  @override
+  String get noSpeechModelInstalled =>
+      'No speech model is installed on the server.';
+
+  @override
+  String get speechModel => 'Speech model';
+
+  @override
+  String get speechModelSettingsDescription =>
+      'Choose the server-side model and transcription behavior used for voice input.';
+
+  @override
+  String get download => 'Download';
+
+  @override
+  String get downloading => 'Downloading';
+
+  @override
+  String get verifyingDownload => 'Verifying download';
+
+  @override
+  String get installed => 'Installed';
+
+  @override
+  String get select => 'Select';
+
+  @override
+  String get speechLanguage => 'Dictation language';
+
+  @override
+  String get speechLanguageAuto => 'Automatic';
+
+  @override
+  String get removeFillerWords => 'Remove filler words';
+
+  @override
+  String get removeFillerWordsHint =>
+      'Remove hesitation sounds such as um and uh from final transcripts.';
+
+  @override
+  String get customVocabulary => 'Custom vocabulary';
+
+  @override
+  String get customVocabularyHint =>
+      'Comma-separated names and terms the transcription model should recognize.';
+
+  @override
+  String get cleanupTranscriptsWithAi => 'Clean up transcripts with AI';
+
+  @override
+  String get cleanupTranscriptsWithAiHint =>
+      'Uses your configured agent to fix punctuation and obvious recognition errors before insertion.';
+
+  @override
+  String get microphonePermissionRequired =>
+      'Microphone access is required for voice input.';
+
+  @override
+  String get anotherVoiceRecordingActive =>
+      'Another voice recording is already active.';
+
+  @override
+  String get noSpeechRecognized => 'No speech was recognized.';
+
+  @override
+  String get draftChangedWhileDictating =>
+      'The draft changed while voice input was running. The transcript was not added.';
+
+  @override
+  String get couldNotTranscribe => 'Could not transcribe this recording.';
+
+  @override
+  String modelSizeGigabytes(Object size) {
+    return '$size GB';
+  }
+
+  @override
+  String get speechModelDownloadedAutomaticallySelected =>
+      'The first downloaded model is selected automatically.';
+
+  @override
+  String get speechLanguages => 'Languages';
+
+  @override
+  String get speechStreaming => 'Streaming';
+
+  @override
+  String get speechBatch => 'Batch transcription';
 }

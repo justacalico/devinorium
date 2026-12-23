@@ -17,6 +17,7 @@ enum SettingsTopic {
   servers,
   mcp,
   plugins,
+  speech,
 }
 
 /// Sidebar topic order; `git`, `manage` and `audit` are owner-only.
@@ -37,6 +38,7 @@ List<SettingsTopic> settingsTopicOrder(bool isOwner) {
     if (isOwner) SettingsTopic.audit,
     if (isOwner) SettingsTopic.mcp,
     if (isOwner) SettingsTopic.plugins,
+    if (isOwner) SettingsTopic.speech,
   ];
 }
 
@@ -108,6 +110,11 @@ List<({SettingsTopic topic, IconData icon, String label})> settingsTopics(
             topic: topic,
             icon: Icons.extension_outlined,
             label: l.plugins,
+          ),
+        SettingsTopic.speech => (
+            topic: topic,
+            icon: Icons.mic_none_outlined,
+            label: l.speechDictation,
           ),
       },
   ];

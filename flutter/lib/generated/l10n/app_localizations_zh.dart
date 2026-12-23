@@ -2458,4 +2458,114 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get commaSeparatedHint => '使用逗号分隔多个值';
+
+  @override
+  String get speechDictation => '语音输入';
+
+  @override
+  String get startDictation => '开始语音输入';
+
+  @override
+  String get stopDictation => '停止并转写';
+
+  @override
+  String get cancelDictation => '取消语音输入';
+
+  @override
+  String get preparingVoiceInput => '正在准备语音输入';
+
+  @override
+  String get dictating => '正在录音';
+
+  @override
+  String get transcribing => '正在转写';
+
+  @override
+  String get cleaningUpTranscript => '正在整理转写';
+
+  @override
+  String get downloadSpeechModelTitle => '下载语音模型';
+
+  @override
+  String get downloadSpeechModelBody => '语音输入在服务器上运行。开始听写前需要先下载一个模型。';
+
+  @override
+  String get noSpeechModelInstalled => '服务器尚未安装语音模型。';
+
+  @override
+  String get speechModel => '语音模型';
+
+  @override
+  String get speechModelSettingsDescription => '选择服务器端语音输入使用的模型和转写行为。';
+
+  @override
+  String get download => '下载';
+
+  @override
+  String get downloading => '正在下载';
+
+  @override
+  String get verifyingDownload => '正在校验下载';
+
+  @override
+  String get installed => '已安装';
+
+  @override
+  String get select => '选择';
+
+  @override
+  String get speechLanguage => '听写语言';
+
+  @override
+  String get speechLanguageAuto => '自动';
+
+  @override
+  String get removeFillerWords => '移除语气词';
+
+  @override
+  String get removeFillerWordsHint => '从最终转写中移除 um、uh 等犹豫词。';
+
+  @override
+  String get customVocabulary => '自定义词汇';
+
+  @override
+  String get customVocabularyHint => '用逗号分隔希望转写模型识别的名称和术语。';
+
+  @override
+  String get cleanupTranscriptsWithAi => '使用 AI 整理转写';
+
+  @override
+  String get cleanupTranscriptsWithAiHint => '插入前使用已配置的代理修正标点、大小写和明显识别错误。';
+
+  @override
+  String get microphonePermissionRequired => '语音输入需要麦克风权限。';
+
+  @override
+  String get anotherVoiceRecordingActive => '已有另一个录音正在进行。';
+
+  @override
+  String get noSpeechRecognized => '没有识别到语音。';
+
+  @override
+  String get draftChangedWhileDictating => '语音输入期间草稿已变化，未插入转写内容。';
+
+  @override
+  String get couldNotTranscribe => '无法转写这段录音。';
+
+  @override
+  String modelSizeGigabytes(Object size) {
+    return '$size GB';
+  }
+
+  @override
+  String get speechModelDownloadedAutomaticallySelected => '第一个下载完成的模型会自动选中。';
+
+  @override
+  String get speechLanguages => '语言';
+
+  @override
+  String get speechStreaming => '流式转写';
+
+  @override
+  String get speechBatch => '批量转写';
 }

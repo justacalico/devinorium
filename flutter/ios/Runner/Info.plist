@@ -76,7 +76,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Devinorium needs camera access so you can attach photos and videos you capture.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Devinorium needs microphone access when you attach a recorded video.</string>
+	<string>Devinorium needs microphone access for voice input and recorded video attachments.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Devinorium needs photo library access so you can attach photos and videos.</string>
 </dict>

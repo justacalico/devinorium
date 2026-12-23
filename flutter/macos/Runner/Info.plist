@@ -37,5 +37,7 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Devinorium needs to connect to the self-hosted server you configure.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Devinorium needs microphone access for voice input.</string>
 </dict>
 </plist>
