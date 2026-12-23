@@ -1,160 +1,119 @@
 # Devinorium
 
-A self-hosted web UI for AI coding agents.
-
-- Backend: Rust
-- Frontend: Flutter web
+Run coding agents, review their changes, and ship the result from one self-hosted app.
 
 <p align="center">
-  <img src="docs/images/running.png" width="100%" alt="Devinorium running" />
+  <img src="flutter/test/goldens/agents-conversation/dark-en.png" width="100%" alt="Devinorium agent conversation" />
 </p>
 
-<p align="center">
-  <img src="docs/images/mobile-3.png" width="30%" alt="Devinorium sidebar on mobile" />
-  <img src="docs/images/mobile-2.png" width="30%" alt="Devinorium thread view on mobile" />
-  <img src="docs/images/mobile-1.png" width="30%" alt="Devinorium code editor on mobile" />
+## What you can do
+
+- Run several agent threads across multiple projects.
+- Use Devin, OpenCode, Codex, Grok, or Gemini from the same interface.
+- Choose the provider, model, reasoning effort, and permission behavior for each thread.
+- Answer agent questions, approve permission requests, stop runs, and pick up finished work.
+- Edit files, inspect diffs, manage branches, and commit without leaving the app.
+- Keep terminals and agent-controlled browser sessions next to the conversation.
+- Review GitLab merge requests, GitHub pull requests, and issues, then hand follow-up work back to an agent.
+- Receive notifications when a run finishes, fails, stops, or needs input.
+- Install plugins for extra skills, slash commands, MCP tools, and lifecycle hooks.
+- Connect phones, tablets, desktops, and browsers to the same server.
+- Pair additional machines as execution nodes and choose where each project runs.
+
+<p>
+  <img src="flutter/test/goldens/editor-file/dark-en.png" width="49%" alt="Editor with agent panel" />
+  <img src="flutter/test/goldens/agents-git-panel/dark-en.png" width="49%" alt="Git panel" />
 </p>
 
-## What it is
+<p>
+  <img src="flutter/test/goldens/agents-terminal-grid/dark-en.png" width="66%" alt="Terminal grid" />
+  <img src="flutter/test/goldens/agents-narrow-sidebar/dark-en.png" width="24%" alt="Mobile layout" />
+</p>
 
-Devinorium lets you use coding agents from a browser. The Rust backend handles authentication, sessions, files, and provider calls; the provider layer is pluggable, so new backends can be added without touching the rest of the app.
+## Get started
 
-## Supported providers
-
-- [Devin CLI](https://devin.ai)
-- [OpenCode](https://opencode.ai)
-- [Codex CLI](https://github.com/openai/codex)
-- [Grok Code](https://grok.com)
-- [Gemini CLI](https://github.com/google-gemini/gemini-cli)
-
-## Quick start
-
-Prerequisites: Rust, a C++ toolchain with CMake, the CLI for your chosen provider on PATH, and the Flutter SDK.
-For the Devin provider, authenticate with `devin login`; for OpenCode, authenticate with `opencode auth login`; for Codex, authenticate with `codex login`; for Grok Code, authenticate with `grok login`; for Gemini CLI, run `gemini` once to sign in with Google or set `GEMINI_API_KEY`.
+### Run the server with Docker
 
 ```bash
 git clone https://gitlab.com/HttpAnimations/devinorium.git
 cd devinorium
 cp .env.example .env
-# Edit .env to set a real DEVINORIUM_BOOTSTRAP_PASSWORD.
-# If it is unset or left as the placeholder, no owner account is created and you cannot log in.
+```
 
-./scripts/build-flutter.sh   # requires Flutter SDK; builds into frontend/dist/
-cargo build --release          # embeds the freshly built frontend/dist/
-mkdir -p data                # creates a place to store the database
+Edit `.env` and set at least:
+
+- `DEVINORIUM_SESSION_KEY` — generate one with `openssl rand -base64 48`
+- `DEVINORIUM_BOOTSTRAP_PASSWORD` — the password for the first owner account
+
+Then start it:
+
+```bash
+docker compose up -d --build
+```
+
+Open `http://127.0.0.1:7878` and sign in with the bootstrap account.
+
+### Run without Docker
+
+Install Rust, CMake, a C++ compiler, Flutter, `git`, and the CLI for each agent provider you want to use. Then:
+
+```bash
+git clone https://gitlab.com/HttpAnimations/devinorium.git
+cd devinorium
+cp .env.example .env
+# Edit .env before continuing.
+
+./scripts/build-flutter.sh
+cargo build --release
 ./target/release/devinorium
 ```
 
-Then open `http://localhost:7878` and log in with the bootstrap credentials.
+The full configuration reference is in [`.env.example`](.env.example).
 
-For a throwaway instance that skips login entirely, run the backend with
-`--dev`.
+## Use an agent provider
 
-```bash
-cargo run -- --dev          # reachable from other machines on the network
-cargo run -- --dev --local  # loopback only
-cargo run -- --local        # same thing
-```
+Install and authenticate the provider CLI on the machine that will execute the work. If agents run on your main server, authenticate there. If they run on a paired machine, authenticate on that machine instead.
 
-## Configuration
+| Provider | Sign-in command |
+|---|---|
+| Devin | `devin login` |
+| OpenCode | `opencode auth login` |
+| Codex | `codex login` |
+| Grok Code | `grok login` |
+| Gemini CLI | Run `gemini` once, or set `GEMINI_API_KEY` |
 
-All configuration is via environment variables. See `.env.example` for the full list.
+After that, add a project in Devinorium and start a thread.
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `DEVINORIUM_HOST` | `127.0.0.1` | Bind address |
-| `DEVINORIUM_PORT` | `7878` | Listen port |
-| `DEVINORIUM_SESSION_KEY` | (ephemeral) | Secret for signing session cookies; set a long random value for persistence |
-| `DEVINORIUM_DB_URL` | `sqlite:data/devinorium.db?mode=rwc` | SQLite connection string |
-| `DEVINORIUM_BOOTSTRAP_USERNAME` | `owner` | First-run owner username |
-| `DEVINORIUM_BOOTSTRAP_PASSWORD` | (none) | First-run owner password; if unset, no owner is created |
-| `DEVINORIUM_DEFAULT_MODEL` | `glm-5-2` | Default model for new threads |
-| `DEVINORIUM_TRUST_PROXY` | `false` | Trust `X-Forwarded-For` behind a reverse proxy |
-| `DEVINORIUM_MAX_BODY_BYTES` | `16777216` | Max request body size in bytes |
-| `DEVINORIUM_SECURE_COOKIE` | `false` | Set the `Secure` cookie flag (enable over HTTPS) |
-| `DEVINORIUM_ALLOWED_ORIGIN` | (unset or empty) | Explicit allowed origin for CSRF checks |
-| `DEVINORIUM_PUSH_CONTACT` | `mailto:devinorium@localhost` | Contact URI in VAPID JWTs for Web Push. Set a real `mailto:` or `https:` address; some push providers reject sends without one |
-| `DEVINORIUM_LOCAL_TOKEN` | (unset) | Bundled desktop mode: requests bearing this token map onto the passwordless `local` owner account, and the process exits when stdin closes. Set automatically by the desktop app; not for normal servers |
-| `DEVINORIUM_SATELLITE` | `false` | Run as a stateless execution node: no database, no accounts, no UI. Prints a pairing code on startup for a hub to claim it |
-| `DEVINORIUM_NODE_NAME` | hostname | Display name a satellite advertises to the hub |
-| `DEVINORIUM_BROWSER_BINARY` | (auto-detect) | Chromium/Chrome binary for the agent web browser |
+## Run agents on other machines
 
-Federation lets one hub run agents on many machines: satellites print a
-pairing code on startup and the hub owner pairs by URL and code under
-Settings → Servers → Nodes. See [docs/federation.md](docs/federation.md).
-
-Tailscale serve is configured from the UI instead of env vars: Settings →
-Servers → Tailscale (owner only). See `docs/deployment.md` Option D.
-
-Database migrations run automatically on startup.
-
-## Desktop apps (Linux, macOS, Windows)
-
-Desktop builds bundle the `devinorium` server binary inside the app package
-(`server/` next to the app executable). On launch the app spawns it on a
-random loopback port with a fresh `DEVINORIUM_LOCAL_TOKEN`, so no login is
-needed and other user accounts on the machine cannot use the API. The server
-exits automatically when the app closes.
-
-Remote servers still work: use "Add server" in Settings → Servers to connect
-to a Devinorium instance running on another machine, and switch between it
-and the bundled "This device" server from the sidebar. Tailscale remote
-access is unavailable on the bundled server (it binds to loopback only), so
-the Tailscale card in Settings → Servers is greyed out there.
-
-Windows releases ship both an Inno Setup installer
-(`devinorium-windows-*-setup.exe`) and a portable zip. The installer defaults
-to a per-user install (no admin needed) and can also install for all users.
-
-For development, the bundled server is only found inside packaged builds. To
-run it under `flutter run`, point the app at a binary you built yourself:
+A normal Devinorium server can use additional machines as execution nodes. Start the same binary in satellite mode on the remote machine:
 
 ```bash
-cargo build --release
-flutter run --dart-define=DEVINORIUM_SERVER_BINARY="$PWD/target/release/devinorium"
+DEVINORIUM_SATELLITE=1 ./devinorium
 ```
 
-## Notifications
+It prints a pairing code. On the main server, open **Settings → Servers → Nodes**, enter the satellite address and code, and pair it. New projects can then run on that machine while accounts, history, and the interface stay on the main server.
 
-Notifications cover every thread, not just the open one: run completion,
-failure, stops, permission prompts, and agent questions all surface through
-the global run-events stream. Enable them under Settings → Personalization.
+See [docs/federation.md](docs/federation.md) for the complete setup.
 
-- **Foreground/backgrounded app**: local notifications via the OS
-  (`flutter_local_notifications` on Android and iOS, `notify-send` /
-  `osascript` / PowerShell on desktop, the Notifications API on web). On
-  Android 13+ the app requests `POST_NOTIFICATIONS` at runtime.
+## Desktop and mobile apps
 
-Set `DEVINORIUM_PUSH_CONTACT` to a real contact URI for reliable delivery.
+Desktop and mobile builds are available from [Releases](https://gitlab.com/HttpAnimations/devinorium/-/releases). Desktop builds include a local server, so they can be used without exposing a port. Every client can also connect to a remote Devinorium server from **Settings → Servers**.
 
-## Agent web browsing
+## Run it in production
 
-Agents can drive a headless Chromium on the machine that runs them, hub or
-satellite: navigate URLs, click, type, scroll, screenshot and read a text
-snapshot of the page. It is implemented as a builtin MCP server
-(`devinorium browser-mcp`, injected into the run's MCP list), so no client
-needs to be connected. Requires a Chrome/Chromium binary on the agent host;
-set `DEVINORIUM_BROWSER_BINARY` when it is not one of the usual names on PATH.
+Devinorium serves plain HTTP. Keep port `7878` private and put HTTPS in front of it with nginx, Cloudflare Tunnel, or Tailscale. Do not expose the port directly to the internet.
 
-## Plugins
+For a persistent Linux deployment, use the systemd service and hardening example in [docs/deployment.md](docs/deployment.md#6-run-as-a-systemd-service). The deployment guide also covers reverse proxies, tunnels, backups, updates, and Docker.
 
-Plugins are installable bundles, compatible with the Claude Code plugin
-layout, that add skills, slash commands, MCP servers, and lifecycle
-hooks. The owner installs them from a git URL or a local directory under
-Settings → Plugins; projects can also ship prompt-only plugins under
-`.devinorium/plugins`. See [docs/plugins.md](docs/plugins.md).
+## More documentation
 
-## Testing
-
-```bash
-cargo fmt -- --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-```
-
-## Deployment
-
-Devinorium serves HTTP only. For remote or public access, put it behind a reverse proxy or tunnel that terminates TLS. See [docs/deployment.md](docs/deployment.md) for detailed examples.
+- [Deployment and production setup](docs/deployment.md)
+- [Running agents on remote machines](docs/federation.md)
+- [Plugins](docs/plugins.md)
+- [Adding an agent provider](docs/providers.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
 ## License
 
