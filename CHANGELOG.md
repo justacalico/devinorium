@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.129.0 - 2026-12-23
+#### Features
+- 添加 GitLab Pages 着陆页 - (5b0584c) - HttpAnimations
+
+- - -
+
 ## v0.128.0 - 2026-12-23
 #### Features
 - 按 T3 Code 重新设计模型选择器 - (916da14) - Zhenxi
