@@ -29,6 +29,13 @@ ApiClient _clientFor(List<http.Response> responses) {
   var index = 0;
   return ApiClient.withClient(
     MockClient((req) async {
+      if (req.url.path == '/api/setup') {
+        return _json(200, {
+          'setup_required': false,
+          'setup_completed': true,
+          'needs_owner_account': false,
+        });
+      }
       if (index >= responses.length) {
         return _json(404, {'error': 'unexpected request to ${req.url.path}'});
       }
@@ -209,6 +216,35 @@ void main() {
   });
 
   group('Auth flow', () {
+    test('bootstrap opens first-run setup when no owner exists', () async {
+      SharedPreferences.setMockInitialValues({});
+      var userRequests = 0;
+      final client = ApiClient.withClient(
+        MockClient((req) async {
+          if (req.url.path == '/healthz') return _json(200, {'status': 'ok'});
+          if (req.url.path == '/api/setup') {
+            return _json(200, {
+              'setup_required': true,
+              'setup_completed': false,
+              'needs_owner_account': true,
+            });
+          }
+          if (req.url.path == '/api/auth/me') userRequests++;
+          return _json(404, {
+            'error': 'unexpected ${req.method} ${req.url.path}',
+          });
+        }),
+      );
+      final state = AppState(api: ApiService(client: client));
+
+      await state.bootstrap();
+
+      expect(state.dialog, DialogKind.setup);
+      expect(state.view, AppView.app);
+      expect(state.user, isNull);
+      expect(userRequests, 0);
+    });
+
     test('bootstrap sets user and loads projects', () async {
       final state = AppState(
         api: ApiService(

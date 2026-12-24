@@ -55,8 +55,6 @@ RUN apt-get update \
 COPY --from=backend /app/target/release/devinorium /usr/local/bin/devinorium
 USER devinorium
 WORKDIR /home/devinorium
-ENV DEVINORIUM_HOST=0.0.0.0 \
-    DEVINORIUM_PORT=7878
 EXPOSE 7878
 VOLUME ["/home/devinorium/data"]
-ENTRYPOINT ["devinorium"]
+ENTRYPOINT ["devinorium", "--data-dir", "/home/devinorium/data", "--host", "0.0.0.0", "--port", "7878"]

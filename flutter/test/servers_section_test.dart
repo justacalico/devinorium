@@ -28,6 +28,18 @@ class _FakeApiService extends ApiService {
   String applyResult = '0.78.0';
   Object? applyError;
   String? serverVersionResult;
+  Completer<ServerConfig>? serverConfigGate;
+  int serverConfigCalls = 0;
+  ServerConfig serverConfigResult = const ServerConfig(
+    host: '127.0.0.1',
+    port: 7878,
+    defaultModel: 'devin',
+    maxBodyBytes: 16777216,
+    browserBinaryPath: '/usr/bin/chromium',
+    pushContact: 'mailto:test@example.com',
+  );
+  Map<String, dynamic>? savedServerConfig;
+  bool serverConfigRestart = true;
   int updateCheckCalls = 0;
   int applyCalls = 0;
 
@@ -107,6 +119,20 @@ class _FakeApiService extends ApiService {
   }
 
   @override
+  Future<ServerConfig> serverConfig() async {
+    serverConfigCalls++;
+    final gate = serverConfigGate;
+    if (gate != null) return gate.future;
+    return serverConfigResult;
+  }
+
+  @override
+  Future<bool> saveServerConfig(Map<String, dynamic> body) async {
+    savedServerConfig = body;
+    return serverConfigRestart;
+  }
+
+  @override
   Future<String?> serverVersion() async => serverVersionResult;
 
   @override
@@ -140,6 +166,37 @@ Widget _buildWithState(AppState state) => MaterialApp(
 
 int _serversIndex(bool isOwner) =>
     settingsTopicOrder(isOwner).indexOf(SettingsTopic.servers);
+
+AppState _ownerState(_FakeApiService api) => AppState.test(
+  api: api,
+  user: User(
+    id: 1,
+    username: 'owner',
+    role: 'user',
+    totpEnabled: false,
+    isOwner: true,
+    providerId: 'devin-cli',
+    providerCommand: 'devin',
+  ),
+  settingsTopicIndex: _serversIndex(true),
+  serverVersion: '0.77.2',
+);
+
+Future<void> pumpSettings(
+  WidgetTester tester,
+  AppState state, {
+  bool settle = true,
+}) async {
+  tester.view.physicalSize = const Size(1100, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(_buildWithState(state));
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -540,28 +597,177 @@ void main() {
       expect(tooltip.message, longUrl);
     });
 
-    group('Server update card', () {
-      // Owners get an extra "manage" topic, so servers is index 7 for them.
-      AppState ownerState(_FakeApiService api) => AppState.test(
-        api: api,
-        user: User(
-          id: 1,
-          username: 'owner',
-          role: 'user',
-          totpEnabled: false,
-          isOwner: true,
-          providerId: 'devin-cli',
-          providerCommand: 'devin',
-        ),
-        settingsTopicIndex: _serversIndex(true),
-        serverVersion: '0.77.2',
-      );
-
+    group('Server configuration card', () {
       testWidgets('is hidden for non-owners', (tester) async {
         final state = buildState();
         addTearDown(state.dispose);
         await tester.pumpWidget(_buildWithState(state));
         await tester.pumpAndSettle();
+
+        expect(find.text('Server configuration'), findsNothing);
+        expect(find.byKey(const Key('server_config_save')), findsNothing);
+      });
+
+      testWidgets('loads and saves server settings', (tester) async {
+        final api = _FakeApiService();
+        final state = _ownerState(api);
+        addTearDown(state.dispose);
+        await pumpSettings(tester, state);
+
+        expect(find.text('Server configuration'), findsOneWidget);
+        expect(find.text('/usr/bin/chromium'), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const Key('server_config_host')),
+          '0.0.0.0',
+        );
+        await tester.enterText(
+          find.byKey(const Key('server_config_port')),
+          '9000',
+        );
+        await tester.enterText(
+          find.byKey(const Key('server_config_browser_binary')),
+          '',
+        );
+        await tester.tap(find.byKey(const Key('server_config_secure_cookie')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('server_config_save')));
+        await tester.pumpAndSettle();
+
+        expect(api.savedServerConfig, isNotNull);
+        expect(api.savedServerConfig!['host'], '0.0.0.0');
+        expect(api.savedServerConfig!['port'], 9000);
+        expect(api.savedServerConfig!['browser_binary_path'], isNull);
+        expect(api.savedServerConfig!['secure_cookie'], isTrue);
+        expect(api.savedServerConfig!['trust_proxy'], isFalse);
+        expect(
+          find.text(
+            'Server settings saved. Restart the server for network changes to take effect.',
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('is hidden on the bundled local server', (tester) async {
+        final api = _FakeApiService();
+        final multi = MultiServerState();
+        multi.addTestConnection(
+          ServerProfile(
+            id: 'local',
+            label: 'local',
+            baseUrl: 'http://127.0.0.1:7878',
+            token: 'token',
+            username: 'local',
+            createdAt: DateTime(2024),
+            isLocal: true,
+          ),
+          api,
+        );
+        final state = AppState.test(
+          multiServerState: multi,
+          user: User(
+            id: 1,
+            username: 'local',
+            role: 'user',
+            totpEnabled: false,
+            isOwner: true,
+            providerId: 'devin-cli',
+            providerCommand: 'devin',
+          ),
+          settingsTopicIndex: _serversIndex(true),
+        );
+        addTearDown(state.dispose);
+        await pumpSettings(tester, state);
+
+        expect(find.text('Server configuration'), findsNothing);
+      });
+
+      testWidgets(
+        'a config result for the old server does not leak after switching',
+        (tester) async {
+          final gate = Completer<ServerConfig>();
+          final apiA = _FakeApiService()
+            ..serverConfigGate = gate
+            ..serverConfigResult = const ServerConfig(host: '192.0.2.1');
+          final apiB = _FakeApiService();
+          final multi = MultiServerState();
+          multi.addTestConnection(
+            ServerProfile(
+              id: 'b',
+              label: 'b',
+              baseUrl: 'http://b:7878',
+              token: 'tb',
+              username: 'owner',
+              createdAt: DateTime(2024, 1, 2).toUtc(),
+            ),
+            apiB,
+          );
+          multi.addTestConnection(
+            ServerProfile(
+              id: 'a',
+              label: 'a',
+              baseUrl: 'http://a:7878',
+              token: 'ta',
+              username: 'owner',
+              createdAt: DateTime(2024, 1, 1).toUtc(),
+            ),
+            apiA,
+          );
+          final state = AppState.test(
+            multiServerState: multi,
+            user: User(
+              id: 1,
+              username: 'owner',
+              role: 'user',
+              totpEnabled: false,
+              isOwner: true,
+              providerId: 'devin-cli',
+              providerCommand: 'devin',
+            ),
+            settingsTopicIndex: _serversIndex(true),
+          );
+          addTearDown(state.dispose);
+
+          await pumpSettings(tester, state, settle: false);
+          expect(state.activeServerId, 'a');
+          await tester.pump();
+          expect(apiA.serverConfigCalls, 1);
+
+          await state.switchServer('b');
+          gate.complete(const ServerConfig(host: '192.0.2.1'));
+          await tester.pumpAndSettle();
+
+          expect(state.activeServerId, 'b');
+          expect(find.text('192.0.2.1'), findsNothing);
+          expect(find.text('127.0.0.1'), findsOneWidget);
+          state.stopHealthChecks();
+          state.stopGitRefresh();
+        },
+      );
+
+      testWidgets('rejects an invalid port without saving', (tester) async {
+        final api = _FakeApiService();
+        final state = _ownerState(api);
+        addTearDown(state.dispose);
+        await pumpSettings(tester, state);
+
+        await tester.enterText(
+          find.byKey(const Key('server_config_port')),
+          '70000',
+        );
+        await tester.tap(find.byKey(const Key('server_config_save')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Enter a port from 1 to 65535.'), findsOneWidget);
+        expect(api.savedServerConfig, isNull);
+      });
+    });
+
+    group('Server update card', () {
+      testWidgets('is hidden for non-owners', (tester) async {
+        final state = buildState();
+        addTearDown(state.dispose);
+        await pumpSettings(tester, state);
 
         expect(find.text('Server update'), findsNothing);
         expect(
@@ -570,7 +776,7 @@ void main() {
         );
       });
 
-      testWidgets('check reports an available update', (tester) async {
+      testWidgets('automatically reports an available update', (tester) async {
         final api = _FakeApiService()
           ..updateCheck = const ServerUpdateCheck(
             currentVersion: '0.77.2',
@@ -579,15 +785,11 @@ void main() {
             updateAvailable: true,
             updatable: true,
           );
-        final state = ownerState(api);
+        final state = _ownerState(api);
         addTearDown(state.dispose);
-        await tester.pumpWidget(_buildWithState(state));
-        await tester.pumpAndSettle();
+        await pumpSettings(tester, state);
 
         expect(find.text('Server update'), findsOneWidget);
-        await tester.tap(find.byKey(const Key('server_update_check_button')));
-        await tester.pumpAndSettle();
-
         expect(api.updateCheckCalls, 1);
         expect(find.text('Version 0.78.0 is available'), findsOneWidget);
         expect(
@@ -608,16 +810,17 @@ void main() {
             latestTag: 'v0.77.2',
             updatable: true,
           );
-        final state = ownerState(api);
+        final state = _ownerState(api);
         addTearDown(state.dispose);
-        await tester.pumpWidget(_buildWithState(state));
-        await tester.pumpAndSettle();
+        await pumpSettings(tester, state);
 
+        expect(find.text('The server is up to date'), findsOneWidget);
+        expect(api.updateCheckCalls, 1);
         await tester.tap(find.byKey(const Key('server_update_check_button')));
         await tester.pumpAndSettle();
 
+        expect(api.updateCheckCalls, 2);
         expect(find.text('The server is up to date'), findsOneWidget);
-        // A re-check stays possible.
         expect(
           find.byKey(const Key('server_update_check_button')),
           findsOneWidget,
@@ -629,15 +832,15 @@ void main() {
       ) async {
         final api = _FakeApiService()
           ..updateCheckError = ApiException('update check failed', 502);
-        final state = ownerState(api);
+        final state = _ownerState(api);
         addTearDown(state.dispose);
-        await tester.pumpWidget(_buildWithState(state));
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.byKey(const Key('server_update_check_button')));
-        await tester.pumpAndSettle();
+        await pumpSettings(tester, state);
 
         expect(find.text('Could not check for server updates'), findsOneWidget);
+        expect(api.updateCheckCalls, 1);
+        await tester.tap(find.byKey(const Key('server_update_check_button')));
+        await tester.pumpAndSettle();
+        expect(api.updateCheckCalls, 2);
         expect(
           find.byKey(const Key('server_update_check_button')),
           findsOneWidget,
@@ -653,13 +856,9 @@ void main() {
             updatable: false,
             reason: 'local_mode',
           );
-        final state = ownerState(api);
+        final state = _ownerState(api);
         addTearDown(state.dispose);
-        await tester.pumpWidget(_buildWithState(state));
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.byKey(const Key('server_update_check_button')));
-        await tester.pumpAndSettle();
+        await pumpSettings(tester, state);
 
         expect(
           find.text('The bundled server is updated together with the app'),
@@ -676,9 +875,7 @@ void main() {
         );
       });
 
-      testWidgets('apply asks for confirmation before restarting', (
-        tester,
-      ) async {
+      testWidgets('apply starts the restart with one click', (tester) async {
         final api = _FakeApiService()
           ..updateCheck = const ServerUpdateCheck(
             currentVersion: '0.77.2',
@@ -687,62 +884,23 @@ void main() {
             updateAvailable: true,
             updatable: true,
           );
-        final state = ownerState(api);
+        final state = _ownerState(api);
         addTearDown(state.dispose);
-        await tester.pumpWidget(_buildWithState(state));
-        await tester.pumpAndSettle();
+        await pumpSettings(tester, state);
 
-        await tester.tap(find.byKey(const Key('server_update_check_button')));
-        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('server_update_apply_button')));
-        await tester.pumpAndSettle();
-
-        expect(
-          find.text(
-            'Update the server to 0.78.0? The server restarts and any running work is interrupted.',
-          ),
-          findsOneWidget,
-        );
-
-        await tester.tap(find.widgetWithText(TextButton, 'Update and restart'));
-        // The restarting state shows an indeterminate spinner, so the tree
-        // never fully settles; pump the dialog away and a frame instead.
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
 
         expect(api.applyCalls, 1);
         expect(
+          find.textContaining('Update the server to 0.78.0?'),
+          findsNothing,
+        );
+        expect(
           find.text('The server is restarting into version 0.78.0'),
           findsWidgets,
         );
-      });
-
-      testWidgets('cancelling the apply dialog does not call the api', (
-        tester,
-      ) async {
-        final api = _FakeApiService()
-          ..updateCheck = const ServerUpdateCheck(
-            currentVersion: '0.77.2',
-            latestVersion: '0.78.0',
-            latestTag: 'v0.78.0',
-            updateAvailable: true,
-            updatable: true,
-          );
-        final state = ownerState(api);
-        addTearDown(state.dispose);
-        await tester.pumpWidget(_buildWithState(state));
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.byKey(const Key('server_update_check_button')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('server_update_apply_button')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
-        await tester.pumpAndSettle();
-
-        expect(api.applyCalls, 0);
-        // The update offer is still shown.
-        expect(find.text('Version 0.78.0 is available'), findsOneWidget);
       });
 
       testWidgets('a failed apply shows the server error', (tester) async {
@@ -755,16 +913,11 @@ void main() {
             updatable: true,
           )
           ..applyError = ApiException('an update is already in progress', 409);
-        final state = ownerState(api);
+        final state = _ownerState(api);
         addTearDown(state.dispose);
-        await tester.pumpWidget(_buildWithState(state));
-        await tester.pumpAndSettle();
+        await pumpSettings(tester, state);
 
-        await tester.tap(find.byKey(const Key('server_update_check_button')));
-        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('server_update_apply_button')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(TextButton, 'Update and restart'));
         await tester.pumpAndSettle();
 
         expect(api.applyCalls, 1);
@@ -787,18 +940,11 @@ void main() {
               updateAvailable: true,
               updatable: true,
             );
-          final state = ownerState(api);
+          final state = _ownerState(api);
           addTearDown(state.dispose);
-          await tester.pumpWidget(_buildWithState(state));
-          await tester.pumpAndSettle();
+          await pumpSettings(tester, state);
 
-          await tester.tap(find.byKey(const Key('server_update_check_button')));
-          await tester.pumpAndSettle();
           await tester.tap(find.byKey(const Key('server_update_apply_button')));
-          await tester.pumpAndSettle();
-          await tester.tap(
-            find.widgetWithText(TextButton, 'Update and restart'),
-          );
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
 
@@ -873,11 +1019,8 @@ void main() {
           );
           addTearDown(state.dispose);
 
-          await tester.pumpWidget(_buildWithState(state));
-          await tester.pumpAndSettle();
+          await pumpSettings(tester, state, settle: false);
           expect(state.activeServerId, 'a');
-
-          await tester.tap(find.byKey(const Key('server_update_check_button')));
           await tester.pump();
 
           // Switch away while server A's check is still in flight, then let

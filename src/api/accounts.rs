@@ -66,7 +66,7 @@ pub struct UpdateUserRequest {
     pub password: Option<String>,
 }
 
-fn is_valid_username(s: &str) -> bool {
+pub(crate) fn is_valid_username(s: &str) -> bool {
     let len = s.chars().count();
     if !(3..=32).contains(&len) {
         return false;

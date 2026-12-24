@@ -6,57 +6,54 @@ TLS. This guide covers the common deployment patterns.
 
 ## Prerequisites
 
-- A Rust toolchain (or a pre-built `devinorium` binary)
-- A C++ toolchain and CMake when building from source
-- The Flutter SDK, used to build the web frontend
-- `git` — repositories are cloned and managed through the git CLI
-- The agent provider CLIs you plan to use (e.g. `devin`), installed and
-  authenticated; threads cannot run without one
+- `git`, because repositories are cloned and managed through the git CLI
+- The agent provider CLIs you plan to use, installed and authenticated
 - A directory for the SQLite database
 
 Speech transcription uses CPU inference by default. Source builds can opt into `cuda`, `vulkan`, or `openmp` Cargo features when the matching system SDK is installed.
 
-## 1. Build
+## 1. Install
 
-The frontend is a Flutter app in `flutter/` built to web. The backend embeds
-the built assets from `frontend/dist/` at compile time via `include_dir!`, so
-the binary is fully self-contained. Build the frontend **before** building the
-backend:
+Linux and macOS:
 
 ```sh
-# Build the Flutter web frontend (output goes to frontend/dist/)
+curl -fsSL https://gitlab.com/HttpAnimations/devinorium/-/releases/permalink/latest/downloads/install.sh | sh
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://gitlab.com/HttpAnimations/devinorium/-/releases/permalink/latest/downloads/install.ps1 | iex
+```
+
+The installer downloads the current stable server, verifies its checksum, installs it for the current user, and starts it. Open `http://localhost:7878` and finish the setup wizard.
+
+## 2. Build from source instead
+
+Most installs do not need Rust, CMake, or Flutter. For source builds, build the frontend first because the backend embeds `frontend/dist/` at compile time:
+
+```sh
 ./scripts/build-flutter.sh
-
-# Build the backend, which embeds frontend/dist/ at compile time
 cargo build --release
-# Binary is at target/release/devinorium
 ```
 
-## 2. Configure
+The binary is at `target/release/devinorium`.
 
-Copy `.env.example` to `.env` and edit:
+## 3. Configure and run
+
+Open the web UI and finish the setup wizard. The first step creates the owner account. The second step reviews network and browser settings. Existing installations importing old settings only see the review steps they still need.
+
+Settings are stored in `config.toml` and the SQLite database inside the data directory. They can be changed later under Settings → Servers. Host and port changes apply after restart.
+
+Run a manually installed binary with:
 
 ```sh
-cp .env.example .env
+devinorium --data-dir /var/lib/devinorium/data
 ```
 
-**Critical settings:**
+### Upgrading from env-based releases
 
-| Variable | Notes |
-|---|---|
-| `DEVINORIUM_SESSION_KEY` | Generate with `openssl rand -base64 48`. Must be ≥32 chars. |
-| `DEVINORIUM_BOOTSTRAP_PASSWORD` | A strong password for the first owner account. |
-| `DEVINORIUM_SECURE_COOKIE` | Set `true` when serving over HTTPS. |
-| `DEVINORIUM_TRUST_PROXY` | Set `true` when behind a reverse proxy (so client IPs are read from `X-Forwarded-For`). |
-
-## 3. Run
-
-```sh
-./target/release/devinorium
-```
-
-On first run, the bootstrap owner account is created from
-`DEVINORIUM_BOOTSTRAP_USERNAME` / `DEVINORIUM_BOOTSTRAP_PASSWORD`.
+Stop the old server first so the SQLite copy is clean. Start the new binary once with the same user and working directory the old service used. Values from the old `.env`, `/etc/devinorium/devinorium.env`, or legacy service environment are imported once into `config.toml`. The old SQLite database is copied into the new data directory when needed. Sign in as the owner and finish the setup review. Afterward the legacy files are no longer used and can be removed manually.
 
 ## 4. Expose securely
 
@@ -99,12 +96,13 @@ server {
 }
 ```
 
-Then in `.env`:
-```
-DEVINORIUM_TRUST_PROXY=true
-DEVINORIUM_SECURE_COOKIE=true
-DEVINORIUM_ALLOWED_ORIGIN=https://devinorium.example
-```
+Then enable these settings in Settings → Servers:
+
+- Trust reverse proxy headers
+- Use secure cookies
+- Allowed browser origin: `https://devinorium.example`
+
+Restart the server after saving network settings.
 
 Get a certificate with certbot:
 ```sh
@@ -134,12 +132,13 @@ cloudflared tunnel route dns devinorium devinorium.example
 cloudflared tunnel run --url http://127.0.0.1:7878 devinorium
 ```
 
-Then in `.env`:
-```
-DEVINORIUM_TRUST_PROXY=true
-DEVINORIUM_SECURE_COOKIE=true
-DEVINORIUM_ALLOWED_ORIGIN=https://devinorium.example
-```
+Then enable these settings in Settings → Servers:
+
+- Trust reverse proxy headers
+- Use secure cookies
+- Allowed browser origin: `https://devinorium.example`
+
+Restart the server after saving network settings.
 
 **Why this is safe:** No inbound ports are opened on your machine.
 Cloudflare terminates TLS at the edge and authenticates the tunnel via a
@@ -160,13 +159,12 @@ If you must forward a port directly from your router:
 
 **Port-forward safety checklist:**
 - [ ] TLS is terminated by a reverse proxy, not Devinorium directly.
-- [ ] `DEVINORIUM_SECURE_COOKIE=true`
-- [ ] `DEVINORIUM_TRUST_PROXY=true` (so the proxy's `X-Forwarded-For` is trusted)
-- [ ] `DEVINORIUM_ALLOWED_ORIGIN` is set to your public HTTPS URL.
+- [ ] Secure cookies are enabled in Settings → Servers
+- [ ] Reverse proxy headers are trusted in Settings → Servers
+- [ ] The allowed browser origin is your public HTTPS URL.
 - [ ] Your router forwards only 443 → the reverse proxy, not 7878 → Devinorium.
 - [ ] The firewall on the host blocks direct access to port 7878 from the LAN/WAN.
-- [ ] `DEVINORIUM_SESSION_KEY` is a fresh random value (not the example).
-- [ ] `DEVINORIUM_BOOTSTRAP_PASSWORD` is strong and changed after first login.
+- [ ] The owner account uses a strong password and ideally TOTP.
 - [ ] Only the owner account can create and manage other user accounts.
 
 ### Option D: Tailscale (private tailnet access)
@@ -199,13 +197,13 @@ enable serve on a port already mapped by something else.
 Notes:
 
 - Both the server and the connecting device must be on the same tailnet.
-- The HTTPS endpoint works with the default `DEVINORIUM_HOST=127.0.0.1`
+- The HTTPS endpoint works with the default `127.0.0.1`
   loopback bind: `tailscale serve` proxies to localhost. The plain HTTP
   tailnet-IP endpoints only answer when the bind covers the tailnet
   interface (`0.0.0.0` or the `100.x` address).
-- Because browsers see a real HTTPS URL, `DEVINORIUM_SECURE_COOKIE=true` is
-  compatible with tailscale-serve access and recommended when you do not
-  also log in over plain LAN HTTP.
+- Because browsers see a real HTTPS URL, secure cookies are compatible
+  with tailscale-serve access and recommended when you do not also log in
+  over plain LAN HTTP.
 - The bundled desktop server cannot use Tailscale; its loopback-only server
   must not be republished, and the settings card is greyed out there.
 
@@ -225,24 +223,20 @@ Run it with a named volume for the SQLite database:
 docker run -d --name devinorium \
   -p 127.0.0.1:7878:7878 \
   -v devinorium-data:/home/devinorium/data \
-  -e DEVINORIUM_SESSION_KEY=$(openssl rand -base64 48) \
-  -e DEVINORIUM_BOOTSTRAP_PASSWORD=<a strong password> \
   devinorium
 ```
 
 Or use the bundled `docker-compose.yml`:
 
 ```sh
-export DEVINORIUM_SESSION_KEY=$(openssl rand -base64 48)
-export DEVINORIUM_BOOTSTRAP_PASSWORD=<a strong password>
 docker compose up -d
 ```
 
 Notes:
 
 - The image exposes plain HTTP on 7878. For anything beyond localhost,
-  terminate TLS in front of it (see §4) and set
-  `DEVINORIUM_TRUST_PROXY`/`DEVINORIUM_SECURE_COOKIE` accordingly.
+  terminate TLS in front of it (see §4), then enable proxy trust and secure
+  cookies in Settings → Servers.
 - The database lives at `/home/devinorium/data/devinorium.db` inside the
   volume. Project, worktree, and clone roots default to the container's
   home directory, which is *not* in the volume — set the project root
@@ -261,8 +255,6 @@ Create the service user, install the binary, and write the unit:
 
 ```sh
 sudo useradd --system --create-home --shell /usr/sbin/nologin devinorium
-sudo install -d -m 750 -o devinorium -g devinorium /etc/devinorium
-sudo install -m 600 -o devinorium -g devinorium .env /etc/devinorium/devinorium.env
 sudo install -m 755 target/release/devinorium /usr/bin/devinorium
 ```
 
@@ -279,8 +271,7 @@ User=devinorium
 Group=devinorium
 StateDirectory=devinorium devinorium/data
 WorkingDirectory=/var/lib/devinorium
-EnvironmentFile=-/etc/devinorium/devinorium.env
-ExecStart=/usr/bin/devinorium
+ExecStart=/usr/bin/devinorium --data-dir /var/lib/devinorium/data
 Restart=on-failure
 RestartSec=5
 
@@ -310,16 +301,17 @@ sudo systemctl enable --now devinorium
   accounts only for people you would trust with every project's files;
   there is no per-user file isolation today.
 - **Enable TOTP** (2FA) on your account via the user menu → Enable 2FA.
-- **Backups:** the SQLite database (`data/devinorium.db`) is the
-  only state you need to back up. Project paths can live anywhere
+- **Backups:** back up the SQLite database (`data/devinorium.db`) and
+  `config.toml` from the data directory. Project paths can live anywhere
   on the filesystem, so back those up separately if desired. Stop
   the service before copying the db file, or use `sqlite3 ... ".backup"`.
 - **Health checks:** `GET /healthz` returns `{"status": "ok"}` and needs no
   credentials — point uptime monitors, load balancer probes, or a Docker
   `HEALTHCHECK` at it.
 - **Updates:** self-hosted servers can update in-app via Settings →
-  Servers → Server update (downloads the release asset for your platform,
-  verifies its SHA-256, swaps the binary, and restarts). For source builds,
+  Servers → Server update. The card checks stable releases automatically;
+  clicking Update downloads the release asset for your platform, verifies
+  its SHA-256, swaps the binary, and restarts. For source builds,
   pull the latest main, rebuild the frontend with
   `./scripts/build-flutter.sh`, then `cargo build --release`, and restart
   the service. Migrations run automatically on startup.

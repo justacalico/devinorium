@@ -1,7 +1,7 @@
 //! Cross-Origin Resource Sharing (CORS) support for native clients.
 //!
 //! The web frontend is served same-origin, so CORS is disabled by default.
-//! When `DEVINORIUM_ALLOWED_ORIGIN` is set, a strict CORS layer is applied
+//! When an allowed origin is configured, a strict CORS layer is applied
 //! to allow cross-origin requests from that single origin only.
 
 use std::time::Duration;
@@ -22,7 +22,7 @@ pub fn build_cors_layer(allowed_origin: &Option<String>) -> Option<CorsLayer> {
     let parsed = match origin.parse::<HeaderValue>() {
         Ok(v) => v,
         Err(e) => {
-            tracing::warn!("DEVINORIUM_ALLOWED_ORIGIN is not a valid header value: {e}");
+            tracing::warn!("configured allowed origin is not a valid header value: {e}");
             return None;
         }
     };

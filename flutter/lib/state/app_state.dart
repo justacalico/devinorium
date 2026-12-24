@@ -94,6 +94,7 @@ enum DialogKind {
   mergeRequest,
   issue,
   webLogin,
+  setup,
 }
 
 class AppState extends AppStateBase
@@ -220,6 +221,7 @@ class AppState extends AppStateBase
     String? activeThreadId,
     ThreadDetail? activeThreadDetail,
     DialogKind? dialog,
+    SetupStatus? setupStatus,
     String? mergeRequestUrl,
     String? issueUrl,
     PermissionRequest? pendingPermissionRequest,
@@ -278,6 +280,7 @@ class AppState extends AppStateBase
       );
     }
 
+    _setupStatus = setupStatus;
     _locale = locale ?? const Locale('en');
     _language = locale?.toLanguageTag() ?? 'system';
     _settingsTopicIndex = settingsTopicIndex ?? 0;

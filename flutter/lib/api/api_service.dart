@@ -1385,6 +1385,43 @@ class ApiService {
     }
   }
 
+  // ---- First-run setup ----
+
+  Future<SetupStatus> setupStatus() async {
+    final j = await _client.get('/api/setup');
+    return SetupStatus.fromJson(j);
+  }
+
+  Future<LoginResponse> createSetupOwner({
+    required String username,
+    required String password,
+  }) async {
+    final j = await _client
+        .post('/api/setup/owner', {
+          'username': username.trim(),
+          'password': password,
+        })
+        .timeout(_requestTimeout, onTimeout: _timedOut);
+    return LoginResponse.fromJson(j);
+  }
+
+  Future<ServerConfig> serverConfig() async {
+    final j = await _client.get('/api/server/config');
+    return ServerConfig.fromJson(j);
+  }
+
+  Future<bool> saveServerConfig(Map<String, dynamic> body) async {
+    final j = await _client.put('/api/server/config', body);
+    return j['restart_required'] as bool? ?? false;
+  }
+
+  Future<bool> completeSetup(Map<String, dynamic>? config) async {
+    final body = <String, dynamic>{};
+    if (config != null) body['config'] = config;
+    final j = await _client.post('/api/setup/complete', body);
+    return j['restart_required'] as bool? ?? false;
+  }
+
   // ---- Server self-update ----
 
   /// Owner-only: ask the backend whether a newer server release exists.

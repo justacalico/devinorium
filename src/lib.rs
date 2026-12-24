@@ -218,6 +218,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(api::server::router())
         .merge(api::machine_control::router())
         .merge(api::shared::router())
+        .merge(api::setup::public_router())
         .merge(api::browser::feed_router())
         .route_layer(RequestBodyLimitLayer::new(max_body));
 
@@ -235,6 +236,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(api::accounts::router())
         .merge(api::audit::router())
         .merge(api::settings::router())
+        .merge(api::setup::protected_router())
         .merge(api::speech::router())
         .merge(api::machines::router())
         .merge(api::federation::router())
@@ -325,7 +327,7 @@ pub fn build_app(state: AppState) -> Router {
         .layer(CompressionLayer::new());
 
     // Opt-in CORS for native clients. Only enabled when the admin explicitly
-    // sets DEVINORIUM_ALLOWED_ORIGIN. Same-origin web requests are unaffected.
+    // configures an allowed origin. Same-origin web requests are unaffected.
     if let Some(cors) = security::cors::build_cors_layer(&cors_allowed) {
         app = app.layer(cors);
     }

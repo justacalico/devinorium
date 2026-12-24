@@ -35,6 +35,18 @@ impl super::Db {
         Ok(())
     }
 
+    pub async fn get_browser_binary(&self) -> anyhow::Result<Option<String>> {
+        Ok(self
+            .get_server_setting("browser_binary")
+            .await?
+            .filter(|v| !v.trim().is_empty()))
+    }
+
+    pub async fn set_browser_binary(&self, value: Option<&str>) -> anyhow::Result<()> {
+        self.set_server_setting("browser_binary", value.unwrap_or(""))
+            .await
+    }
+
     /// The persisted Tailscale serve preference: whether the owner wants the
     /// mapping up and which tailnet HTTPS port to request when creating it.
     pub async fn get_tailscale_serve(&self) -> anyhow::Result<(bool, u16)> {

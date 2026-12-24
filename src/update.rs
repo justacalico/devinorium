@@ -4,8 +4,7 @@
 //!
 //! Release binaries are published per platform as
 //! `devinorium-<tag>-server-<platform>` next to a `SHA256SUMS.txt` covering every
-//! asset. Only stable `vX.Y.Z` tags are considered; the moving `nightly`
-//! release is ignored.
+//! asset. Only stable `vX.Y.Z` tags are considered.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -408,7 +407,7 @@ impl UpdateService {
         })
     }
 
-    /// The newest stable release. Non-semver tags (nightly) are skipped.
+    /// The newest stable release. Non-semver tags are skipped.
     async fn latest_release(&self) -> Result<Option<ReleaseEntry>> {
         let base = self.api_base()?;
         let client = Self::client(API_TIMEOUT);

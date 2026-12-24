@@ -1752,4 +1752,108 @@ void main() {
       );
     });
   });
+  group('First-run setup', () {
+    test('setupStatus parses the backend response', () async {
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('GET', '/api/setup'));
+        return _json(200, {
+          'setup_required': true,
+          'setup_completed': false,
+          'needs_owner_account': true,
+          'legacy_env_detected': true,
+          'legacy_database_copied': true,
+          'legacy_database_path': '/old/devinorium.db',
+        });
+      });
+      final service = _serviceFor(mock);
+      final status = await service.setupStatus();
+      expect(status.setupRequired, isTrue);
+      expect(status.needsOwnerAccount, isTrue);
+      expect(status.legacyEnvDetected, isTrue);
+      expect(status.legacyDatabasePath, '/old/devinorium.db');
+    });
+
+    test(
+      'createSetupOwner posts credentials and returns the session',
+      () async {
+        final mock = MockClient((req) async {
+          expect(req, _requestTo('POST', '/api/setup/owner'));
+          final body = jsonDecode(_readBody(req)!);
+          expect(body['username'], 'owner');
+          expect(body['password'], 'secret');
+          return _json(200, {
+            'ok': true,
+            'username': 'owner',
+            'token': 'session-token',
+          });
+        });
+        final service = _serviceFor(mock);
+        final res = await service.createSetupOwner(
+          username: ' owner ',
+          password: 'secret',
+        );
+        expect(res.ok, isTrue);
+        expect(res.token, 'session-token');
+      },
+    );
+
+    test('serverConfig parses editable server settings', () async {
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('GET', '/api/server/config'));
+        return _json(200, {
+          'host': '0.0.0.0',
+          'port': 9000,
+          'default_model': 'model-x',
+          'trust_proxy': true,
+          'max_body_bytes': 1048576,
+          'secure_cookie': true,
+          'allowed_origin': 'https://devinorium.example',
+          'push_contact': 'mailto:admin@example.com',
+          'browser_binary_path': '/usr/bin/chromium',
+          'data_dir': '/var/lib/devinorium',
+          'setup_completed': false,
+        });
+      });
+      final service = _serviceFor(mock);
+      final config = await service.serverConfig();
+      expect(config.host, '0.0.0.0');
+      expect(config.port, 9000);
+      expect(config.maxBodyBytes, 1048576);
+      expect(config.browserBinaryPath, '/usr/bin/chromium');
+      expect(config.setupCompleted, isFalse);
+    });
+
+    test(
+      'saveServerConfig sends the patch and reads restart_required',
+      () async {
+        final mock = MockClient((req) async {
+          expect(req, _requestTo('PUT', '/api/server/config'));
+          final body = jsonDecode(_readBody(req)!);
+          expect(body['port'], 9000);
+          expect(body['browser_binary_path'], isNull);
+          return _json(200, {'ok': true, 'restart_required': true});
+        });
+        final service = _serviceFor(mock);
+        final restart = await service.saveServerConfig({
+          'port': 9000,
+          'browser_binary_path': null,
+        });
+        expect(restart, isTrue);
+      },
+    );
+
+    test('completeSetup sends config only when provided', () async {
+      final bodies = <Map<String, dynamic>>[];
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('POST', '/api/setup/complete'));
+        bodies.add(jsonDecode(_readBody(req)!));
+        return _json(200, {'ok': true, 'restart_required': bodies.length == 2});
+      });
+      final service = _serviceFor(mock);
+      expect(await service.completeSetup(null), isFalse);
+      expect(await service.completeSetup({'port': 9000}), isTrue);
+      expect(bodies[0], isEmpty);
+      expect(bodies[1]['config']['port'], 9000);
+    });
+  });
 }

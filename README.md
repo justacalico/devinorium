@@ -29,62 +29,54 @@ Devinorium lets you use coding agents from a browser. The Rust backend handles a
 
 ## Quick start
 
-Prerequisites: Rust, a C++ toolchain with CMake, the CLI for your chosen provider on PATH, and the Flutter SDK.
-For the Devin provider, authenticate with `devin login`; for OpenCode, authenticate with `opencode auth login`; for Codex, authenticate with `codex login`; for Grok Code, authenticate with `grok login`; for Gemini CLI, run `gemini` once to sign in with Google or set `GEMINI_API_KEY`.
+Linux and macOS:
 
-```bash
-git clone https://gitlab.com/HttpAnimations/devinorium.git
-cd devinorium
-cp .env.example .env
-# Edit .env to set a real DEVINORIUM_BOOTSTRAP_PASSWORD.
-# If it is unset or left as the placeholder, no owner account is created and you cannot log in.
-
-./scripts/build-flutter.sh   # requires Flutter SDK; builds into frontend/dist/
-cargo build --release          # embeds the freshly built frontend/dist/
-mkdir -p data                # creates a place to store the database
-./target/release/devinorium
+```sh
+curl -fsSL https://gitlab.com/HttpAnimations/devinorium/-/releases/permalink/latest/downloads/install.sh | sh
 ```
 
-Then open `http://localhost:7878` and log in with the bootstrap credentials.
+Windows PowerShell:
 
-For a throwaway instance that skips login entirely, run the backend with
-`--dev`.
-
-```bash
-cargo run -- --dev          # reachable from other machines on the network
-cargo run -- --dev --local  # loopback only
-cargo run -- --local        # same thing
+```powershell
+irm https://gitlab.com/HttpAnimations/devinorium/-/releases/permalink/latest/downloads/install.ps1 | iex
 ```
+
+The installer downloads the current stable server, verifies its checksum, installs it for the current user, and starts it. Open `http://localhost:7878` and finish the short setup wizard.
+
+Install and authenticate the CLI for each agent provider you want to use on the server. For the Devin provider, authenticate with `devin login`; for OpenCode, authenticate with `opencode auth login`; for Codex, authenticate with `codex login`; for Grok Code, authenticate with `grok login`; for Gemini CLI, run `gemini` once to sign in with Google or set `GEMINI_API_KEY`.
+
+For a throwaway development instance that skips login entirely, run the backend with `--dev` or `--local`.
 
 ## Configuration
 
-All configuration is via environment variables. See `.env.example` for the full list.
+Server settings live in the app under Settings → Servers. They are stored in `config.toml` in the server data directory, not in `.env` files. The session key is generated automatically on first run.
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `DEVINORIUM_HOST` | `127.0.0.1` | Bind address |
-| `DEVINORIUM_PORT` | `7878` | Listen port |
-| `DEVINORIUM_SESSION_KEY` | (ephemeral) | Secret for signing session cookies; set a long random value for persistence |
-| `DEVINORIUM_DB_URL` | `sqlite:data/devinorium.db?mode=rwc` | SQLite connection string |
-| `DEVINORIUM_BOOTSTRAP_USERNAME` | `owner` | First-run owner username |
-| `DEVINORIUM_BOOTSTRAP_PASSWORD` | (none) | First-run owner password; if unset, no owner is created |
-| `DEVINORIUM_DEFAULT_MODEL` | `glm-5-2` | Default model for new threads |
-| `DEVINORIUM_TRUST_PROXY` | `false` | Trust `X-Forwarded-For` behind a reverse proxy |
-| `DEVINORIUM_MAX_BODY_BYTES` | `16777216` | Max request body size in bytes |
-| `DEVINORIUM_SECURE_COOKIE` | `false` | Set the `Secure` cookie flag (enable over HTTPS) |
-| `DEVINORIUM_ALLOWED_ORIGIN` | (unset or empty) | Explicit allowed origin for CSRF checks |
-| `DEVINORIUM_PUSH_CONTACT` | `mailto:devinorium@localhost` | Contact URI in VAPID JWTs for Web Push. Set a real `mailto:` or `https:` address; some push providers reject sends without one |
-| `DEVINORIUM_LOCAL_TOKEN` | (unset) | Bundled desktop mode: requests bearing this token map onto the passwordless `local` owner account, and the process exits when stdin closes. Set automatically by the desktop app; not for normal servers |
-| `DEVINORIUM_SATELLITE` | `false` | Run as a stateless execution node: no database, no accounts, no UI. Prints a pairing code on startup for a hub to claim it |
-| `DEVINORIUM_NODE_NAME` | hostname | Display name a satellite advertises to the hub |
-| `DEVINORIUM_BROWSER_BINARY` | (auto-detect) | Chromium/Chrome binary for the agent web browser |
+The default data directory is:
+
+- Linux: `~/.local/share/devinorium`
+- macOS: `~/Library/Application Support/devinorium`
+- Windows: `%APPDATA%\devinorium` or `%LOCALAPPDATA%\devinorium`
+
+Configurable settings include the listen address and port, default model, secure cookies, reverse proxy trust, request size limit, allowed browser origin, Web Push contact, and browser binary path. Host and port changes apply after the server restarts.
+
+These command line flags are available for service managers and containers:
+
+| Flag | Purpose |
+|---|---|
+| `--data-dir <path>` | Choose the database and configuration directory |
+| `--host <addr>` | Override the configured listen address |
+| `--port <port>` | Override the configured listen port |
+| `--satellite` | Run as a stateless execution node |
+| `--node-name <name>` | Display name a satellite advertises to the hub |
+
+When an existing installation first starts this version, values from the old `.env` or legacy environment are imported once. The old SQLite database is copied into the new data directory when needed, and browser settings move into the database. After that the legacy files and variables are ignored. The owner is shown a short setup review so imported settings can be checked before setup is finished.
 
 Federation lets one hub run agents on many machines: satellites print a
 pairing code on startup and the hub owner pairs by URL and code under
 Settings → Servers → Nodes. See [docs/federation.md](docs/federation.md).
 
-Tailscale serve is configured from the UI instead of env vars: Settings →
-Servers → Tailscale (owner only). See `docs/deployment.md` Option D.
+Tailscale serve is configured from the UI: Settings → Servers → Tailscale
+(owner only). See `docs/deployment.md` Option D.
 
 Database migrations run automatically on startup.
 
@@ -125,7 +117,7 @@ the global run-events stream. Enable them under Settings → Personalization.
   `osascript` / PowerShell on desktop, the Notifications API on web). On
   Android 13+ the app requests `POST_NOTIFICATIONS` at runtime.
 
-Set `DEVINORIUM_PUSH_CONTACT` to a real contact URI for reliable delivery.
+Set a real push contact URI in Settings → Servers for reliable delivery.
 
 ## Agent web browsing
 
@@ -134,7 +126,7 @@ satellite: navigate URLs, click, type, scroll, screenshot and read a text
 snapshot of the page. It is implemented as a builtin MCP server
 (`devinorium browser-mcp`, injected into the run's MCP list), so no client
 needs to be connected. Requires a Chrome/Chromium binary on the agent host;
-set `DEVINORIUM_BROWSER_BINARY` when it is not one of the usual names on PATH.
+set the browser binary path in Settings → Servers when it is not one of the usual names on PATH.
 
 ## Plugins
 

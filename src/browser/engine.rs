@@ -111,7 +111,7 @@ pub struct ChromiumEngine {
 impl ChromiumEngine {
     pub async fn launch() -> Result<Self, String> {
         let binary = find_browser_binary().ok_or_else(|| {
-            "no Chromium/Chrome binary found; install one or set DEVINORIUM_BROWSER_BINARY"
+            "no Chromium/Chrome binary found; install one or set the browser binary path in server settings"
                 .to_string()
         })?;
 
