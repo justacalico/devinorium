@@ -60,7 +60,7 @@ void main() {
       'needs: [setup, build, verify-backend, verify-frontend]'
           .allMatches(contents)
           .length,
-      2,
+      1,
     );
     expect(contents, contains("needs['verify-backend'].result == 'success'"));
     expect(contents, contains("needs['verify-frontend'].result == 'success'"));
@@ -77,6 +77,57 @@ void main() {
       expect(contents, contains(artifact), reason: 'missing $artifact');
     }
     expect(contents, contains('Expected Apple artifact'));
+  });
+  test('stable releases ship simple installers without nightly assets', () {
+    final workflow = File('../.github/workflows/build.yml').readAsStringSync();
+    expect(workflow, isNot(contains('nightly')));
+    expect(workflow, contains('cp install.sh install.ps1 release-assets/'));
+    expect(workflow, contains('sha256sum * > ../SHA256SUMS.txt'));
+    for (final artifact in [
+      'devinorium-server-linux-x86_64',
+      'devinorium-server-linux-arm64',
+      'devinorium-server-windows-x86_64.exe',
+      'devinorium-server-windows-arm64.exe',
+    ]) {
+      expect(workflow, contains(artifact), reason: 'missing $artifact');
+    }
+    expect(workflow, contains('server_asset macos-arm64'));
+
+    final sh = File('../install.sh').readAsStringSync();
+    final ps1 = File('../install.ps1').readAsStringSync();
+    for (final script in [sh, ps1]) {
+      expect(script, contains('/-/releases/permalink/latest/downloads'));
+      expect(script, contains('SHA256SUMS.txt'));
+      expect(script, contains('--data-dir'));
+    }
+    expect(sh, contains('devinorium-server-linux-x86_64'));
+    expect(sh, contains('devinorium-server-linux-arm64'));
+    expect(sh, contains('devinorium-server-macos-arm64'));
+    expect(ps1, contains('devinorium-server-windows-x86_64.exe'));
+    expect(ps1, contains('devinorium-server-windows-arm64.exe'));
+  });
+
+  test('env file packaging is removed', () {
+    for (final path in [
+      '../packaging/aur/devinorium-server/PKGBUILD',
+      '../packaging/aur/devinorium-server-git/PKGBUILD',
+      '../packaging/aur/files/devinorium.service',
+      '../scripts/aur-publish.sh',
+      '../Dockerfile',
+      '../docker-compose.yml',
+    ]) {
+      final contents = File(path).readAsStringSync();
+      expect(
+        contents,
+        isNot(contains('devinorium.env')),
+        reason: '$path still references devinorium.env',
+      );
+      expect(
+        contents,
+        isNot(contains('EnvironmentFile')),
+        reason: '$path still uses EnvironmentFile',
+      );
+    }
   });
   test('GitLab Pages deploys the landing page instead of Openlyst', () {
     final gitlab = File('../.gitlab-ci.yml').readAsStringSync();

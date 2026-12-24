@@ -548,6 +548,11 @@ pub(crate) async fn call_provider(
         Vec::new()
     };
     crate::mcp::inject_builtin_browser(&mut mcp_servers);
+    if let Ok(Some(binary)) = state.db.get_browser_binary().await {
+        if !binary.trim().is_empty() {
+            crate::mcp::attach_browser_binary(&mut mcp_servers, binary.trim());
+        }
+    }
     // Mint (or reuse) the thread's feed token. Local runs get the hub's
     // ingest endpoint in the MCP env; node-bound runs pass the token over
     // the wire so the satellite can point the browser at its own endpoint.

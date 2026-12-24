@@ -44,6 +44,7 @@ class _ServersSection extends StatelessWidget {
                   ),
                 ],
               ),
+              const _ServerConfigSection(),
               const _ServerUpdateSection(),
               const _TailscaleSection(),
               const _MachinesSection(),
@@ -143,7 +144,10 @@ class _ServersSection extends StatelessWidget {
                 ),
               ],
             ),
-            const _ServerUpdateSection(),
+            if (model.activeServerId != null) ...[
+              const _ServerConfigSection(),
+              const _ServerUpdateSection(),
+            ],
             const _TailscaleSection(),
             const _MachinesSection(),
             const _NodesSection(),
@@ -390,6 +394,15 @@ class _ServerUpdateSection extends StatefulWidget {
 }
 
 class _ServerUpdateSectionState extends State<_ServerUpdateSection> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final state = context.read<AppState>();
+      if (mounted && state.isOwner) unawaited(_checkForUpdate(state));
+    });
+  }
+
   bool _checking = false;
   bool _applying = false;
   bool _checkFailed = false;
@@ -436,30 +449,11 @@ class _ServerUpdateSectionState extends State<_ServerUpdateSection> {
   Future<void> _apply(AppState state) async {
     final check = _check;
     if (_applying || check == null || !check.updateAvailable) return;
-    // The apply runs against the server it was confirmed for even if the
-    // user switches servers while the dialog is open.
+    // The apply runs against the server shown when the button was pressed,
+    // even if the user switches servers while it is installing.
     final target = _targetKey(state);
     final api = state.api;
     final l = l10n(context);
-    final version = check.latestVersion ?? check.latestTag ?? '';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l.serverUpdate),
-        content: Text(l.serverUpdateConfirm(version)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l.serverUpdateApply),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
     setState(() {
       _applying = true;
       _applyError = null;
@@ -526,6 +520,9 @@ class _ServerUpdateSectionState extends State<_ServerUpdateSection> {
           // so the busy flags are safe to clear here.
           _checking = false;
           _applying = false;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) unawaited(_checkForUpdate(state));
+          });
         }
 
         // The card stays on "restarting" until the backend actually drops

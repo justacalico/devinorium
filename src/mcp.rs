@@ -108,6 +108,17 @@ pub fn attach_browser_feed(servers: &mut [McpServerConfig], feed_url: &str, toke
     }
 }
 
+pub fn attach_browser_binary(servers: &mut [McpServerConfig], binary: &str) {
+    for s in servers.iter_mut() {
+        if s.name == BUILTIN_BROWSER_NAME && s.command.trim() == BUILTIN_BROWSER_COMMAND {
+            s.env.insert(
+                crate::browser::BROWSER_BINARY_INTERNAL_ENV.to_string(),
+                binary.to_string(),
+            );
+        }
+    }
+}
+
 impl McpServerConfig {
     pub fn is_remote(&self) -> bool {
         matches!(self.transport.as_str(), "http" | "sse")
@@ -503,6 +514,19 @@ mod tests {
             .env
             .iter()
             .any(|e| e.name == crate::browser_feed::FEED_TOKEN_ENV && e.value == "bf_x"));
+    }
+
+    #[test]
+    fn attach_browser_binary_uses_internal_env_only() {
+        let mut servers = vec![builtin_browser()];
+        attach_browser_binary(&mut servers, "/opt/chrome");
+        assert_eq!(
+            servers[0].env[crate::browser::BROWSER_BINARY_INTERNAL_ENV],
+            "/opt/chrome"
+        );
+        assert!(!servers[0]
+            .env
+            .contains_key(crate::browser::BROWSER_BINARY_ENV));
     }
 
     #[test]

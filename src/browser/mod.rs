@@ -22,7 +22,8 @@ use std::path::PathBuf;
 pub use mcp::run_stdio;
 
 /// Environment override for the browser binary.
-const BROWSER_BINARY_ENV: &str = "DEVINORIUM_BROWSER_BINARY";
+pub const BROWSER_BINARY_ENV: &str = "DEVINORIUM_BROWSER_BINARY";
+pub const BROWSER_BINARY_INTERNAL_ENV: &str = "DEVINORIUM_BROWSER_BINARY_INTERNAL";
 
 /// Executable names probed on PATH, in preference order.
 const BROWSER_CANDIDATES: &[&str] = &[
@@ -41,14 +42,14 @@ const BROWSER_CANDIDATES: &[&str] = &[
 /// Locate a Chromium-family binary: the explicit env override first (must
 /// be an existing file), then the candidate names on PATH.
 pub fn find_browser_binary() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os(BROWSER_BINARY_ENV) {
+    if let Some(path) = std::env::var_os(BROWSER_BINARY_INTERNAL_ENV) {
         let path = PathBuf::from(path);
         if path.is_file() {
             return Some(path);
         }
         tracing::warn!(
             path = %path.display(),
-            "{BROWSER_BINARY_ENV} does not point at a file; falling back to PATH lookup"
+            "{BROWSER_BINARY_INTERNAL_ENV} does not point at a file; falling back to PATH lookup"
         );
     }
     BROWSER_CANDIDATES

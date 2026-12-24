@@ -16,6 +16,9 @@ mixin AuthStore on AppStateBase {
   String _totpSecret = '';
   @override
   User? get user => _user;
+
+  SetupStatus? _setupStatus;
+  SetupStatus? get setupStatus => _setupStatus;
   @override
   List<User> get users => _users;
   @override
@@ -99,6 +102,14 @@ mixin AuthStore on AppStateBase {
       return;
     }
     if (_isDisposed || multiServerState.activeServerId != serverId) return;
+    await _refreshSetupStatus();
+    if ((_setupStatus?.needsOwnerAccount ?? false) &&
+        (_setupStatus?.setupRequired ?? false)) {
+      _dialog = DialogKind.setup;
+      _view = AppView.app;
+      notifyListeners();
+      return;
+    }
     await _loadUserAndData();
   }
 
@@ -227,7 +238,7 @@ mixin AuthStore on AppStateBase {
       _view = AppView.app;
       notifyListeners();
       await _loadUserAndData();
-      closeDialog();
+      if (_dialog != DialogKind.setup) closeDialog();
       _globalError = '';
       notifyListeners();
       return null;
@@ -236,6 +247,49 @@ mixin AuthStore on AppStateBase {
       notifyListeners();
       return _globalError;
     }
+  }
+
+  Future<void> _refreshSetupStatus() async {
+    final active = multiServerState.activeApi;
+    if (active == null) return;
+    try {
+      _setupStatus = await active.setupStatus();
+    } catch (_) {}
+  }
+
+  Future<String?> createSetupOwner({
+    required String username,
+    required String password,
+  }) async {
+    try {
+      final res = await hubApi.createSetupOwner(
+        username: username,
+        password: password,
+      );
+      final active = multiServerState.activeProfile;
+      if (active != null) {
+        await multiServerState.addProfile(
+          active.copyWith(
+            username: res.username.isNotEmpty ? res.username : username.trim(),
+            token: kIsWeb ? '' : res.token,
+          ),
+          setActive: true,
+          api: _apiForNewProfile(),
+        );
+      }
+      await _refreshSetupStatus();
+      return null;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
+  Future<bool> finishSetup(Map<String, dynamic>? config) async {
+    final restartRequired = await api.completeSetup(config);
+    await _refreshSetupStatus();
+    if (_user == null) unawaited(_loadDeferredUserData());
+    notifyListeners();
+    return restartRequired;
   }
 
   Future<ServerProfile?> _performServerLogin({
@@ -1043,6 +1097,11 @@ mixin AuthStore on AppStateBase {
     // completion must not write the old server's user over the new state.
     if (stale()) return;
     _user = user;
+    await _refreshSetupStatus();
+    if (stale()) return;
+    if ((_setupStatus?.setupRequired ?? false) && user.isOwner) {
+      _dialog = DialogKind.setup;
+    }
     await _loadPlanOverlayState();
     await _loadComposerSelections();
     await _loadModelsAndProviders();
@@ -1080,6 +1139,7 @@ mixin AuthStore on AppStateBase {
     _stopRunEvents();
     _user = null;
     _users = [];
+    _setupStatus = null;
     _projects = [];
     _projectsOffset = 0;
     _projectsHasMore = true;

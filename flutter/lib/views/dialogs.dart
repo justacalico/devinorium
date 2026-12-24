@@ -10,6 +10,7 @@ import '../state/app_state.dart';
 import 'folder_picker.dart';
 import 'issue_panel.dart';
 import 'merge_request_panel.dart';
+import 'setup_wizard.dart';
 import 'web_login_dialog.dart';
 
 class DialogLayer extends StatelessWidget {
@@ -49,6 +50,7 @@ class DialogLayer extends StatelessWidget {
           DialogKind.newProjectGroup => const _NewProjectGroupDialog(),
           DialogKind.manageProjectGroups => const _ManageProjectGroupsDialog(),
           DialogKind.webLogin => const WebLoginDialog(),
+          DialogKind.setup => const SetupWizard(),
         };
         // Remount per dialog kind so focus is re-established for each dialog.
         return _EscapeToDismiss(key: ValueKey(model.dialog), child: dialog);
@@ -111,7 +113,7 @@ class _EscapeToDismissState extends State<_EscapeToDismiss> {
     switch (state.dialog) {
       case DialogKind.none:
       case DialogKind.webLogin:
-        // The web sign-in prompt has no cancel path; keep it on screen.
+      case DialogKind.setup:
         return false;
       case DialogKind.permissionRequest:
         // Reject the request, not just close: the dialog reopens while a

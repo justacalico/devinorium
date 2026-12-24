@@ -32,43 +32,41 @@ Run coding agents, review their changes, and ship the result from one self-hoste
 
 ## Get started
 
-### Run the server with Docker
+Linux and macOS:
+
+```sh
+curl -fsSL https://gitlab.com/HttpAnimations/devinorium/-/releases/permalink/latest/downloads/install.sh | sh
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://gitlab.com/HttpAnimations/devinorium/-/releases/permalink/latest/downloads/install.ps1 | iex
+```
+
+The installer downloads the current stable server, verifies its checksum, installs it for the current user, and starts it. Open `http://localhost:7878` and finish the setup wizard.
+
+Docker remains available for container deployments:
 
 ```bash
 git clone https://gitlab.com/HttpAnimations/devinorium.git
 cd devinorium
-cp .env.example .env
-```
-
-Edit `.env` and set at least:
-
-- `DEVINORIUM_SESSION_KEY` — generate one with `openssl rand -base64 48`
-- `DEVINORIUM_BOOTSTRAP_PASSWORD` — the password for the first owner account
-
-Then start it:
-
-```bash
 docker compose up -d --build
 ```
 
-Open `http://127.0.0.1:7878` and sign in with the bootstrap account.
+### Build from source
 
-### Run without Docker
-
-Install Rust, CMake, a C++ compiler, Flutter, `git`, and the CLI for each agent provider you want to use. Then:
+Most installs do not need Rust, CMake, or Flutter. Source builds are for development and packaging:
 
 ```bash
 git clone https://gitlab.com/HttpAnimations/devinorium.git
 cd devinorium
-cp .env.example .env
-# Edit .env before continuing.
-
 ./scripts/build-flutter.sh
 cargo build --release
 ./target/release/devinorium
 ```
 
-The full configuration reference is in [`.env.example`](.env.example).
+For a throwaway development instance that skips login entirely, run the backend with `--dev` or `--local`.
 
 ## Use an agent provider
 
@@ -84,12 +82,36 @@ Install and authenticate the provider CLI on the machine that will execute the w
 
 After that, add a project in Devinorium and start a thread.
 
+## Configure the server
+
+Server settings live in the app under Settings → Servers. They are stored in `config.toml` in the server data directory, not in `.env` files. The session key is generated automatically on first run.
+
+The default data directory is:
+
+- Linux: `~/.local/share/devinorium`
+- macOS: `~/Library/Application Support/devinorium`
+- Windows: `%APPDATA%\devinorium` or `%LOCALAPPDATA%\devinorium`
+
+Configurable settings include the listen address and port, default model, secure cookies, reverse proxy trust, request size limit, allowed browser origin, Web Push contact, and browser binary path. Host and port changes apply after the server restarts.
+
+These command line flags are available for service managers and containers:
+
+| Flag | Purpose |
+|---|---|
+| `--data-dir <path>` | Choose the database and configuration directory |
+| `--host <addr>` | Override the configured listen address |
+| `--port <port>` | Override the configured listen port |
+| `--satellite` | Run as a stateless execution node |
+| `--node-name <name>` | Display name a satellite advertises to the hub |
+
+When an existing installation first starts this version, values from the old `.env` or legacy environment are imported once. The old SQLite database is copied into the new data directory when needed, and browser settings move into the database. After that the legacy files and variables are ignored. The owner is shown a short setup review so imported settings can be checked before setup is finished.
+
 ## Run agents on other machines
 
 A normal Devinorium server can use additional machines as execution nodes. Start the same binary in satellite mode on the remote machine:
 
 ```bash
-DEVINORIUM_SATELLITE=1 ./devinorium
+devinorium --satellite
 ```
 
 It prints a pairing code. On the main server, open **Settings → Servers → Nodes**, enter the satellite address and code, and pair it. New projects can then run on that machine while accounts, history, and the interface stay on the main server.
@@ -100,11 +122,42 @@ See [docs/federation.md](docs/federation.md) for the complete setup.
 
 Desktop and mobile builds are available from [Releases](https://gitlab.com/HttpAnimations/devinorium/-/releases). Desktop builds include a local server, so they can be used without exposing a port. Every client can also connect to a remote Devinorium server from **Settings → Servers**.
 
+Remote servers still work: use "Add server" in Settings → Servers to connect to a Devinorium instance running on another machine, and switch between it and the bundled "This device" server from the sidebar.
+
+For development, the bundled server is only found inside packaged builds. To run it under `flutter run`, point the app at a binary you built yourself:
+
+```bash
+cargo build --release
+flutter run --dart-define=DEVINORIUM_SERVER_BINARY="$PWD/target/release/devinorium"
+```
+
+## Notifications
+
+Notifications cover every thread, not just the open one: run completion, failure, stops, permission prompts, and agent questions all surface through the global run-events stream. Enable them under Settings → Personalization.
+
+Set a real push contact URI in Settings → Servers for reliable delivery.
+
+## Agent web browsing
+
+Agents can drive a headless Chromium on the machine that runs them, hub or satellite: navigate URLs, click, type, scroll, screenshot and read a text snapshot of the page. It is implemented as a builtin MCP server (`devinorium browser-mcp`, injected into the run's MCP list), so no client needs to be connected. Requires a Chrome/Chromium binary on the agent host; set the browser binary path in Settings → Servers when it is not one of the usual names on PATH.
+
+## Plugins
+
+Plugins are installable bundles, compatible with the Claude Code plugin layout, that add skills, slash commands, MCP servers, and lifecycle hooks. The owner installs them from a git URL or a local directory under Settings → Plugins; projects can also ship prompt-only plugins under `.devinorium/plugins`. See [docs/plugins.md](docs/plugins.md).
+
 ## Run it in production
 
 Devinorium serves plain HTTP. Keep port `7878` private and put HTTPS in front of it with nginx, Cloudflare Tunnel, or Tailscale. Do not expose the port directly to the internet.
 
 For a persistent Linux deployment, use the systemd service and hardening example in [docs/deployment.md](docs/deployment.md#6-run-as-a-systemd-service). The deployment guide also covers reverse proxies, tunnels, backups, updates, and Docker.
+
+## Testing
+
+```bash
+cargo fmt -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
 
 ## More documentation
 

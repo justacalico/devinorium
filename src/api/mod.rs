@@ -22,6 +22,7 @@ pub mod push;
 pub(crate) mod scope;
 pub mod server;
 pub mod settings;
+pub mod setup;
 pub mod shared;
 pub mod speech;
 pub mod tailscale;

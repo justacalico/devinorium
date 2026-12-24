@@ -819,11 +819,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverUpdateApply => 'Update and restart';
 
   @override
-  String serverUpdateConfirm(String version) {
-    return 'Update the server to $version? The server restarts and any running work is interrupted.';
-  }
-
-  @override
   String get serverUpdateApplying =>
       'Downloading the update and restarting the server…';
 
@@ -2455,7 +2450,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pairNodeHint =>
-      'A Devinorium server started with DEVINORIUM_SATELLITE=1 prints a pairing code on startup. Enter its address and code here.';
+      'A Devinorium server started with --satellite prints a pairing code on startup. Enter its address and code here.';
 
   @override
   String get nodeUrl => 'Server URL';
@@ -2706,4 +2701,91 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speechBatch => 'Batch transcription';
+
+  @override
+  String get setupTitle => 'Set up Devinorium';
+
+  @override
+  String get setupAccountTitle => 'Create the owner account';
+
+  @override
+  String get setupAccountBody =>
+      'This account controls the server. Choose a username and password.';
+
+  @override
+  String get setupNetworkTitle => 'Server settings';
+
+  @override
+  String get setupNetworkBody =>
+      'The defaults are ready for most installs. Change them only if this server needs different network settings.';
+
+  @override
+  String get setupLegacyDetected =>
+      'Legacy server settings were found and imported.';
+
+  @override
+  String setupLegacyDatabaseCopied(String path) {
+    return 'Your existing database was imported from $path.';
+  }
+
+  @override
+  String get setupHost => 'Listen address';
+
+  @override
+  String get setupPort => 'Port';
+
+  @override
+  String get setupDefaultModel => 'Default model';
+
+  @override
+  String get setupBrowserBinaryPath => 'Browser binary path';
+
+  @override
+  String get setupSecureCookie => 'Use secure cookies';
+
+  @override
+  String get setupTrustProxy => 'Trust reverse proxy headers';
+
+  @override
+  String get setupAllowedOrigin => 'Allowed browser origin';
+
+  @override
+  String get setupPushContact => 'Push notification contact';
+
+  @override
+  String get setupAdvanced => 'Advanced settings';
+
+  @override
+  String get setupCreateAccountAndContinue => 'Create account and continue';
+
+  @override
+  String get setupFinish => 'Finish setup';
+
+  @override
+  String get setupRestartRequired =>
+      'Setup is complete. Restart the server for the new network settings to take effect.';
+
+  @override
+  String get setupInvalidPort => 'Enter a port from 1 to 65535.';
+
+  @override
+  String get serverConfiguration => 'Server configuration';
+
+  @override
+  String get serverConfigHint =>
+      'Network and browser settings for this server. Host and port changes apply after restart.';
+
+  @override
+  String get serverConfigSaved => 'Server settings saved.';
+
+  @override
+  String get serverConfigSavedRestart =>
+      'Server settings saved. Restart the server for network changes to take effect.';
+
+  @override
+  String get setupMaxBodyBytes => 'Maximum request body bytes';
+
+  @override
+  String get setupInvalidMaxBodyBytes =>
+      'Enter a size from 1048576 to 1073741824 bytes.';
 }

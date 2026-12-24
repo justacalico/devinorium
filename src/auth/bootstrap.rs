@@ -1,4 +1,4 @@
-//! First-run bootstrap: create the initial owner account from env config.
+//! First-run bootstrap: create the initial owner account from a legacy migrated configuration.
 //!
 //! The owner is just a `user`-role account — there is no admin role. The first
 //! user created when the user table is empty is marked as owner so they can

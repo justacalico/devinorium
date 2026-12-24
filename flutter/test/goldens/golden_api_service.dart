@@ -343,6 +343,21 @@ dev_dependencies:
   );
 
   @override
+  Future<ServerConfig> serverConfig() async {
+    return const ServerConfig(
+      host: '127.0.0.1',
+      port: 7878,
+      defaultModel: 'glm-5-2',
+      maxBodyBytes: 16777216,
+      dataDir: '/home/owner/.local/share/devinorium',
+      pushContact: 'mailto:owner@example.com',
+    );
+  }
+
+  @override
+  Future<bool> saveServerConfig(Map<String, dynamic> body) async => false;
+
+  @override
   Future<ServerUpdateCheck> checkServerUpdate() async {
     if (!serverUpdateAvailable) return const ServerUpdateCheck();
     return const ServerUpdateCheck(

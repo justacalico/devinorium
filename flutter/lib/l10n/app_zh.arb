@@ -479,14 +479,6 @@
   "serverUpdateHint": "检查发布版本，下载并安装新的服务器程序。",
   "serverUpdateCheck": "检查更新",
   "serverUpdateApply": "更新并重启",
-  "serverUpdateConfirm": "将服务器更新到 {version}？服务器会重启，进行中的任务会被中断。",
-  "@serverUpdateConfirm": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
   "serverUpdateApplying": "正在下载更新并重启服务器…",
   "serverUpdateAvailable": "新版本 {version} 可用",
   "@serverUpdateAvailable": {
@@ -1851,9 +1843,9 @@
   "@pairNodeTitle": {
     "description": "配对机器"
   },
-  "pairNodeHint": "以 DEVINORIUM_SATELLITE=1 启动的 Devinorium 服务器会在启动时打印配对码。在此输入它的地址和配对码。",
+  "pairNodeHint": "以 --satellite 启动的 Devinorium 服务器会在启动时打印配对码。在此输入它的地址和配对码。",
   "@pairNodeHint": {
-    "description": "以 DEVINORIUM_SATELLITE=1 启动的 Devinorium 服务器会在启动时打印配对码。在此输入它的地址和配对码。"
+    "description": "说明配对码来自哪里"
   },
   "nodeUrl": "服务器地址",
   "@nodeUrl": {
@@ -2098,5 +2090,63 @@
   "speechStreaming": "流式转写",
   "@speechStreaming": {},
   "speechBatch": "批量转写",
-  "@speechBatch": {}
+  "@speechBatch": {},
+  "setupTitle": "设置 Devinorium",
+  "@setupTitle": {},
+  "setupAccountTitle": "创建所有者账户",
+  "@setupAccountTitle": {},
+  "setupAccountBody": "此账户用于管理服务器。请选择用户名和密码。",
+  "@setupAccountBody": {},
+  "setupNetworkTitle": "服务器设置",
+  "@setupNetworkTitle": {},
+  "setupNetworkBody": "默认设置适合大多数安装。只有服务器需要不同网络设置时才需要修改。",
+  "@setupNetworkBody": {},
+  "setupLegacyDetected": "已找到并导入旧服务器设置。",
+  "@setupLegacyDetected": {},
+  "setupLegacyDatabaseCopied": "已从 {path} 导入现有数据库。",
+  "@setupLegacyDatabaseCopied": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "setupHost": "监听地址",
+  "@setupHost": {},
+  "setupPort": "端口",
+  "@setupPort": {},
+  "setupDefaultModel": "默认模型",
+  "@setupDefaultModel": {},
+  "setupBrowserBinaryPath": "浏览器程序路径",
+  "@setupBrowserBinaryPath": {},
+  "setupSecureCookie": "使用安全 Cookie",
+  "@setupSecureCookie": {},
+  "setupTrustProxy": "信任反向代理请求头",
+  "@setupTrustProxy": {},
+  "setupAllowedOrigin": "允许的浏览器来源",
+  "@setupAllowedOrigin": {},
+  "setupPushContact": "推送通知联系方式",
+  "@setupPushContact": {},
+  "setupAdvanced": "高级设置",
+  "@setupAdvanced": {},
+  "setupCreateAccountAndContinue": "创建账户并继续",
+  "@setupCreateAccountAndContinue": {},
+  "setupFinish": "完成设置",
+  "@setupFinish": {},
+  "setupRestartRequired": "设置已完成。重启服务器后新的网络设置才会生效。",
+  "@setupRestartRequired": {},
+  "setupInvalidPort": "请输入 1 到 65535 之间的端口。",
+  "@setupInvalidPort": {},
+  "serverConfiguration": "服务器配置",
+  "@serverConfiguration": {},
+  "serverConfigHint": "此服务器的网络和浏览器设置。主机和端口修改会在重启后生效。",
+  "@serverConfigHint": {},
+  "serverConfigSaved": "服务器设置已保存。",
+  "@serverConfigSaved": {},
+  "serverConfigSavedRestart": "服务器设置已保存。重启服务器后网络修改才会生效。",
+  "@serverConfigSavedRestart": {},
+  "setupMaxBodyBytes": "最大请求体字节数",
+  "@setupMaxBodyBytes": {},
+  "setupInvalidMaxBodyBytes": "请输入 1048576 到 1073741824 之间的字节数。",
+  "@setupInvalidMaxBodyBytes": {}
 }

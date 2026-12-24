@@ -18,10 +18,11 @@ Devinorium runs AI agents that can read and write files on the host. Treat
 the server as privileged:
 
 - Put it behind TLS and a strong password in production.
-- Set `DEVINORIUM_SESSION_KEY` to a random value of at least 32 characters.
-- Keep `DEVINORIUM_FEDERATION_TOKEN` secret: it owns the node registration
-  handshake and, on unregistered satellites, still acts as a full-access
-  credential.
+- Keep `config.toml` private. It contains the session signing key generated
+  on first run.
+- Treat hub node tokens as full-access credentials for their satellites.
+  They are stored in the hub database; satellite state files store only
+  hashes.
 - Do not expose the plain `--dev` mode on a network interface; it disables
   authentication.
 

@@ -10,7 +10,7 @@ use devinorium::{auth, config, db, git, lock, providers, tailscale::Tailscale, A
 async fn main() -> Result<()> {
     // `devinorium browser-mcp` is the agent-facing browser MCP server: a
     // stdio subprocess agents spawn through their MCP config. It must run
-    // before any .env/config loading so nothing leaks onto stdout, which
+    // before any configuration loading so nothing leaks onto stdout, which
     // carries the protocol.
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("browser-mcp")) {
         devinorium::browser::run_stdio().await?;
@@ -21,18 +21,9 @@ async fn main() -> Result<()> {
     // in-memory database that disappears when the process exits. It binds
     // all interfaces so the UI can be tested from another machine;
     // `--local` confines it to loopback.
-    let (dev_mode, local_only) = config::parse_dev_args(std::env::args_os().skip(1));
-
-    // Load .env file if present (ignored if not found). In bundled local
-    // mode the launcher already controls the environment; a .env in the
-    // server's working directory must not reintroduce DEVINORIUM_* settings
-    // (e.g. a bootstrap password would create an interactive owner account).
-    if std::env::var("DEVINORIUM_LOCAL_TOKEN")
-        .map(|v| v.is_empty())
-        .unwrap_or(true)
-    {
-        let _ = dotenvy::dotenv();
-    }
+    let runtime_args = config::parse_runtime_args(std::env::args_os().skip(1));
+    let dev_mode = runtime_args.dev_mode;
+    let local_only = runtime_args.local_only;
 
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -41,7 +32,7 @@ async fn main() -> Result<()> {
         )
         .init();
 
-    let mut cfg = config::Config::from_env()?;
+    let mut cfg = config::Config::load(&runtime_args)?;
     if cfg.is_satellite() {
         // A satellite is a stateless agent runner: no database, no
         // accounts, no UI. Dev-mode flags are meaningless here.
@@ -58,6 +49,9 @@ async fn main() -> Result<()> {
 
     let bind = cfg.bind_addr();
     let database = db::Db::connect(&cfg.db_url).await?;
+    if let Err(e) = config::import_legacy_browser_binary(&database, &cfg).await {
+        tracing::warn!("failed to import legacy browser binary setting: {e}");
+    }
 
     // A crash or power loss strands in-flight runs: their last persisted
     // message stays the user's prompt, which the UI reads as "working"

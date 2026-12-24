@@ -1,6 +1,6 @@
 //! Satellite mode: a stateless agent runner.
 //!
-//! Started with `DEVINORIUM_SATELLITE=1`, the process has no database, no
+//! Started with `--satellite`, the process has no database, no
 //! accounts and no UI. It prints a pairing code at startup; the owner types
 //! the satellite's URL and that code into a hub's node settings, and the
 //! hub receives a bearer token that owns the `/api/node/*` surface — agent
@@ -462,7 +462,7 @@ async fn pair(
     .into_response()
 }
 
-/// Satellite entry point called from `main` when `DEVINORIUM_SATELLITE=1`.
+/// Satellite entry point called from `main` in satellite mode.
 pub async fn run(cfg: crate::config::Config) -> anyhow::Result<()> {
     let state = SatelliteState::load(&cfg).await;
     let app = build_app(state.clone());

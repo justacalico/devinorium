@@ -500,14 +500,6 @@
   "serverUpdateHint": "Check releases for a newer server build and install it.",
   "serverUpdateCheck": "Check for updates",
   "serverUpdateApply": "Update and restart",
-  "serverUpdateConfirm": "Update the server to {version}? The server restarts and any running work is interrupted.",
-  "@serverUpdateConfirm": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
   "serverUpdateApplying": "Downloading the update and restarting the server…",
   "serverUpdateAvailable": "Version {version} is available",
   "@serverUpdateAvailable": {
@@ -1920,7 +1912,7 @@
   "@pairNodeTitle": {
     "description": "Pair a machine"
   },
-  "pairNodeHint": "A Devinorium server started with DEVINORIUM_SATELLITE=1 prints a pairing code on startup. Enter its address and code here.",
+  "pairNodeHint": "A Devinorium server started with --satellite prints a pairing code on startup. Enter its address and code here.",
   "@pairNodeHint": {
     "description": "Explains where the pairing code comes from"
   },
@@ -2167,5 +2159,63 @@
   "speechStreaming": "Streaming",
   "@speechStreaming": {},
   "speechBatch": "Batch transcription",
-  "@speechBatch": {}
+  "@speechBatch": {},
+  "setupTitle": "Set up Devinorium",
+  "@setupTitle": {},
+  "setupAccountTitle": "Create the owner account",
+  "@setupAccountTitle": {},
+  "setupAccountBody": "This account controls the server. Choose a username and password.",
+  "@setupAccountBody": {},
+  "setupNetworkTitle": "Server settings",
+  "@setupNetworkTitle": {},
+  "setupNetworkBody": "The defaults are ready for most installs. Change them only if this server needs different network settings.",
+  "@setupNetworkBody": {},
+  "setupLegacyDetected": "Legacy server settings were found and imported.",
+  "@setupLegacyDetected": {},
+  "setupLegacyDatabaseCopied": "Your existing database was imported from {path}.",
+  "@setupLegacyDatabaseCopied": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "setupHost": "Listen address",
+  "@setupHost": {},
+  "setupPort": "Port",
+  "@setupPort": {},
+  "setupDefaultModel": "Default model",
+  "@setupDefaultModel": {},
+  "setupBrowserBinaryPath": "Browser binary path",
+  "@setupBrowserBinaryPath": {},
+  "setupSecureCookie": "Use secure cookies",
+  "@setupSecureCookie": {},
+  "setupTrustProxy": "Trust reverse proxy headers",
+  "@setupTrustProxy": {},
+  "setupAllowedOrigin": "Allowed browser origin",
+  "@setupAllowedOrigin": {},
+  "setupPushContact": "Push notification contact",
+  "@setupPushContact": {},
+  "setupAdvanced": "Advanced settings",
+  "@setupAdvanced": {},
+  "setupCreateAccountAndContinue": "Create account and continue",
+  "@setupCreateAccountAndContinue": {},
+  "setupFinish": "Finish setup",
+  "@setupFinish": {},
+  "setupRestartRequired": "Setup is complete. Restart the server for the new network settings to take effect.",
+  "@setupRestartRequired": {},
+  "setupInvalidPort": "Enter a port from 1 to 65535.",
+  "@setupInvalidPort": {},
+  "serverConfiguration": "Server configuration",
+  "@serverConfiguration": {},
+  "serverConfigHint": "Network and browser settings for this server. Host and port changes apply after restart.",
+  "@serverConfigHint": {},
+  "serverConfigSaved": "Server settings saved.",
+  "@serverConfigSaved": {},
+  "serverConfigSavedRestart": "Server settings saved. Restart the server for network changes to take effect.",
+  "@serverConfigSavedRestart": {},
+  "setupMaxBodyBytes": "Maximum request body bytes",
+  "@setupMaxBodyBytes": {},
+  "setupInvalidMaxBodyBytes": "Enter a size from 1048576 to 1073741824 bytes.",
+  "@setupInvalidMaxBodyBytes": {}
 }

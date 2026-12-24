@@ -817,6 +817,8 @@ void main() {
       await tester.pumpWidget(settings(state));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.byKey(const Key('machine_add')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('machine_add')));
       await tester.pumpAndSettle();
 
@@ -864,6 +866,8 @@ void main() {
       await tester.pumpWidget(settings(state));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.byKey(const Key('machine_add')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('machine_add')));
       await tester.pumpAndSettle();
 
@@ -912,10 +916,7 @@ void main() {
       expect(api.created.single['kind'], 'ssh');
       expect(api.created.single['port'], 22);
       expect(api.created.single['ssh_user'], 'deploy');
-      expect(
-        api.created.single['ssh_key'],
-        contains('PRIVATE KEY'),
-      );
+      expect(api.created.single['ssh_key'], contains('PRIVATE KEY'));
       expect(find.text('deploy box'), findsOneWidget);
       expect(find.byIcon(Icons.terminal), findsWidgets);
     });

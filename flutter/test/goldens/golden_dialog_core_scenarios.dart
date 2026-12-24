@@ -3,6 +3,20 @@ part of 'golden_scenarios.dart';
 List<GoldenScenario> buildGoldenDialogCoreScenarios() {
   return [
     GoldenScenario(
+      id: 'dialog-setup',
+      build: (api, locale) => goldenBaseState(
+        api,
+        locale,
+        detail: goldenThreadDetail(),
+        dialog: DialogKind.setup,
+        setupStatus: const SetupStatus(
+          setupRequired: true,
+          setupCompleted: false,
+          needsOwnerAccount: true,
+        ),
+      ),
+    ),
+    GoldenScenario(
       id: 'dialog-terminal-rename',
       build: (api, locale) =>
           goldenBaseState(api, locale, detail: goldenThreadDetail()),
@@ -215,25 +229,6 @@ List<GoldenScenario> buildGoldenDialogCoreScenarios() {
       arrange: (state, tester) async {
         await openGoldenSettings(state, tester);
         await tapGoldenFinder(tester, find.byIcon(Icons.delete_outline).first);
-      },
-    ),
-    GoldenScenario(
-      id: 'dialog-server-update-confirm',
-      build: (api, locale) {
-        api.serverUpdateAvailable = true;
-        return goldenBaseState(
-          api,
-          locale,
-          detail: goldenThreadDetail(),
-          settingsTopicIndex: goldenTopicIndex(SettingsTopic.servers),
-        );
-      },
-      arrange: (state, tester) async {
-        await openGoldenSettings(state, tester);
-        await tapGoldenKey(tester, 'server_update_check_button');
-        await pumpGoldenPopup(tester);
-        await tapGoldenKey(tester, 'server_update_apply_button');
-        await pumpGoldenPopup(tester);
       },
     ),
     GoldenScenario(

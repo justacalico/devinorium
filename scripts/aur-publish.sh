@@ -120,7 +120,7 @@ publish() {
 
   local aux=()
   case "$pkgbase" in
-    *server*) aux=("$PKG_DIR/files/devinorium.service" "$PKG_DIR/files/devinorium.sysusers" "$PKG_DIR/files/devinorium.env") ;;
+    *server*) aux=("$PKG_DIR/files/devinorium.service" "$PKG_DIR/files/devinorium.sysusers") ;;
     *)        aux=("$LINUX_DIR/devinorium.desktop" "$LINUX_DIR/devinorium.svg") ;;
   esac
   for f in "${aux[@]}"; do

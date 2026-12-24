@@ -10,7 +10,7 @@ terminals, clones) for the hubs that paired with it.
 
 - **Hub**: your normal Devinorium instance with its database, accounts,
   projects, and UI. It pairs with satellites and routes work to them.
-- **Satellite**: a Devinorium binary started with `DEVINORIUM_SATELLITE=1`.
+- **Satellite**: a Devinorium binary started with `--satellite`.
   It keeps a node identity and issued tokens in a single state file under
   its data directory; losing the file only means re-pairing. Everything
   else is in-memory.
@@ -28,11 +28,11 @@ terminals, clones) for the hubs that paired with it.
 On each machine that should run agents:
 
 ```sh
-DEVINORIUM_SATELLITE=1
-DEVINORIUM_NODE_NAME=workstation   # optional; defaults to hostname
-DEVINORIUM_HOST=0.0.0.0            # default in satellite mode
-DEVINORIUM_PORT=7878               # default port
+devinorium --satellite --host 0.0.0.0 --port 7878 --node-name workstation
 ```
+
+`--node-name` is optional and defaults to the hostname. Satellite mode
+listens on `0.0.0.0:7878` by default.
 
 On startup the satellite prints:
 

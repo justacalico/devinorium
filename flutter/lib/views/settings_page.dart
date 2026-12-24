@@ -42,6 +42,7 @@ part 'settings/about_section.dart';
 part 'settings/git_section.dart';
 part 'settings/directories_section.dart';
 part 'settings/usage_section.dart';
+part 'settings/server_config_section.dart';
 part 'settings/servers_section.dart';
 part 'settings/tailscale_section.dart';
 part 'settings/machines_section.dart';

@@ -119,7 +119,7 @@ fn builds_start_immediately_but_releases_still_require_verification() {
         workflow
             .matches("needs: [setup, build, verify-backend, verify-frontend]")
             .count(),
-        2
+        1
     );
     assert!(workflow.contains("needs['verify-backend'].result == 'success'"));
     assert!(workflow.contains("needs['verify-frontend'].result == 'success'"));
@@ -137,6 +137,71 @@ fn apple_job_outputs_every_apple_artifact() {
         assert!(workflow.contains(artifact), "missing {artifact}");
     }
     assert!(workflow.contains("Expected Apple artifact"));
+}
+
+#[test]
+fn stable_releases_ship_simple_installers_without_nightly_assets() {
+    let workflow =
+        fs::read_to_string(".github/workflows/build.yml").expect("failed to read workflow");
+    assert!(!workflow.contains("nightly"));
+    assert!(workflow.contains("cp install.sh install.ps1 release-assets/"));
+    assert!(workflow.contains("sha256sum * > ../SHA256SUMS.txt"));
+    for artifact in [
+        "devinorium-server-linux-x86_64",
+        "devinorium-server-linux-arm64",
+        "devinorium-server-windows-x86_64.exe",
+        "devinorium-server-windows-arm64.exe",
+    ] {
+        assert!(workflow.contains(artifact), "missing {artifact}");
+    }
+    assert!(workflow.contains("server_asset macos-arm64"));
+
+    let sh = fs::read_to_string("install.sh").expect("failed to read install.sh");
+    let ps1 = fs::read_to_string("install.ps1").expect("failed to read install.ps1");
+    assert!(sh.contains("/-/releases/permalink/latest/downloads"));
+    assert!(ps1.contains("/-/releases/permalink/latest/downloads"));
+    assert!(sh.contains("devinorium-server-linux-x86_64"));
+    assert!(sh.contains("devinorium-server-linux-arm64"));
+    assert!(sh.contains("devinorium-server-macos-arm64"));
+    assert!(ps1.contains("devinorium-server-windows-x86_64.exe"));
+    assert!(ps1.contains("devinorium-server-windows-arm64.exe"));
+    assert!(sh.contains("SHA256SUMS.txt"));
+    assert!(ps1.contains("SHA256SUMS.txt"));
+    assert!(sh.contains("--data-dir"));
+    assert!(ps1.contains("--data-dir"));
+}
+
+#[cfg(unix)]
+#[test]
+fn posix_installer_has_valid_shell_syntax() {
+    let status = std::process::Command::new("sh")
+        .arg("-n")
+        .arg("install.sh")
+        .status()
+        .expect("failed to syntax-check install.sh");
+    assert!(status.success());
+}
+
+#[test]
+fn env_file_packaging_is_removed() {
+    for path in [
+        "packaging/aur/devinorium-server/PKGBUILD",
+        "packaging/aur/devinorium-server-git/PKGBUILD",
+        "packaging/aur/files/devinorium.service",
+        "scripts/aur-publish.sh",
+        "Dockerfile",
+        "docker-compose.yml",
+    ] {
+        let contents = fs::read_to_string(path).expect("failed to read packaging file");
+        assert!(
+            !contents.contains("devinorium.env"),
+            "{path} still references devinorium.env"
+        );
+        assert!(
+            !contents.contains("EnvironmentFile"),
+            "{path} still uses EnvironmentFile"
+        );
+    }
 }
 
 #[cfg(unix)]

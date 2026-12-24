@@ -1586,12 +1586,6 @@ abstract class AppLocalizations {
   /// **'Update and restart'**
   String get serverUpdateApply;
 
-  /// No description provided for @serverUpdateConfirm.
-  ///
-  /// In en, this message translates to:
-  /// **'Update the server to {version}? The server restarts and any running work is interrupted.'**
-  String serverUpdateConfirm(String version);
-
   /// No description provided for @serverUpdateApplying.
   ///
   /// In en, this message translates to:
@@ -4295,7 +4289,7 @@ abstract class AppLocalizations {
   /// Explains where the pairing code comes from
   ///
   /// In en, this message translates to:
-  /// **'A Devinorium server started with DEVINORIUM_SATELLITE=1 prints a pairing code on startup. Enter its address and code here.'**
+  /// **'A Devinorium server started with --satellite prints a pairing code on startup. Enter its address and code here.'**
   String get pairNodeHint;
 
   /// Server URL
@@ -4765,6 +4759,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Batch transcription'**
   String get speechBatch;
+
+  /// No description provided for @setupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up Devinorium'**
+  String get setupTitle;
+
+  /// No description provided for @setupAccountTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create the owner account'**
+  String get setupAccountTitle;
+
+  /// No description provided for @setupAccountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This account controls the server. Choose a username and password.'**
+  String get setupAccountBody;
+
+  /// No description provided for @setupNetworkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Server settings'**
+  String get setupNetworkTitle;
+
+  /// No description provided for @setupNetworkBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The defaults are ready for most installs. Change them only if this server needs different network settings.'**
+  String get setupNetworkBody;
+
+  /// No description provided for @setupLegacyDetected.
+  ///
+  /// In en, this message translates to:
+  /// **'Legacy server settings were found and imported.'**
+  String get setupLegacyDetected;
+
+  /// No description provided for @setupLegacyDatabaseCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Your existing database was imported from {path}.'**
+  String setupLegacyDatabaseCopied(String path);
+
+  /// No description provided for @setupHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen address'**
+  String get setupHost;
+
+  /// No description provided for @setupPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Port'**
+  String get setupPort;
+
+  /// No description provided for @setupDefaultModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Default model'**
+  String get setupDefaultModel;
+
+  /// No description provided for @setupBrowserBinaryPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser binary path'**
+  String get setupBrowserBinaryPath;
+
+  /// No description provided for @setupSecureCookie.
+  ///
+  /// In en, this message translates to:
+  /// **'Use secure cookies'**
+  String get setupSecureCookie;
+
+  /// No description provided for @setupTrustProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust reverse proxy headers'**
+  String get setupTrustProxy;
+
+  /// No description provided for @setupAllowedOrigin.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed browser origin'**
+  String get setupAllowedOrigin;
+
+  /// No description provided for @setupPushContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Push notification contact'**
+  String get setupPushContact;
+
+  /// No description provided for @setupAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced settings'**
+  String get setupAdvanced;
+
+  /// No description provided for @setupCreateAccountAndContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account and continue'**
+  String get setupCreateAccountAndContinue;
+
+  /// No description provided for @setupFinish.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish setup'**
+  String get setupFinish;
+
+  /// No description provided for @setupRestartRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup is complete. Restart the server for the new network settings to take effect.'**
+  String get setupRestartRequired;
+
+  /// No description provided for @setupInvalidPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a port from 1 to 65535.'**
+  String get setupInvalidPort;
+
+  /// No description provided for @serverConfiguration.
+  ///
+  /// In en, this message translates to:
+  /// **'Server configuration'**
+  String get serverConfiguration;
+
+  /// No description provided for @serverConfigHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Network and browser settings for this server. Host and port changes apply after restart.'**
+  String get serverConfigHint;
+
+  /// No description provided for @serverConfigSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Server settings saved.'**
+  String get serverConfigSaved;
+
+  /// No description provided for @serverConfigSavedRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Server settings saved. Restart the server for network changes to take effect.'**
+  String get serverConfigSavedRestart;
+
+  /// No description provided for @setupMaxBodyBytes.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum request body bytes'**
+  String get setupMaxBodyBytes;
+
+  /// No description provided for @setupInvalidMaxBodyBytes.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a size from 1048576 to 1073741824 bytes.'**
+  String get setupInvalidMaxBodyBytes;
 }
 
 class _AppLocalizationsDelegate

@@ -801,11 +801,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverUpdateApply => '更新并重启';
 
   @override
-  String serverUpdateConfirm(String version) {
-    return '将服务器更新到 $version？服务器会重启，进行中的任务会被中断。';
-  }
-
-  @override
   String get serverUpdateApplying => '正在下载更新并重启服务器…';
 
   @override
@@ -2335,7 +2330,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pairNodeHint =>
-      '以 DEVINORIUM_SATELLITE=1 启动的 Devinorium 服务器会在启动时打印配对码。在此输入它的地址和配对码。';
+      '以 --satellite 启动的 Devinorium 服务器会在启动时打印配对码。在此输入它的地址和配对码。';
 
   @override
   String get nodeUrl => '服务器地址';
@@ -2574,4 +2569,84 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get speechBatch => '批量转写';
+
+  @override
+  String get setupTitle => '设置 Devinorium';
+
+  @override
+  String get setupAccountTitle => '创建所有者账户';
+
+  @override
+  String get setupAccountBody => '此账户用于管理服务器。请选择用户名和密码。';
+
+  @override
+  String get setupNetworkTitle => '服务器设置';
+
+  @override
+  String get setupNetworkBody => '默认设置适合大多数安装。只有服务器需要不同网络设置时才需要修改。';
+
+  @override
+  String get setupLegacyDetected => '已找到并导入旧服务器设置。';
+
+  @override
+  String setupLegacyDatabaseCopied(String path) {
+    return '已从 $path 导入现有数据库。';
+  }
+
+  @override
+  String get setupHost => '监听地址';
+
+  @override
+  String get setupPort => '端口';
+
+  @override
+  String get setupDefaultModel => '默认模型';
+
+  @override
+  String get setupBrowserBinaryPath => '浏览器程序路径';
+
+  @override
+  String get setupSecureCookie => '使用安全 Cookie';
+
+  @override
+  String get setupTrustProxy => '信任反向代理请求头';
+
+  @override
+  String get setupAllowedOrigin => '允许的浏览器来源';
+
+  @override
+  String get setupPushContact => '推送通知联系方式';
+
+  @override
+  String get setupAdvanced => '高级设置';
+
+  @override
+  String get setupCreateAccountAndContinue => '创建账户并继续';
+
+  @override
+  String get setupFinish => '完成设置';
+
+  @override
+  String get setupRestartRequired => '设置已完成。重启服务器后新的网络设置才会生效。';
+
+  @override
+  String get setupInvalidPort => '请输入 1 到 65535 之间的端口。';
+
+  @override
+  String get serverConfiguration => '服务器配置';
+
+  @override
+  String get serverConfigHint => '此服务器的网络和浏览器设置。主机和端口修改会在重启后生效。';
+
+  @override
+  String get serverConfigSaved => '服务器设置已保存。';
+
+  @override
+  String get serverConfigSavedRestart => '服务器设置已保存。重启服务器后网络修改才会生效。';
+
+  @override
+  String get setupMaxBodyBytes => '最大请求体字节数';
+
+  @override
+  String get setupInvalidMaxBodyBytes => '请输入 1048576 到 1073741824 之间的字节数。';
 }
