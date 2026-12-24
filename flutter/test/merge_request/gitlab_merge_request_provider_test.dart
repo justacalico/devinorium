@@ -369,6 +369,38 @@ void main() {
       expect(provider.value.valueOrNull?.mergeWhenPipelineSucceeds, isFalse);
     });
 
+    test('reads merge permission from the current user', () async {
+      Future<bool> loadPermission(Map<String, dynamic>? user) async {
+        final mock = MockClient((req) async {
+          if (req.url.path == '/api/git-connections/gitlab/pipelines') {
+            return _json(200, <Object>[]);
+          }
+          final path = req.url.queryParameters['path'] ?? '';
+          if (path.endsWith('/merge_requests/1')) {
+            return _json(200, {
+              'iid': 1,
+              'title': 'Add feature',
+              'state': 'opened',
+              'source_branch': 'feature',
+              'target_branch': 'main',
+              'user': ?user,
+            });
+          }
+          return _json(200, <Object>[]);
+        });
+
+        final provider = GitLabMergeRequestProvider(ApiClient.withClient(mock));
+        await provider.load(
+          'https://gitlab.com/group/project/-/merge_requests/1',
+        );
+        return provider.value.valueOrNull!.hasMergePermission;
+      }
+
+      expect(await loadPermission({'can_merge': false}), isFalse);
+      expect(await loadPermission({'can_merge': true}), isTrue);
+      expect(await loadPermission(null), isTrue);
+    });
+
     test('parses merge_when_pipeline_succeeds', () async {
       final mock = MockClient((req) async {
         if (req.url.path == '/api/git-connections/gitlab/pipelines') {

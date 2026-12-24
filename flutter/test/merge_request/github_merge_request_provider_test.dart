@@ -205,6 +205,51 @@ void main() {
       expect(provider.value.valueOrNull!.hasConflicts, isTrue);
     });
 
+    test('reads merge permission from repository permissions', () async {
+      Future<bool> loadPermission(Map<String, dynamic> repo) async {
+        final mock = MockClient((req) async {
+          final path = req.url.queryParameters['path'] ?? '';
+          if (path == 'repos/o/r') {
+            return _json(200, repo);
+          }
+          if (path.endsWith('/pulls/7')) {
+            return _json(200, {
+              'number': 7,
+              'title': 'pr',
+              'state': 'open',
+              'head': {'ref': 'feature', 'sha': 'a'},
+              'base': {'ref': 'main', 'sha': 'b'},
+            });
+          }
+          return _json(200, <Object>[]);
+        });
+        final provider = GitHubMergeRequestProvider(ApiClient.withClient(mock));
+
+        await provider.load('https://github.com/o/r/pull/7');
+        return provider.value.valueOrNull!.hasMergePermission;
+      }
+
+      Map<String, dynamic> permissions({
+        bool admin = false,
+        bool maintain = false,
+        bool push = false,
+      }) =>
+          {
+            'permissions': {
+              'admin': admin,
+              'maintain': maintain,
+              'push': push,
+              'pull': true,
+            },
+          };
+
+      expect(await loadPermission(permissions()), isFalse);
+      expect(await loadPermission(permissions(push: true)), isTrue);
+      expect(await loadPermission(permissions(maintain: true)), isTrue);
+      expect(await loadPermission(permissions(admin: true)), isTrue);
+      expect(await loadPermission({}), isTrue);
+    });
+
     test('perform posts the action and refreshes', () async {
       String? postedBody;
       final mock = MockClient((req) async {

@@ -254,6 +254,7 @@ class GitHubMergeRequestProvider extends MergeRequestProvider {
       _pipelines(
         ref,
       ).catchError((_) => <String, dynamic>{'_list': <dynamic>[]}),
+      _proxyOrEmpty(ref, 'repos/${_encodePath(ref.projectPath)}'),
     ];
 
     final results = await Future.wait(futures);
@@ -261,6 +262,7 @@ class GitHubMergeRequestProvider extends MergeRequestProvider {
     final commentsJson = results[1];
     final reviewJson = results[2];
     final pipelineJson = results[3];
+    final repo = results[4];
 
     final changes = (files['_list'] as List<dynamic>? ?? [])
         .whereType<Map<String, dynamic>>()
@@ -298,6 +300,7 @@ class GitHubMergeRequestProvider extends MergeRequestProvider {
       draft: _bool(pr, 'draft') ?? false,
       hasConflicts: _bool(pr, 'mergeable') == false,
       mergeWhenPipelineSucceeds: pr['auto_merge'] != null,
+      hasMergePermission: _hasWritePermission(repo),
       author: _user(pr['user']),
       createdAt: _string(pr, 'created_at') ?? '',
       updatedAt: _string(pr, 'updated_at') ?? '',
@@ -346,6 +349,14 @@ class GitHubMergeRequestProvider extends MergeRequestProvider {
   /// individually so the slash stays a real separator in the API path.
   static String _encodePath(String path) =>
       path.split('/').map(Uri.encodeComponent).join('/');
+
+  static bool _hasWritePermission(Map<String, dynamic> repo) {
+    final permissions = repo['permissions'];
+    if (permissions is! Map<String, dynamic>) return true;
+    return _bool(permissions, 'push') == true ||
+        _bool(permissions, 'maintain') == true ||
+        _bool(permissions, 'admin') == true;
+  }
 
   /// GitHub reports `state` as only `open`/`closed`; a closed PR that was
   /// merged is surfaced as `merged` so the view shows the same states it

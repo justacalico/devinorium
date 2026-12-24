@@ -91,6 +91,7 @@ void main() {
       String state = 'opened',
       bool draft = false,
       bool hasConflicts = false,
+      bool hasMergePermission = true,
     }) => MergeRequestDetail(
       title: 'MR',
       state: state,
@@ -100,6 +101,7 @@ void main() {
       webUrl: '',
       draft: draft,
       hasConflicts: hasConflicts,
+      hasMergePermission: hasMergePermission,
     );
 
     test('maps state to flags', () {
@@ -114,6 +116,7 @@ void main() {
       expect(detail().canMerge, isTrue);
       expect(detail(draft: true).canMerge, isFalse);
       expect(detail(hasConflicts: true).canMerge, isFalse);
+      expect(detail(hasMergePermission: false).canMerge, isFalse);
       expect(detail(state: 'closed').canMerge, isFalse);
     });
   });
