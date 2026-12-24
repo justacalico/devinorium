@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.132.0 - 2026-12-24
+#### Features
+- 无合并权限时隐藏合并按钮 - (f0532fe) - HttpAnimations
+
+- - -
+
 ## v0.131.0 - 2026-12-24
 #### Features
 - 隐藏模型思考内容并显示思考状态 - (d3c2266) - HttpAnimations
