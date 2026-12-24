@@ -148,21 +148,57 @@ void main() {
     final js = File('../landing/app.js').readAsStringSync();
     expect(html, contains('<link rel="stylesheet" href="styles.css">'));
     expect(html, contains('<script src="app.js" defer></script>'));
-    expect(html, contains('value="oled"'));
+    expect(html, contains('value="dark"'));
+    expect(html, isNot(contains('value="oled"')));
+    expect(html, isNot(contains('eyebrow')));
+    expect(html, contains('client-downloads'));
+    expect(html, contains('server-downloads'));
+    expect(html, contains('assets/devin-mono.png'));
+    expect(html, contains('m23.6004 9.5927'));
     for (final language in ['en', 'zh', 'ru', 'ga']) {
       expect(html, contains('value="$language"'));
     }
-    expect(css, contains('@keyframes marquee'));
+    expect(css, contains('@keyframes caret'));
+    expect(css, isNot(contains('@keyframes marquee')));
+    expect(css, isNot(contains('backdrop-filter')));
     expect(css, contains('prefers-reduced-motion'));
     expect(js, contains('IntersectionObserver'));
     expect(js, contains('gitlab.com/api/v4/projects'));
     expect(js, contains('devinorium-theme'));
+    expect(js, contains('assetInfo'));
+    expect(js, contains('server-linux'));
+    expect(js, isNot(contains('setupConstellation')));
+
+    final blockPattern = RegExp(r'  (en|zh|ru|ga): \{(.*?)\n  \}', dotAll: true);
+    final keyPattern = RegExp(r'"([^"]+)":');
+    final keySets = <String, Set<String>>{};
+    for (final match in blockPattern.allMatches(js)) {
+      keySets[match.group(1)!] = keyPattern
+          .allMatches(match.group(2)!)
+          .map((key) => key.group(1)!)
+          .toSet();
+    }
+    expect(keySets, hasLength(4));
+    for (final language in ['zh', 'ru', 'ga']) {
+      expect(keySets[language], keySets['en'], reason: language);
+    }
+
     for (final asset in [
       'landing/assets/desktop.webp',
       'landing/assets/mobile-sidebar.webp',
       'landing/assets/mobile-thread.webp',
       'landing/assets/mobile-editor.webp',
       'landing/assets/icon.svg',
+      'landing/assets/devin-mono.png',
+      'landing/assets/opencode.svg',
+      'landing/assets/codex.svg',
+      'landing/assets/grok.svg',
+      'landing/assets/gemini.svg',
+      'landing/assets/platforms/linux.svg',
+      'landing/assets/platforms/windows.svg',
+      'landing/assets/platforms/macos.svg',
+      'landing/assets/platforms/android.svg',
+      'landing/assets/platforms/ios.svg',
     ]) {
       expect(File('../$asset').existsSync(), isTrue, reason: 'missing $asset');
     }
