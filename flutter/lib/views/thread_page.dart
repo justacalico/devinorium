@@ -187,7 +187,9 @@ class _ThreadPageBody extends StatelessWidget {
               : null,
           linkedMergeRequest: active ? s.linkedMergeRequest : null,
           activePlan: store == null ? s.activePlan : store.plan,
-          planOverlayVisible: s.planOverlayVisible,
+          planOverlayVisible: store == null
+              ? s.planOverlayVisible
+              : s.planOverlayVisibleFor(store.threadId),
           active: active,
         );
       },
@@ -238,7 +240,10 @@ class _ThreadPageBody extends StatelessWidget {
                         ? Icons.playlist_add_check
                         : Icons.playlist_add_check_outlined,
                   ),
-                  onPressed: state.togglePlanOverlay,
+                  onPressed: () {
+                    final store = threadStore;
+                    state.togglePlanOverlay(threadId: store?.threadId);
+                  },
                 ),
               IconButton(
                 tooltip: l10n(context).browser,

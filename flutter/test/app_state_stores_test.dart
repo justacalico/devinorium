@@ -264,6 +264,21 @@ void main() {
       state.collapsePlanOverlay();
       expect(state.planOverlayExpanded, false);
     });
+
+    test('plan overlay state is scoped by thread', () {
+      final state = AppState.test();
+      addTearDown(state.dispose);
+
+      state.dismissPlanOverlay(threadId: 'a');
+      state.expandPlanOverlay(threadId: 'b');
+
+      expect(state.planOverlayDismissedFor('a'), isTrue);
+      expect(state.planOverlayExpandedFor('a'), isFalse);
+      expect(state.planOverlayDismissedFor('b'), isFalse);
+      expect(state.planOverlayExpandedFor('b'), isTrue);
+      expect(state.planOverlayDismissedFor('c'), isFalse);
+      expect(state.planOverlayExpandedFor('c'), isFalse);
+    });
   });
 
   group('FilesPanelStore', () {
