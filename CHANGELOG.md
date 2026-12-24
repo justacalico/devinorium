@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.132.1 - 2026-12-24
+#### Bug Fixes
+- 隐藏 macOS 原生窗口控制按钮 - (64af546) - HttpAnimations
+
+- - -
+
 ## v0.132.0 - 2026-12-24
 #### Features
 - 无合并权限时隐藏合并按钮 - (f0532fe) - HttpAnimations
