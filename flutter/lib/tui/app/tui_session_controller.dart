@@ -7,6 +7,7 @@ import '../tui_backend.dart';
 import 'tui_data.dart';
 
 part 'tui_session_notifications.dart';
+part 'tui_session_workspace.dart';
 
 class TuiSessionController {
   TuiSessionController({
@@ -35,6 +36,8 @@ class TuiSessionController {
   final runningThreadIds = <String>{};
   final providers = <Map<String, dynamic>>[];
   final models = <Map<String, dynamic>>[];
+  final allModels = <Map<String, dynamic>>[];
+  final notices = <String>[];
 
   String? activeThreadId;
   String error = '';
@@ -47,6 +50,7 @@ class TuiSessionController {
   StreamSubscription<JsonRpcNotification>? _subscription;
   String? _restoredDraft;
   Future<void>? _boot;
+  bool _launchTargetsAvailable = true;
 
   Future<void> start() {
     _subscription ??= backend.notifications.listen(
@@ -98,7 +102,12 @@ class TuiSessionController {
           return;
         }
       }
-      await _openWorkspace();
+      try {
+        await _openWorkspace();
+      } catch (_) {
+        booted = true;
+        rethrow;
+      }
       booted = true;
     } catch (e) {
       error = '$e';
@@ -113,7 +122,7 @@ class TuiSessionController {
     required String password,
     String? totp,
   }) async {
-    final url = serverUrl ?? asString(server['server_url']);
+    final url = asString(server['server_url'], serverUrl ?? '');
     if (url.isEmpty) throw StateError('server URL is not configured');
     busy = true;
     error = '';
@@ -131,7 +140,12 @@ class TuiSessionController {
       }
       _replace(server, asMap(result['server']));
       authRequired = false;
-      await _openWorkspace();
+      try {
+        await _openWorkspace(useLaunchTargets: _launchTargetsAvailable);
+      } catch (_) {
+        booted = true;
+        rethrow;
+      }
       booted = true;
       return true;
     } catch (e) {
@@ -143,9 +157,11 @@ class TuiSessionController {
     }
   }
 
-  Future<void> _openWorkspace() async {
+  Future<void> _openWorkspace({bool useLaunchTargets = true}) async {
     var openedInitial = false;
-    if (initialThreadId != null &&
+    if (useLaunchTargets &&
+        _launchTargetsAvailable &&
+        initialThreadId != null &&
         initialThreadId!.isNotEmpty &&
         (projectTarget == null || projectTarget!.isEmpty)) {
       if (!await openThread(initialThreadId!)) throw StateError(error);
@@ -161,6 +177,12 @@ class TuiSessionController {
     }
 
     if (project.isEmpty) {
+      if (!useLaunchTargets) {
+        notice(
+          'No project is open. Use /project list, then /project open <project>.',
+        );
+        return;
+      }
       final numericId = int.tryParse(projectTarget ?? '');
       if (numericId != null) {
         final result = await backend.call('projects/list');
@@ -181,6 +203,8 @@ class TuiSessionController {
 
     await refreshThreads();
     if (!openedInitial &&
+        useLaunchTargets &&
+        _launchTargetsAvailable &&
         initialThreadId != null &&
         initialThreadId!.isNotEmpty) {
       if (!await openThread(initialThreadId!)) throw StateError(error);
@@ -207,20 +231,27 @@ class TuiSessionController {
     onChanged();
   }
 
-  Future<void> createThread() async {
+  Future<bool> createThread({String? title}) async {
     final projectId = asInt(project['id']);
-    if (projectId == 0) return;
+    if (projectId == 0) {
+      error = 'No project is open';
+      onChanged();
+      return false;
+    }
     busy = true;
     onChanged();
     try {
       final result = await backend.call('threads/create', {
         'project_id': projectId,
+        if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
       });
       final thread = asMap(result['thread']);
       threads.insert(0, thread);
       await openThread(asString(thread['id']));
+      return true;
     } catch (e) {
       error = '$e';
+      return false;
     } finally {
       busy = false;
       onChanged();
@@ -253,9 +284,9 @@ class TuiSessionController {
     }
   }
 
-  Future<void> send(String prompt, {List<String> files = const []}) async {
+  Future<bool> send(String prompt, {List<String> files = const []}) async {
     final threadId = activeThreadId;
-    if (threadId == null || prompt.trim().isEmpty) return;
+    if (threadId == null || prompt.trim().isEmpty) return false;
     error = '';
     _restoredDraft = null;
     try {
@@ -266,9 +297,11 @@ class TuiSessionController {
         if (files.isNotEmpty) 'files': files,
       });
       _applyThreadSnapshot(result);
+      return true;
     } catch (e) {
       error = '$e';
       onChanged();
+      return false;
     }
   }
 
@@ -357,14 +390,18 @@ class TuiSessionController {
     onChanged();
   }
 
-  Future<void> updateSettings({
+  Future<bool> updateSettings({
     String? provider,
     String? model,
     String? permissionMode,
     String? reasoningEffort,
   }) async {
     final threadId = activeThreadId;
-    if (threadId == null) return;
+    if (threadId == null) {
+      error = 'No thread is open';
+      onChanged();
+      return false;
+    }
     try {
       final result = await backend.call('threads/updateSettings', {
         'thread_id': threadId,
@@ -374,9 +411,11 @@ class TuiSessionController {
         'reasoning_effort': ?reasoningEffort,
       });
       _applyThreadSnapshot(result);
+      return true;
     } catch (e) {
       error = '$e';
       onChanged();
+      return false;
     }
   }
 

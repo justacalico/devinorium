@@ -10,6 +10,7 @@ import '../api/native_api_client.dart';
 import '../models/models.dart';
 import '../servers/server_profile.dart';
 import '../services/local_server_io.dart';
+import '../services/local_server_types.dart';
 import 'ipc/json_rpc.dart';
 import 'serialization.dart';
 import 'server_credential_store.dart';
@@ -57,6 +58,7 @@ class ClientCoreSession {
     _pendingServerUrl = normalized;
     final saved = await credentials.forServer(normalized);
     if (saved == null || saved.token.isEmpty) {
+      await _clearConnection();
       _authRequired = true;
       _connectionError = null;
       _emitServerState();
@@ -89,7 +91,13 @@ class ClientCoreSession {
     if (endpoint == null) {
       throw StateError('bundled local server is unavailable');
     }
-    final profile = ServerProfile(
+    final profile = _localProfile(endpoint);
+    await _configure(profile, local: true);
+    return serverStatus();
+  }
+
+  ServerProfile _localProfile(LocalServerEndpoint endpoint) {
+    return ServerProfile(
       id: 'local',
       label: 'Local server',
       baseUrl: endpoint.baseUrl,
@@ -99,8 +107,6 @@ class ClientCoreSession {
       isPrimary: true,
       isLocal: true,
     );
-    await _configure(profile, local: true);
-    return serverStatus();
   }
 
   Future<Map<String, dynamic>> login(Map<String, dynamic> params) async {
@@ -299,9 +305,84 @@ class ClientCoreSession {
     return api;
   }
 
+  Future<List<ServerProfile>> _profilesForPicker() async {
+    final profiles = await credentials.load();
+    final endpoint = _localServerManager?.endpoint;
+    if (endpoint != null &&
+        !profiles.any(
+          (profile) =>
+              ServerCredentialStore.normalizeServerUrl(profile.baseUrl) ==
+              ServerCredentialStore.normalizeServerUrl(endpoint.baseUrl),
+        )) {
+      return [_localProfile(endpoint), ...profiles];
+    }
+    return profiles;
+  }
+
+  Future<List<Map<String, dynamic>>> listServerProfiles() async {
+    final profiles = await _profilesForPicker();
+    final currentUrl = _profile?.baseUrl ?? _pendingServerUrl ?? '';
+    return [
+      for (var i = 0; i < profiles.length; i++)
+        {
+          'index': i + 1,
+          'id': profiles[i].id,
+          'label': profiles[i].label,
+          'base_url': profiles[i].baseUrl,
+          'username': profiles[i].username,
+          'is_local': profiles[i].isLocal,
+          'current':
+              ServerCredentialStore.normalizeServerUrl(profiles[i].baseUrl) ==
+              ServerCredentialStore.normalizeServerUrl(currentUrl),
+        },
+    ];
+  }
+
+  Future<Map<String, dynamic>> switchServer(String target) async {
+    final wanted = target.trim();
+    if (wanted.isEmpty) throw ArgumentError('server target is required');
+    if (wanted.toLowerCase() == 'local') return startLocal();
+    final profiles = await _profilesForPicker();
+    ServerProfile? profile;
+    final index = int.tryParse(wanted);
+    if (index != null && index >= 1 && index <= profiles.length) {
+      profile = profiles[index - 1];
+    } else {
+      final normalized = ServerCredentialStore.normalizeServerUrl(wanted);
+      for (final candidate in profiles) {
+        if (candidate.id == wanted ||
+            candidate.label.toLowerCase() == wanted.toLowerCase() ||
+            ServerCredentialStore.normalizeServerUrl(candidate.baseUrl) ==
+                normalized) {
+          profile = candidate;
+          break;
+        }
+      }
+    }
+    if (profile == null) {
+      final looksLikeUrl = wanted.contains('://');
+      if (!looksLikeUrl) throw StateError('server not found: $target');
+    }
+    if (profile?.isLocal == true) {
+      await startLocal();
+    } else {
+      await connectSaved(profile?.baseUrl ?? wanted);
+    }
+    return serverStatus();
+  }
+
   Future<List<Map<String, dynamic>>> listProjects() async {
     final projects = await _requireApi().listProjects(limit: 200);
     return [for (final project in projects) projectToJson(project)];
+  }
+
+  Future<void> deleteProject(int projectId) =>
+      _requireApi().deleteProject(projectId);
+
+  Future<Map<String, dynamic>> cloneProject(String url) async {
+    final path = await _requireApi().cloneRepo(url);
+    final project = await addProjectForPath(path);
+    return {'path': path, 'project': project};
   }
 
   Future<Map<String, dynamic>> createProjectForPath(String inputPath) async {
@@ -320,8 +401,23 @@ class ClientCoreSession {
       }
     }
     if (best != null) return projectToJson(best);
+    return _createProjectAt(target);
+  }
+
+  Future<Map<String, dynamic>> addProjectForPath(String inputPath) async {
+    final target = p.normalize(Directory(inputPath).absolute.path);
+    final projects = await _requireApi().listProjects(limit: 500);
+    for (final project in projects) {
+      if (p.equals(p.normalize(project.path), target)) {
+        return projectToJson(project);
+      }
+    }
+    return _createProjectAt(target);
+  }
+
+  Future<Map<String, dynamic>> _createProjectAt(String target) async {
     final name = p.basename(target).isEmpty ? 'project' : p.basename(target);
-    final created = await api.createProject(name: name, path: target);
+    final created = await _requireApi().createProject(name: name, path: target);
     return projectToJson(created);
   }
 
@@ -354,6 +450,14 @@ class ClientCoreSession {
 
   Future<void> closeThread(String threadId) =>
       _requireThreads().close(threadId);
+  Future<void> renameThread(String threadId, String title) async {
+    await _requireApi().renameThread(threadId, title);
+    final store = _requireThreads()[threadId];
+    if (store != null) {
+      await store.reloadDetail();
+      _requireThreads().publish(store, force: true);
+    }
+  }
 
   Future<Map<String, dynamic>> sendThread(Map<String, dynamic> params) {
     final files = params['files'] is List

@@ -1,9 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:nocterm/nocterm.dart';
 
 import 'ask_answer_draft.dart';
+import 'composer_attachments.dart';
 import 'settings_draft.dart';
+import 'tui_clipboard.dart';
+import 'tui_commands.dart';
+import 'tui_model_picker_controller.dart';
 import 'tui_prompt_key_controller.dart';
 import 'tui_settings_key_controller.dart';
 import 'tui_data.dart';
@@ -19,9 +24,11 @@ class TuiKeyController {
     required this.passwordController,
     required this.totpController,
     required this.askTextController,
+    required this.attachments,
     required this.onChanged,
     required this.onQuit,
-  });
+    TuiClipboard? clipboard,
+  }) : clipboard = clipboard ?? TuiClipboard();
 
   final TuiSessionController session;
   final TextEditingController composerController;
@@ -30,6 +37,8 @@ class TuiKeyController {
   final TextEditingController passwordController;
   final TextEditingController totpController;
   final TextEditingController askTextController;
+  final TuiComposerAttachments attachments;
+  final TuiClipboard clipboard;
   final void Function() onChanged;
   final void Function() onQuit;
 
@@ -43,10 +52,21 @@ class TuiKeyController {
       modal = open ? TuiManualModal.settings : TuiManualModal.none;
     },
   );
+  late final modelPicker = TuiModelPickerController(
+    session: session,
+    onChanged: onChanged,
+    setOpen: (open) {
+      modal = open ? TuiManualModal.modelPicker : TuiManualModal.none;
+    },
+  );
+  late final commands = TuiCommandRunner(
+    session: session,
+    openHelp: () => _update(() => modal = TuiManualModal.help),
+    openModelPicker: modelPicker.open,
+  );
 
   var focusArea = TuiFocusArea.composer;
   var modal = TuiManualModal.none;
-  var sidebarIndex = 0;
   var threadPickerIndex = 0;
   var loginField = 0;
   int get permissionIndexForPrompt => prompts.permissionIndexForPrompt;
@@ -88,13 +108,15 @@ class TuiKeyController {
     if (modal != TuiManualModal.none) return _handleModalKey(event);
 
     if (event.matches(LogicalKey.keyC, ctrl: true)) {
-      if (composerController.text.isNotEmpty) {
+      if (composerController.text.isNotEmpty || !attachments.isEmpty) {
         composerController.clear();
+        attachments.clear();
       } else if (running) {
         unawaited(session.stop());
       } else {
         onQuit();
       }
+      onChanged();
       return true;
     }
     if (event.matches(LogicalKey.keyN, ctrl: true)) {
@@ -105,9 +127,10 @@ class TuiKeyController {
       unawaited(session.refreshThreads());
       _update(() {
         modal = TuiManualModal.threadPicker;
-        threadPickerIndex = session.threads.isEmpty
-            ? 0
-            : sidebarIndex.clamp(0, session.threads.length - 1);
+        final activeIndex = session.threads.indexWhere(
+          (thread) => asString(thread['id']) == session.activeThreadId,
+        );
+        threadPickerIndex = activeIndex >= 0 ? activeIndex : 0;
       });
       return true;
     }
@@ -117,7 +140,8 @@ class TuiKeyController {
     }
     if (event.logicalKey == LogicalKey.tab) {
       _update(() {
-        focusArea = TuiFocusArea.values[(focusArea.index + 1) % 3];
+        focusArea = TuiFocusArea
+            .values[(focusArea.index + 1) % TuiFocusArea.values.length];
       });
       return true;
     }
@@ -134,37 +158,76 @@ class TuiKeyController {
       onQuit();
       return true;
     }
-    if (focusArea == TuiFocusArea.sidebar) {
-      return _handleSidebarKey(event);
-    }
     if (focusArea == TuiFocusArea.transcript) {
       return _handleTranscriptKey(event);
     }
     return false;
   }
 
-  bool _handleSidebarKey(KeyboardEvent event) {
-    if (event.logicalKey == LogicalKey.arrowUp) {
-      _update(() {
-        sidebarIndex = sidebarIndex <= 0 ? 0 : sidebarIndex - 1;
-      });
+  bool handleComposerKey(KeyboardEvent event) {
+    if (event.matches(LogicalKey.keyJ, ctrl: true)) return true;
+    if (event.logicalKey == LogicalKey.enter &&
+        (event.isControlPressed || event.isAltPressed) &&
+        !event.isShiftPressed) {
       return true;
     }
-    if (event.logicalKey == LogicalKey.arrowDown) {
-      _update(() {
-        sidebarIndex = session.threads.isEmpty
-            ? 0
-            : (sidebarIndex + 1).clamp(0, session.threads.length - 1);
-      });
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.enter && session.threads.isNotEmpty) {
-      final index = sidebarIndex.clamp(0, session.threads.length - 1);
-      unawaited(session.openThread(asString(session.threads[index]['id'])));
-      _update(() => focusArea = TuiFocusArea.composer);
+    if (event.matches(LogicalKey.keyV, ctrl: true)) {
+      unawaited(pasteComposer());
       return true;
     }
     return false;
+  }
+
+  Future<void> pasteComposer() async {
+    final pasted = await clipboard.read();
+    final terminalText = ClipboardManager.paste();
+    if (pasted.imageBytes != null) {
+      attachments.add(
+        await writeTuiPastedImage(
+          pasted.imageBytes!,
+          mimeType: pasted.imageMimeType ?? 'image/png',
+        ),
+      );
+      onChanged();
+      return;
+    }
+
+    final pastedText = pasted.text ?? terminalText ?? '';
+    final pastedFiles = pasted.files.isNotEmpty
+        ? pasted.files
+        : extractTuiFilePaths(pastedText);
+    final existingFiles = pastedFiles
+        .where(
+          (path) =>
+              FileSystemEntity.typeSync(path) == FileSystemEntityType.file,
+        )
+        .toList();
+    final lines = pastedText
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .length;
+    if (existingFiles.isNotEmpty &&
+        (pasted.files.isNotEmpty || existingFiles.length == lines)) {
+      attachments.addAll(existingFiles);
+      onChanged();
+      return;
+    }
+
+    if (pastedText.isNotEmpty) _insertComposerText(pastedText);
+  }
+
+  void _insertComposerText(String pastedText) {
+    var text = pastedText.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final controller = composerController;
+    final current = controller.text;
+    final selection = controller.selection;
+    final start = selection.start.clamp(0, current.length);
+    final end = selection.end.clamp(0, current.length);
+    final next = current.substring(0, start) + text + current.substring(end);
+    controller.text = next;
+    controller.selection = TextSelection.collapsed(offset: start + text.length);
+    onChanged();
   }
 
   bool _handleTranscriptKey(KeyboardEvent event) {
@@ -199,7 +262,17 @@ class TuiKeyController {
         return _handleThreadPickerKey(event);
       case TuiManualModal.settings:
         return settings.handleKey(event);
+      case TuiManualModal.modelPicker:
+        return modelPicker.handleKey(event);
       case TuiManualModal.help:
+        if (event.logicalKey == LogicalKey.arrowUp ||
+            event.logicalKey == LogicalKey.arrowDown ||
+            event.logicalKey == LogicalKey.pageUp ||
+            event.logicalKey == LogicalKey.pageDown ||
+            event.logicalKey == LogicalKey.home ||
+            event.logicalKey == LogicalKey.end) {
+          return false;
+        }
         if (event.logicalKey == LogicalKey.enter ||
             event.character == '?' ||
             event.logicalKey == LogicalKey.keyQ) {
@@ -231,7 +304,6 @@ class TuiKeyController {
       unawaited(session.openThread(asString(session.threads[index]['id'])));
       _update(() {
         modal = TuiManualModal.none;
-        sidebarIndex = index;
         focusArea = TuiFocusArea.composer;
       });
       return true;
@@ -298,7 +370,22 @@ class TuiKeyController {
   void sendComposer(String value) {
     final prompt = value.trim();
     if (prompt.isEmpty) return;
+    if (prompt.startsWith('/')) {
+      composerController.clear();
+      unawaited(commands.execute(prompt));
+      return;
+    }
+    if (session.activeThreadId == null) {
+      session.notice('No thread is open. Use /project open or /thread new.');
+      return;
+    }
     composerController.clear();
-    unawaited(session.send(prompt));
+    final files = List<String>.of(attachments.paths);
+    unawaited(
+      session.send(prompt, files: files).then((sent) {
+        if (sent) attachments.clear();
+        onChanged();
+      }),
+    );
   }
 }

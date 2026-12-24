@@ -115,6 +115,12 @@ class TuiAskModal extends StatelessComponent {
           height: 3,
           maxLines: 3,
           placeholder: type == 'number' ? 'number' : 'answer',
+          onKeyEvent: (event) {
+            if (event.matches(LogicalKey.keyJ, ctrl: true)) return true;
+            return event.logicalKey == LogicalKey.enter &&
+                (event.isControlPressed || event.isAltPressed) &&
+                !event.isShiftPressed;
+          },
           onSubmitted: (_) => onSubmit(),
         );
     }
@@ -129,7 +135,7 @@ class TuiAskModal extends StatelessComponent {
       case 'multi_select':
         return 'Up/Down move · Space toggle · Enter next · Esc cancel';
       default:
-        return 'Ctrl+J newline · Enter next · Esc cancel';
+        return 'Shift+Enter newline · Enter next · Esc cancel';
     }
   }
 }
