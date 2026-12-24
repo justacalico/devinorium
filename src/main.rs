@@ -32,6 +32,8 @@ async fn main() -> Result<()> {
         )
         .init();
 
+    devinorium::shell_path::adopt_login_shell_path();
+
     let mut cfg = config::Config::load(&runtime_args)?;
     if cfg.is_satellite() {
         // A satellite is a stateless agent runner: no database, no
