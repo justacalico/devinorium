@@ -822,7 +822,10 @@ void main() {
             modifiers: ModifierKeys(ctrl: true),
           ),
         );
-        await pumpTuiUntil(tester, () => state.attachments.paths.isNotEmpty);
+        await pumpTuiUntil(
+          tester,
+          () => tester.terminalState.containsText('1 attachment'),
+        );
         expect(state.attachments.paths, hasLength(1));
         final pastedImagePath = state.attachments.paths.single;
         expect(File(pastedImagePath).existsSync(), isTrue);

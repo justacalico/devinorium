@@ -282,6 +282,11 @@ class GitLabMergeRequestProvider extends MergeRequestProvider {
         .map(MergeRequestPipeline.fromJson)
         .toList();
 
+    final user = mr['user'];
+    final hasMergePermission = user is Map<String, dynamic>
+        ? _bool(user, 'can_merge') ?? true
+        : true;
+
     final diffRefs = mr['diff_refs'];
     final (baseSha, headSha) = diffRefs is Map<String, dynamic>
         ? (
@@ -302,6 +307,7 @@ class GitLabMergeRequestProvider extends MergeRequestProvider {
       hasConflicts: _bool(mr, 'has_conflicts') ?? false,
       mergeWhenPipelineSucceeds:
           _bool(mr, 'merge_when_pipeline_succeeds') ?? false,
+      hasMergePermission: hasMergePermission,
       author: mr['author'] is Map<String, dynamic>
           ? MergeRequestAuthor.fromJson(mr['author'] as Map<String, dynamic>)
           : null,

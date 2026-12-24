@@ -272,6 +272,7 @@ class MergeRequestDetail {
   final bool draft;
   final bool hasConflicts;
   final bool mergeWhenPipelineSucceeds;
+  final bool hasMergePermission;
   final MergeRequestAuthor? author;
   final String createdAt;
   final String updatedAt;
@@ -297,6 +298,7 @@ class MergeRequestDetail {
     this.draft = false,
     this.hasConflicts = false,
     this.mergeWhenPipelineSucceeds = false,
+    this.hasMergePermission = true,
     this.author,
     this.createdAt = '',
     this.updatedAt = '',
@@ -315,7 +317,8 @@ class MergeRequestDetail {
 
   /// Whether merging is allowed right now. Drafts and conflicting merge
   /// requests are rejected by GitLab, so the buttons stay disabled.
-  bool get canMerge => isOpen && !draft && !hasConflicts;
+  bool get canMerge =>
+      isOpen && !draft && !hasConflicts && hasMergePermission;
 
   String get branches => '$sourceBranch → $targetBranch';
 }

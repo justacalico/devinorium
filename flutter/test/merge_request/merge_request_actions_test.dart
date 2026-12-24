@@ -13,6 +13,7 @@ MergeRequestDetail _detail({
   bool draft = false,
   bool hasConflicts = false,
   bool mergeWhenPipelineSucceeds = false,
+  bool hasMergePermission = true,
   List<MergeRequestPipeline> pipelines = const [],
 }) =>
     MergeRequestDetail(
@@ -25,6 +26,7 @@ MergeRequestDetail _detail({
       draft: draft,
       hasConflicts: hasConflicts,
       mergeWhenPipelineSucceeds: mergeWhenPipelineSucceeds,
+      hasMergePermission: hasMergePermission,
       pipelines: pipelines,
     );
 
@@ -66,6 +68,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(performed, [MergeRequestAction.merge]);
+    });
+
+    testWidgets('hides merge actions without merge permission',
+        (tester) async {
+      await tester.pumpWidget(wrap(_detail(
+        hasMergePermission: false,
+        pipelines: const [MergeRequestPipeline(status: 'running')],
+      )));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Merge'), findsNothing);
+      expect(find.text('Merge when pipeline succeeds'), findsNothing);
+      expect(find.text('Close merge request'), findsOneWidget);
     });
 
     testWidgets('closes an open merge request', (tester) async {

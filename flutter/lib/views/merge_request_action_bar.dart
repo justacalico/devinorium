@@ -130,7 +130,9 @@ class _MergeRequestActionBarState extends State<MergeRequestActionBar> {
     );
 
     final buttons = <Widget>[
-      if (detail.isOpen && !detail.mergeWhenPipelineSucceeds)
+      if (detail.isOpen &&
+          detail.hasMergePermission &&
+          !detail.mergeWhenPipelineSucceeds)
         FilledButton.icon(
           style: primaryStyle,
           onPressed: busy || !detail.canMerge
@@ -225,6 +227,7 @@ class _MergeRequestActionBarState extends State<MergeRequestActionBar> {
   }
 
   String? _hint(BuildContext context, MergeRequestDetail detail) {
+    if (!detail.hasMergePermission) return null;
     if (detail.isOpen && detail.draft) {
       return l10n(context).mergeRequestDraftBlocked;
     }
