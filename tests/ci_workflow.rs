@@ -80,6 +80,14 @@ fn desktop_packages_include_the_tui_executable() {
 }
 
 #[test]
+fn backend_ci_allows_chromium_user_namespaces() {
+    let workflow = ci_contents();
+    assert!(workflow.contains("name: Allow Chromium user namespaces"));
+    assert!(workflow
+        .contains("echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns"));
+}
+
+#[test]
 fn frontend_ci_uploads_golden_failure_output() {
     let workflow = ci_contents();
     assert!(workflow.contains("name: golden-test-failures"));
