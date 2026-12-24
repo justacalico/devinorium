@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Devinorium is a self-hosted control room for AI coding agents across every machine you own.">
-  <meta name="theme-color" content="#070a12">
+  <meta name="description" content="Devinorium is a self-hosted control room for coding agents across every machine you own.">
+  <meta name="theme-color" content="#000000">
   <meta property="og:title" content="Devinorium">
-  <meta property="og:description" content="A self-hosted control room for AI coding agents.">
+  <meta property="og:description" content="A self-hosted control room for coding agents.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="assets/desktop.webp">
   <title>Devinorium</title>
@@ -15,6 +15,7 @@
   <script>
     (function () {
       var theme = localStorage.getItem('devinorium-theme') || 'system';
+      if (theme === 'oled') theme = 'dark';
       var resolved = theme;
       if (theme === 'system') {
         resolved = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
@@ -26,9 +27,6 @@
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="nav.skip">Skip to content</a>
-  <canvas id="constellation" aria-hidden="true"></canvas>
-  <div class="glow glow-a" aria-hidden="true"></div>
-  <div class="glow glow-b" aria-hidden="true"></div>
 
   <header class="site-header" data-header>
     <nav class="nav shell" aria-label="Primary">
@@ -50,22 +48,21 @@
             <option value="system" data-i18n="theme.system">System</option>
             <option value="light" data-i18n="theme.light">Light</option>
             <option value="dark" data-i18n="theme.dark">Dark</option>
-            <option value="oled" data-i18n="theme.oled">OLED</option>
           </select>
         </label>
-        <label class="select-wrap">
+        <label class="select-wrap language-wrap">
           <span class="sr-only" data-i18n="nav.language">Language</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.2 2.2 3.3 5.1 3.3 8.5s-1.1 6.3-3.3 8.5c-2.2-2.2-3.3-5.1-3.3-8.5s1.1-6.3 3.3-8.5Z"/></svg>
           <select id="language-select" aria-label="Language">
             <option value="system" data-i18n="language.system">System</option>
-            <option value="en">Traditional English</option>
+            <option value="en">English</option>
             <option value="zh">简体中文</option>
             <option value="ru">Русский</option>
             <option value="ga">Gaeilge</option>
           </select>
         </label>
         <a class="source-link" href="https://gitlab.com/HttpAnimations/devinorium" target="_blank" rel="noreferrer">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.95 10.95 0 0 1 5.74 0c2.19-1.49 3.15-1.18 3.15-1.18.62 1.59.23 2.76.11 3.05.73.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.35.77 1.05.77 2.12v3.14c0 .3.21.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m23.6004 9.5927-.0337-.0862L20.3.9814a.851.851 0 0 0-.3362-.405.8748.8748 0 0 0-.9997.0539.8748.8748 0 0 0-.29.4399l-2.2055 6.748H7.5375l-2.2057-6.748a.8573.8573 0 0 0-.29-.4412.8748.8748 0 0 0-.9997-.0537.8585.8585 0 0 0-.3362.4049L.4332 9.5015l-.0325.0862a6.0657 6.0657 0 0 0 2.0119 7.0105l.0113.0087.03.0213 4.976 3.7264 2.462 1.8633 1.4995 1.1321a1.0085 1.0085 0 0 0 1.2197 0l1.4995-1.1321 2.4619-1.8633 5.006-3.7489.0125-.01a6.0682 6.0682 0 0 0 2.0094-7.003z"/></svg>
           <span data-i18n="nav.source">Source</span>
         </a>
       </div>
@@ -75,27 +72,19 @@
   <main id="main">
     <section class="hero shell" id="top">
       <div class="hero-copy reveal">
-        <div class="eyebrow"><span class="pulse-dot"></span><span data-i18n="hero.eyebrow">Self-hosted agent control room</span></div>
         <h1>
           <span data-i18n="hero.titleA">Every agent.</span>
-          <span data-i18n="hero.titleB">Every machine.</span>
-          <span class="gradient-text" data-i18n="hero.titleC">One calm interface.</span>
+          <span class="gradient-text" data-i18n="hero.titleC">One interface.</span>
         </h1>
-        <p class="hero-lede" data-i18n="hero.lede">Run coding agents from your browser, keep every thread in one inbox, and federate work across the computers you already own.</p>
+        <p class="hero-lede" data-i18n="hero.lede">Run coding agents from one fast, self-hosted web interface.</p>
         <div class="hero-actions">
-          <a class="button primary magnetic" href="#download"><span data-i18n="hero.download">Download Devinorium</span><span class="arrow">→</span></a>
-          <a class="button ghost magnetic" href="https://gitlab.com/HttpAnimations/devinorium" target="_blank" rel="noreferrer" data-i18n="hero.source">View the source</a>
-        </div>
-        <div class="hero-proof" aria-label="Project facts">
-          <div><strong>5</strong><span data-i18n="hero.providers">providers</span></div>
-          <div><strong data-i18n="hero.selfHosted">100%</strong><span data-i18n="hero.selfHostedLabel">self-hosted</span></div>
-          <div><strong>AGPL</strong><span data-i18n="hero.open">open source</span></div>
+          <a class="button primary" href="#download"><span data-i18n="hero.download">Download Devinorium</span><span class="arrow">→</span></a>
+          <a class="button ghost" href="https://gitlab.com/HttpAnimations/devinorium" target="_blank" rel="noreferrer" data-i18n="hero.source">View the source</a>
         </div>
       </div>
 
-      <div class="hero-visual reveal" style="--delay: 120ms">
-        <div class="hero-orbit" aria-hidden="true"></div>
-        <div class="console-card tilt-card">
+      <div class="hero-visual reveal" style="--delay: 100ms">
+        <div class="console-card">
           <div class="window-bar">
             <span></span><span></span><span></span>
             <p>hub.local / ops</p>
@@ -113,28 +102,35 @@
             </article>
           </div>
         </div>
-        <div class="floating-chip chip-one" aria-hidden="true">cargo test <b>pass</b></div>
-        <div class="floating-chip chip-two" aria-hidden="true">3 <span data-i18n="hero.machines">machines online</span></div>
       </div>
     </section>
 
-    <section class="providers" id="agents" aria-labelledby="providers-title">
-      <div class="shell section-heading reveal">
+    <section class="providers shell" id="agents" aria-labelledby="providers-title">
+      <div class="section-heading reveal">
         <p class="section-kicker" data-i18n="providers.kicker">Bring your own tools</p>
         <h2 id="providers-title" data-i18n="providers.title">Use the agents you already trust.</h2>
       </div>
-      <div class="marquee" aria-hidden="true">
-        <div class="marquee-track">
-          <span>Devin CLI</span><span>OpenCode</span><span>Codex CLI</span><span>Grok Code</span><span>Gemini CLI</span>
-          <span>Devin CLI</span><span>OpenCode</span><span>Codex CLI</span><span>Grok Code</span><span>Gemini CLI</span>
+      <div class="provider-strip reveal">
+        <div class="provider-item">
+          <img class="provider-icon mono" src="assets/devin-mono.png" alt="Devin CLI">
+          <div><strong>Devin CLI</strong><code>devin login</code></div>
         </div>
-      </div>
-      <div class="shell provider-grid">
-        <article class="provider-card reveal"><strong>Devin CLI</strong><code>devin login</code></article>
-        <article class="provider-card reveal" style="--delay: 60ms"><strong>OpenCode</strong><code>opencode auth login</code></article>
-        <article class="provider-card reveal" style="--delay: 120ms"><strong>Codex CLI</strong><code>codex login</code></article>
-        <article class="provider-card reveal" style="--delay: 180ms"><strong>Grok Code</strong><code>grok login</code></article>
-        <article class="provider-card reveal" style="--delay: 240ms"><strong>Gemini CLI</strong><code>GEMINI_API_KEY</code></article>
+        <div class="provider-item">
+          <img class="provider-icon" src="assets/opencode.svg" alt="OpenCode">
+          <div><strong>OpenCode</strong><code>opencode auth login</code></div>
+        </div>
+        <div class="provider-item">
+          <img class="provider-icon mono" src="assets/codex.svg" alt="Codex CLI">
+          <div><strong>Codex CLI</strong><code>codex login</code></div>
+        </div>
+        <div class="provider-item">
+          <img class="provider-icon mono" src="assets/grok.svg" alt="Grok Code">
+          <div><strong>Grok Code</strong><code>grok login</code></div>
+        </div>
+        <div class="provider-item">
+          <img class="provider-icon" src="assets/gemini.svg" alt="Gemini CLI">
+          <div><strong>Gemini CLI</strong><code>GEMINI_API_KEY</code></div>
+        </div>
       </div>
     </section>
 
@@ -146,32 +142,26 @@
       </div>
       <div class="feature-grid">
         <article class="feature-card reveal">
-          <div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H4zM7 20h10M9 16v4M15 16v4"/></svg></div>
           <h3 data-i18n="features.oneTitle">One inbox for every run</h3>
           <p data-i18n="features.oneText">Follow running, waiting, failed, and finished work without hopping between terminal windows.</p>
         </article>
-        <article class="feature-card reveal" style="--delay: 60ms">
-          <div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16M7 7l10 10M17 7 7 17"/></svg></div>
+        <article class="feature-card reveal" style="--delay: 50ms">
           <h3 data-i18n="features.twoTitle">Federated machines</h3>
           <p data-i18n="features.twoText">Pair satellites with a hub and send work to the right computer without moving your repository.</p>
         </article>
-        <article class="feature-card reveal" style="--delay: 120ms">
-          <div class="feature-icon"><svg viewBox="0 0 24 24"><path d="m5 7 5 5-5 5M12 17h7"/></svg></div>
+        <article class="feature-card reveal" style="--delay: 100ms">
           <h3 data-i18n="features.threeTitle">A real terminal</h3>
           <p data-i18n="features.threeText">Inspect output, answer prompts, and keep control when an agent needs a human decision.</p>
         </article>
-        <article class="feature-card reveal" style="--delay: 180ms">
-          <div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg></div>
+        <article class="feature-card reveal" style="--delay: 150ms">
           <h3 data-i18n="features.fourTitle">Notifications everywhere</h3>
           <p data-i18n="features.fourText">Run completion, failures, stops, permission prompts, and questions surface across devices.</p>
         </article>
-        <article class="feature-card reveal" style="--delay: 240ms">
-          <div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/></svg></div>
+        <article class="feature-card reveal" style="--delay: 200ms">
           <h3 data-i18n="features.fiveTitle">Agent web browsing</h3>
           <p data-i18n="features.fiveText">Agents can navigate, click, type, scroll, screenshot, and read pages through a controlled browser.</p>
         </article>
-        <article class="feature-card reveal" style="--delay: 300ms">
-          <div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></div>
+        <article class="feature-card reveal" style="--delay: 250ms">
           <h3 data-i18n="features.sixTitle">Plugins and project context</h3>
           <p data-i18n="features.sixText">Install skills, slash commands, MCP servers, and hooks that fit the way your projects already work.</p>
         </article>
@@ -183,18 +173,18 @@
         <p class="section-kicker" data-i18n="workflow.kicker">A calmer loop</p>
         <h2 id="workflow-title" data-i18n="workflow.title">Delegate work without losing the thread.</h2>
       </div>
-      <div class="timeline">
-        <article class="timeline-card reveal">
+      <div class="workflow-steps">
+        <article class="workflow-step reveal">
           <span>01</span>
           <h3 data-i18n="workflow.oneTitle">Ask from anywhere</h3>
           <p data-i18n="workflow.oneText">Start a task from desktop, mobile, or a browser tab connected to your hub.</p>
         </article>
-        <article class="timeline-card reveal" style="--delay: 100ms">
+        <article class="workflow-step reveal" style="--delay: 80ms">
           <span>02</span>
           <h3 data-i18n="workflow.twoTitle">Route it to the right machine</h3>
           <p data-i18n="workflow.twoText">Choose a provider and execution node while Devinorium keeps state and authentication server-side.</p>
         </article>
-        <article class="timeline-card reveal" style="--delay: 200ms">
+        <article class="workflow-step reveal" style="--delay: 160ms">
           <span>03</span>
           <h3 data-i18n="workflow.threeTitle">Review before it ships</h3>
           <p data-i18n="workflow.threeText">Read diffs, inspect terminal output, answer questions, and keep the final decision human.</p>
@@ -210,13 +200,12 @@
       </div>
       <div class="shell showcase-stage">
         <div class="desktop-frame reveal">
-          <div class="browser-chrome"><span></span><span></span><span></span><em>devinorium.local</em></div>
           <img src="assets/desktop.webp" alt="Devinorium desktop interface showing an agent conversation" loading="lazy">
         </div>
         <div class="phone-row">
-          <div class="phone-frame reveal" style="--delay: 80ms"><img src="assets/mobile-sidebar.webp" alt="Devinorium mobile sidebar" loading="lazy"></div>
-          <div class="phone-frame raised reveal" style="--delay: 160ms"><img src="assets/mobile-thread.webp" alt="Devinorium mobile thread view" loading="lazy"></div>
-          <div class="phone-frame reveal" style="--delay: 240ms"><img src="assets/mobile-editor.webp" alt="Devinorium mobile code editor" loading="lazy"></div>
+          <div class="phone-frame reveal" style="--delay: 60ms"><img src="assets/mobile-sidebar.webp" alt="Devinorium mobile sidebar" loading="lazy"></div>
+          <div class="phone-frame raised reveal" style="--delay: 120ms"><img src="assets/mobile-thread.webp" alt="Devinorium mobile thread view" loading="lazy"></div>
+          <div class="phone-frame reveal" style="--delay: 180ms"><img src="assets/mobile-editor.webp" alt="Devinorium mobile code editor" loading="lazy"></div>
         </div>
       </div>
     </section>
@@ -226,19 +215,33 @@
         <div class="download-copy">
           <p class="section-kicker" data-i18n="download.kicker">Ready when you are</p>
           <h2 id="download-title" data-i18n="download.title">Download the latest release.</h2>
-          <p data-i18n="download.lede">Release assets load directly from GitLab. Pick a build for your machine, or browse the full release history.</p>
+          <p data-i18n="download.lede">Get the newest build for each platform, grouped for clients and servers.</p>
           <div class="download-actions">
-            <a class="button primary magnetic" href="https://gitlab.com/HttpAnimations/devinorium/-/releases" target="_blank" rel="noreferrer"><span data-i18n="download.all">GitLab releases</span><span class="arrow">↗</span></a>
-            <a class="button ghost magnetic" href="https://gitlab.com/HttpAnimations/devinorium/-/blob/main/docs/deployment.md" target="_blank" rel="noreferrer" data-i18n="download.deploy">Deployment guide</a>
+            <a class="button primary" href="https://gitlab.com/HttpAnimations/devinorium/-/releases" target="_blank" rel="noreferrer"><span data-i18n="download.all">GitLab releases</span><span class="arrow">↗</span></a>
+            <a class="button ghost" href="https://gitlab.com/HttpAnimations/devinorium/-/blob/main/docs/deployment.md" target="_blank" rel="noreferrer" data-i18n="download.deploy">Deployment guide</a>
           </div>
         </div>
         <div class="release-browser" aria-live="polite">
           <div class="release-header">
-            <strong data-i18n="download.latest">Latest releases</strong>
-            <span id="release-state" data-i18n="download.loading">Loading...</span>
+            <div>
+              <strong id="release-version" data-i18n="download.latest">Latest release</strong>
+              <time id="release-date"></time>
+            </div>
+            <a id="release-link" href="https://gitlab.com/HttpAnimations/devinorium/-/releases" target="_blank" rel="noreferrer" data-i18n="download.notes">Release notes</a>
           </div>
-          <div id="release-list" class="release-list">
-            <a class="release-fallback" href="https://gitlab.com/HttpAnimations/devinorium/-/releases" target="_blank" rel="noreferrer" data-i18n="download.fallback">Open releases on GitLab</a>
+          <div id="release-loading" class="release-loading" data-i18n="download.loading">Loading...</div>
+          <div id="release-content" class="release-content" hidden>
+            <section class="download-group">
+              <h3 data-i18n="download.clients">Clients</h3>
+              <div id="client-downloads" class="platform-list"></div>
+            </section>
+            <section class="download-group">
+              <h3 data-i18n="download.servers">Servers</h3>
+              <div id="server-downloads" class="platform-list"></div>
+            </section>
+          </div>
+          <div id="release-error" class="release-error" hidden>
+            <a href="https://gitlab.com/HttpAnimations/devinorium/-/releases" target="_blank" rel="noreferrer" data-i18n="download.fallback">Open releases on GitLab</a>
           </div>
         </div>
       </div>

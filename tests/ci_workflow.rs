@@ -311,21 +311,59 @@ fn landing_page_is_self_contained_localized_and_animated() {
     let js = fs::read_to_string("landing/app.js").expect("failed to read landing JavaScript");
     assert!(html.contains(r#"<link rel="stylesheet" href="styles.css">"#));
     assert!(html.contains(r#"<script src="app.js" defer></script>"#));
-    assert!(html.contains(r#"value="oled""#));
+    assert!(html.contains(r#"value="dark""#));
+    assert!(!html.contains(r#"value="oled""#));
+    assert!(!html.contains("eyebrow"));
+    assert!(html.contains("client-downloads"));
+    assert!(html.contains("server-downloads"));
+    assert!(html.contains("assets/devin-mono.png"));
+    assert!(html.contains("m23.6004 9.5927"));
     for language in ["en", "zh", "ru", "ga"] {
         assert!(html.contains(&format!(r#"value="{language}""#)));
     }
-    assert!(css.contains("@keyframes marquee"));
+    assert!(css.contains("@keyframes caret"));
+    assert!(!css.contains("@keyframes marquee"));
+    assert!(!css.contains("backdrop-filter"));
     assert!(css.contains("prefers-reduced-motion"));
     assert!(js.contains("IntersectionObserver"));
     assert!(js.contains("gitlab.com/api/v4/projects"));
     assert!(js.contains("devinorium-theme"));
+    assert!(js.contains("assetInfo"));
+    assert!(js.contains("server-linux"));
+    assert!(!js.contains("setupConstellation"));
+
+    let block_pattern = regex::Regex::new(r"(?s)  (en|zh|ru|ga): \{(.*?)\n  \}").unwrap();
+    let key_pattern = regex::Regex::new(r#""([^"]+)":"#).unwrap();
+    let mut key_sets = Vec::new();
+    for capture in block_pattern.captures_iter(&js) {
+        let keys = key_pattern
+            .captures_iter(&capture[2])
+            .map(|key| key[1].to_string())
+            .collect::<std::collections::BTreeSet<_>>();
+        key_sets.push((capture[1].to_string(), keys));
+    }
+    assert_eq!(key_sets.len(), 4);
+    let english = &key_sets[0].1;
+    for (language, keys) in &key_sets[1..] {
+        assert_eq!(keys, english, "translation keys differ for {language}");
+    }
+
     for asset in [
         "landing/assets/desktop.webp",
         "landing/assets/mobile-sidebar.webp",
         "landing/assets/mobile-thread.webp",
         "landing/assets/mobile-editor.webp",
         "landing/assets/icon.svg",
+        "landing/assets/devin-mono.png",
+        "landing/assets/opencode.svg",
+        "landing/assets/codex.svg",
+        "landing/assets/grok.svg",
+        "landing/assets/gemini.svg",
+        "landing/assets/platforms/linux.svg",
+        "landing/assets/platforms/windows.svg",
+        "landing/assets/platforms/macos.svg",
+        "landing/assets/platforms/android.svg",
+        "landing/assets/platforms/ios.svg",
     ] {
         assert!(fs::metadata(asset).is_ok(), "missing {asset}");
     }

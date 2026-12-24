@@ -11,23 +11,15 @@ const translations = {
     "theme.system": "System",
     "theme.light": "Light",
     "theme.dark": "Dark",
-    "theme.oled": "OLED",
     "language.system": "System",
-    "hero.eyebrow": "Self-hosted agent control room",
     "hero.titleA": "Every agent.",
-    "hero.titleB": "Every machine.",
-    "hero.titleC": "One calm interface.",
-    "hero.lede": "Run coding agents from your browser, keep every thread in one inbox, and federate work across the computers you already own.",
+    "hero.titleC": "One interface.",
+    "hero.lede": "Run coding agents from one fast, self-hosted web interface.",
     "hero.download": "Download Devinorium",
     "hero.source": "View the source",
-    "hero.providers": "providers",
-    "hero.selfHosted": "100%",
-    "hero.selfHostedLabel": "self-hosted",
-    "hero.open": "open source",
     "hero.terminalDescription": "An animated terminal showing agents starting, editing files, running tests, and finishing a task.",
     "hero.runOne": "API hardening",
     "hero.runTwo": "Mobile review",
-    "hero.machines": "machines online",
     "providers.kicker": "Bring your own tools",
     "providers.title": "Use the agents you already trust.",
     "features.kicker": "Built for real work",
@@ -58,16 +50,19 @@ const translations = {
     "showcase.lede": "Desktop-width context when you are deep in review, mobile-first control when you are away from the keyboard.",
     "download.kicker": "Ready when you are",
     "download.title": "Download the latest release.",
-    "download.lede": "Release assets load directly from GitLab. Pick a build for your machine, or browse the full release history.",
+    "download.lede": "Get the newest build for each platform, grouped for clients and servers.",
     "download.all": "GitLab releases",
     "download.deploy": "Deployment guide",
-    "download.latest": "Latest releases",
+    "download.clients": "Clients",
+    "download.servers": "Servers",
+    "download.action": "Download",
+    "download.notes": "Release notes",
+    "platform.linuxServer": "Linux server",
+    "platform.windowsServer": "Windows server",
+    "platform.macosServer": "macOS server",
+    "download.latest": "Latest release",
     "download.loading": "Loading...",
-    "download.ready": "Live from GitLab",
-    "download.failed": "Could not load releases",
     "download.fallback": "Open releases on GitLab",
-    "download.noAssets": "No direct assets",
-    "download.moreAssets": "+{count} more",
     "open.kicker": "Open by default",
     "open.title": "If you do not like something, fork it.",
     "open.text": "Every line is AGPL licensed. Self-host it, reshape it, wire in your own providers, or build the interface your team wishes existed.",
@@ -89,23 +84,15 @@ const translations = {
     "theme.system": "系统",
     "theme.light": "浅色",
     "theme.dark": "深色",
-    "theme.oled": "OLED",
     "language.system": "系统",
-    "hero.eyebrow": "自托管代理控制中心",
-    "hero.titleA": "每个代理。",
-    "hero.titleB": "每台机器。",
-    "hero.titleC": "一个从容的界面。",
-    "hero.lede": "从浏览器运行编程代理，把所有线程放进同一个收件箱，并把工作分配到你已经拥有的电脑上。",
+    "hero.titleA": "所有代理。",
+    "hero.titleC": "一个界面。",
+    "hero.lede": "通过一个快速、自托管的 Web 界面运行 coding agents。",
     "hero.download": "下载 Devinorium",
     "hero.source": "查看源码",
-    "hero.providers": "个提供商",
-    "hero.selfHosted": "100%",
-    "hero.selfHostedLabel": "自托管",
-    "hero.open": "开源",
     "hero.terminalDescription": "一个动画终端，展示代理启动、编辑文件、运行测试并完成任务。",
     "hero.runOne": "API 加固",
     "hero.runTwo": "移动端审查",
-    "hero.machines": "台机器在线",
     "providers.kicker": "带上你自己的工具",
     "providers.title": "使用你已经信任的代理。",
     "features.kicker": "为真实工作而生",
@@ -136,16 +123,19 @@ const translations = {
     "showcase.lede": "深入审查时有桌面级上下文，离开键盘时也有移动优先的控制体验。",
     "download.kicker": "随时开始",
     "download.title": "下载最新版本。",
-    "download.lede": "发布产物直接从 GitLab 加载。为你的机器选择构建，或浏览完整发布历史。",
+    "download.lede": "获取各平台的最新构建，并按客户端和服务器分组。",
     "download.all": "GitLab 发布页",
     "download.deploy": "部署指南",
-    "download.latest": "最新发布",
+    "download.clients": "客户端",
+    "download.servers": "服务器",
+    "download.action": "下载",
+    "download.notes": "发布说明",
+    "platform.linuxServer": "Linux 服务器",
+    "platform.windowsServer": "Windows 服务器",
+    "platform.macosServer": "macOS 服务器",
+    "download.latest": "最新版本",
     "download.loading": "加载中...",
-    "download.ready": "来自 GitLab 的实时数据",
-    "download.failed": "无法加载发布",
     "download.fallback": "在 GitLab 打开发布页",
-    "download.noAssets": "没有直接产物",
-    "download.moreAssets": "还有 {count} 个",
     "open.kicker": "默认开放",
     "open.title": "如果哪里不合意，就 fork 它。",
     "open.text": "每一行都采用 AGPL 许可。自托管、重塑、接入自己的提供商，或者构建你的团队真正想要的界面。",
@@ -167,23 +157,15 @@ const translations = {
     "theme.system": "Системная",
     "theme.light": "Светлая",
     "theme.dark": "Тёмная",
-    "theme.oled": "OLED",
     "language.system": "Системный",
-    "hero.eyebrow": "Собственный центр управления агентами",
-    "hero.titleA": "Каждый агент.",
-    "hero.titleB": "Каждый компьютер.",
-    "hero.titleC": "Один спокойный интерфейс.",
-    "hero.lede": "Запускайте coding agents из браузера, держите все обсуждения в одном inbox и распределяйте работу по компьютерам, которые у вас уже есть.",
+    "hero.titleA": "Все агенты.",
+    "hero.titleC": "Один интерфейс.",
+    "hero.lede": "Запускайте coding agents из одного быстрого self-hosted веб-интерфейса.",
     "hero.download": "Скачать Devinorium",
     "hero.source": "Открыть исходный код",
-    "hero.providers": "провайдеров",
-    "hero.selfHosted": "100%",
-    "hero.selfHostedLabel": "self-hosted",
-    "hero.open": "open source",
     "hero.terminalDescription": "Анимированный терминал показывает запуск агентов, редактирование файлов, тесты и завершение задачи.",
     "hero.runOne": "Укрепление API",
     "hero.runTwo": "Мобильное ревью",
-    "hero.machines": "машины в сети",
     "providers.kicker": "Приносите свои инструменты",
     "providers.title": "Используйте агентов, которым уже доверяете.",
     "features.kicker": "Сделано для настоящей работы",
@@ -214,16 +196,19 @@ const translations = {
     "showcase.lede": "Полный контекст на desktop во время ревью и mobile-first управление вдали от клавиатуры.",
     "download.kicker": "Можно начинать",
     "download.title": "Скачайте последний релиз.",
-    "download.lede": "Файлы релизов загружаются прямо из GitLab. Выберите сборку для своей машины или откройте всю историю релизов.",
+    "download.lede": "Получите новейшие сборки для каждой платформы, сгруппированные для клиентов и серверов.",
     "download.all": "Релизы GitLab",
     "download.deploy": "Руководство по развёртыванию",
-    "download.latest": "Последние релизы",
+    "download.clients": "Клиенты",
+    "download.servers": "Серверы",
+    "download.action": "Скачать",
+    "download.notes": "Примечания",
+    "platform.linuxServer": "Сервер Linux",
+    "platform.windowsServer": "Сервер Windows",
+    "platform.macosServer": "Сервер macOS",
+    "download.latest": "Последний релиз",
     "download.loading": "Загрузка...",
-    "download.ready": "Данные GitLab",
-    "download.failed": "Не удалось загрузить релизы",
     "download.fallback": "Открыть релизы в GitLab",
-    "download.noAssets": "Нет прямых файлов",
-    "download.moreAssets": "ещё {count}",
     "open.kicker": "Открыто по умолчанию",
     "open.title": "Если что-то не нравится, сделайте fork.",
     "open.text": "Каждая строка распространяется по AGPL. Разверните у себя, измените, подключите своих провайдеров или создайте интерфейс, который нужен вашей команде.",
@@ -245,23 +230,15 @@ const translations = {
     "theme.system": "Córas",
     "theme.light": "Solas",
     "theme.dark": "Dorcha",
-    "theme.oled": "OLED",
     "language.system": "Córas",
-    "hero.eyebrow": "Seomra rialaithe gníomhairí féin-óstáilte",
     "hero.titleA": "Gach gníomhaire.",
-    "hero.titleB": "Gach meaisín.",
-    "hero.titleC": "Comhéadan ciúin amháin.",
-    "hero.lede": "Rith coding agents ón mbrabhsálaí, coinnigh gach snáithe in aon inbox amháin, agus roinn obair ar na ríomhairí atá agat cheana féin.",
+    "hero.titleC": "Comhéadan amháin.",
+    "hero.lede": "Rith coding agents ó aon chomhéadan gréasáin féin-óstáilte amháin.",
     "hero.download": "Íoslódáil Devinorium",
     "hero.source": "Féach ar an bhfoinse",
-    "hero.providers": "soláthraí",
-    "hero.selfHosted": "100%",
-    "hero.selfHostedLabel": "féin-óstáilte",
-    "hero.open": "foinse oscailte",
     "hero.terminalDescription": "Taispeánann teirminéal beo gníomhairí ag tosú, ag eagarthóireacht comhad, ag rith tástálacha agus ag críochnú tasc.",
     "hero.runOne": "Neartú API",
     "hero.runTwo": "Athbhreithniú soghluaiste",
-    "hero.machines": "meaisín ar líne",
     "providers.kicker": "Tabhair leat do chuid uirlisí",
     "providers.title": "Bain úsáid as na gníomhairí a muiníníonn tú cheana féin.",
     "features.kicker": "Tógtha le haghaidh fíor-oibre",
@@ -292,16 +269,19 @@ const translations = {
     "showcase.lede": "Comhthéacs desktop le linn athbhreithnithe domhain, agus rialú mobile-first nuair a bhíonn tú ón méarchlár.",
     "download.kicker": "Réidh nuair atá tú réidh",
     "download.title": "Íoslódáil an scaoileadh is déanaí.",
-    "download.lede": "Lódáiltear assets scaoilte go díreach ó GitLab. Roghnaigh build do do mheaisín nó breathnaigh ar stair iomlán na scaoilte.",
+    "download.lede": "Faigh an build is déanaí do gach ardán, grúpáilte do chliaint agus freastalaithe.",
     "download.all": "Scaoilte GitLab",
     "download.deploy": "Treoir imlonnaithe",
-    "download.latest": "Na scaoilte is déanaí",
+    "download.clients": "Cliaint",
+    "download.servers": "Freastalaithe",
+    "download.action": "Íoslódáil",
+    "download.notes": "Nótaí scaoilte",
+    "platform.linuxServer": "Freastalaí Linux",
+    "platform.windowsServer": "Freastalaí Windows",
+    "platform.macosServer": "Freastalaí macOS",
+    "download.latest": "An scaoileadh is déanaí",
     "download.loading": "Ag lódáil...",
-    "download.ready": "Beo ó GitLab",
-    "download.failed": "Níorbh fhéidir scaoilte a lódáil",
     "download.fallback": "Oscail scaoilte ar GitLab",
-    "download.noAssets": "Gan assets díreacha",
-    "download.moreAssets": "+{count} eile",
     "open.kicker": "Oscailte de réir réamhshocraithe",
     "open.title": "Mura maith leat rud éigin, déan fork air.",
     "open.text": "Tá gach líne faoi AGPL. Féin-óstáil é, athmhúnlaigh é, ceangail do sholáthraithe féin isteach nó tóg an comhéadan atá ag teastáil ó d'fhoireann.",
@@ -323,6 +303,17 @@ const terminalScript = [
   "→ cargo test",
   "✓ 214 tests passed",
   "✓ review ready in thread #128"
+];
+
+const platformOrder = [
+  { id: "linux", label: "Linux", icon: "assets/platforms/linux.svg", group: "client" },
+  { id: "windows", label: "Windows", icon: "assets/platforms/windows.svg", group: "client" },
+  { id: "macos", label: "macOS", icon: "assets/platforms/macos.svg", group: "client" },
+  { id: "android", label: "Android", icon: "assets/platforms/android.svg", group: "client" },
+  { id: "ios", label: "iOS", icon: "assets/platforms/ios.svg", group: "client" },
+  { id: "server-linux", labelKey: "platform.linuxServer", icon: "assets/platforms/linux.svg", group: "server", platform: "linux" },
+  { id: "server-windows", labelKey: "platform.windowsServer", icon: "assets/platforms/windows.svg", group: "server", platform: "windows" },
+  { id: "server-macos", labelKey: "platform.macosServer", icon: "assets/platforms/macos.svg", group: "server", platform: "macos" }
 ];
 
 let activeLanguage = "en";
@@ -348,21 +339,25 @@ function applyLanguage(choice) {
   });
   document.getElementById("theme-select").setAttribute("aria-label", t("nav.theme"));
   document.getElementById("language-select").setAttribute("aria-label", t("nav.language"));
-  renderReleases();
+  renderRelease();
 }
 
 function applyTheme(choice) {
   const resolved = choice === "system" && matchMedia("(prefers-color-scheme: light)").matches ? "light" : choice === "system" ? "dark" : choice;
   document.documentElement.dataset.theme = resolved;
   document.documentElement.dataset.themeChoice = choice;
-  const themeColor = resolved === "light" ? "#f5f7fb" : resolved === "oled" ? "#000000" : "#070a12";
-  document.querySelector('meta[name="theme-color"]').setAttribute("content", themeColor);
+  document.querySelector('meta[name="theme-color"]').setAttribute("content", resolved === "light" ? "#f7f7f3" : "#000000");
 }
 
 function setupControls() {
   const themeSelect = document.getElementById("theme-select");
   const languageSelect = document.getElementById("language-select");
-  themeSelect.value = localStorage.getItem("devinorium-theme") || "system";
+  let themeChoice = localStorage.getItem("devinorium-theme") || "system";
+  if (themeChoice === "oled") {
+    themeChoice = "dark";
+    localStorage.setItem("devinorium-theme", themeChoice);
+  }
+  themeSelect.value = themeChoice;
   languageSelect.value = localStorage.getItem("devinorium-language") || "system";
   themeSelect.addEventListener("change", () => {
     localStorage.setItem("devinorium-theme", themeSelect.value);
@@ -403,36 +398,6 @@ function setupReveals() {
   elements.forEach((element) => observer.observe(element));
 }
 
-function setupTilt() {
-  const visual = document.querySelector(".hero-visual");
-  const card = document.querySelector(".tilt-card");
-  if (!visual || !card || matchMedia("(pointer: coarse)").matches) return;
-  visual.addEventListener("mousemove", (event) => {
-    const rect = visual.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width - 0.5;
-    const y = (event.clientY - rect.top) / rect.height - 0.5;
-    card.style.transform = `rotateX(${y * -7}deg) rotateY(${x * 9}deg) translateZ(12px)`;
-  });
-  visual.addEventListener("mouseleave", () => {
-    card.style.transform = "";
-  });
-}
-
-function setupMagneticButtons() {
-  if (matchMedia("(pointer: coarse)").matches) return;
-  document.querySelectorAll(".magnetic").forEach((button) => {
-    button.addEventListener("mousemove", (event) => {
-      const rect = button.getBoundingClientRect();
-      const x = event.clientX - rect.left - rect.width / 2;
-      const y = event.clientY - rect.top - rect.height / 2;
-      button.style.transform = `translate(${x * 0.08}px, ${y * 0.14}px)`;
-    });
-    button.addEventListener("mouseleave", () => {
-      button.style.transform = "";
-    });
-  });
-}
-
 function setupTerminal() {
   const output = document.getElementById("terminal-output");
   if (!output) return;
@@ -443,115 +408,66 @@ function setupTerminal() {
   let line = 0;
   let character = 0;
   let shown = [];
+  let timer = 0;
+  let active = false;
+  let visible = false;
+
+  function schedule(delay) {
+    clearTimeout(timer);
+    timer = setTimeout(tick, delay);
+  }
+
   function tick() {
+    if (!visible || document.hidden) {
+      active = false;
+      return;
+    }
+    active = true;
     const current = terminalScript[line];
-    character += 1;
+    character += current.startsWith("$") ? 1 : 2;
     output.textContent = shown.concat(current.slice(0, character)).join("\n");
     if (character >= current.length) {
       shown.push(current);
       line += 1;
       character = 0;
       if (line >= terminalScript.length) {
-        setTimeout(() => {
-          line = 0;
-          shown = [];
-          output.textContent = "";
-          setTimeout(tick, 420);
-        }, 3600);
+        schedule(3600);
+        line = 0;
+        shown = [];
         return;
       }
-      setTimeout(tick, 360);
+      schedule(360);
       return;
     }
-    setTimeout(tick, current.startsWith("$") ? 28 : 14);
-  }
-  tick();
-}
-
-function setupConstellation() {
-  const canvas = document.getElementById("constellation");
-  if (!canvas) return;
-  const context = canvas.getContext("2d");
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let width = 0;
-  let height = 0;
-  let particles = [];
-  let pointer = { x: -9999, y: -9999 };
-
-  function resize() {
-    const ratio = Math.min(devicePixelRatio || 1, 2);
-    width = innerWidth;
-    height = innerHeight;
-    canvas.width = width * ratio;
-    canvas.height = height * ratio;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const count = Math.min(76, Math.floor(width * height / 21000));
-    particles = Array.from({ length: count }, () => ({
-      x: Math.random() * width,
-      y: Math.random() * height,
-      vx: (Math.random() - 0.5) * 0.26,
-      vy: (Math.random() - 0.5) * 0.26,
-      size: Math.random() * 1.7 + 0.7
-    }));
+    schedule(current.startsWith("$") ? 28 : 24);
   }
 
-  function draw() {
-    context.clearRect(0, 0, width, height);
-    const light = document.documentElement.dataset.theme === "light";
-    const dot = light ? "rgba(8, 145, 178, 0.35)" : "rgba(103, 232, 249, 0.42)";
-    const line = light ? "rgba(79, 70, 229, 0.09)" : "rgba(129, 140, 248, 0.12)";
-    particles.forEach((particle) => {
-      if (!reduced) {
-        particle.x += particle.vx;
-        particle.y += particle.vy;
-        if (particle.x < -20) particle.x = width + 20;
-        if (particle.x > width + 20) particle.x = -20;
-        if (particle.y < -20) particle.y = height + 20;
-        if (particle.y > height + 20) particle.y = -20;
-      }
-      context.beginPath();
-      context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
-      context.fillStyle = dot;
-      context.fill();
-    });
-    for (let a = 0; a < particles.length; a += 1) {
-      for (let b = a + 1; b < particles.length; b += 1) {
-        const first = particles[a];
-        const second = particles[b];
-        const distance = Math.hypot(first.x - second.x, first.y - second.y);
-        if (distance < 128) {
-          context.globalAlpha = 1 - distance / 128;
-          context.strokeStyle = line;
-          context.lineWidth = 1;
-          context.beginPath();
-          context.moveTo(first.x, first.y);
-          context.lineTo(second.x, second.y);
-          context.stroke();
-        }
-      }
-      const mouseDistance = Math.hypot(particles[a].x - pointer.x, particles[a].y - pointer.y);
-      if (mouseDistance < 170) {
-        context.globalAlpha = 0.22 * (1 - mouseDistance / 170);
-        context.strokeStyle = dot;
-        context.beginPath();
-        context.moveTo(particles[a].x, particles[a].y);
-        context.lineTo(pointer.x, pointer.y);
-        context.stroke();
-      }
-    }
-    context.globalAlpha = 1;
-    if (!reduced) requestAnimationFrame(draw);
+  function start() {
+    if (!visible || document.hidden || active) return;
+    tick();
   }
 
-  addEventListener("resize", resize, { passive: true });
-  addEventListener("pointermove", (event) => {
-    pointer.x = event.clientX;
-    pointer.y = event.clientY;
-  }, { passive: true });
-  resize();
-  draw();
+  function stop() {
+    clearTimeout(timer);
+    active = false;
+  }
+
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver((entries) => {
+      visible = entries[0].isIntersecting;
+      if (visible) start();
+      else stop();
+    }, { threshold: 0.2 });
+    observer.observe(output);
+  } else {
+    visible = true;
+    start();
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stop();
+    else start();
+  });
 }
 
 function formatReleaseDate(value) {
@@ -564,79 +480,164 @@ function releaseUrl(release) {
   return release._links && release._links.self ? release._links.self : "https://gitlab.com/HttpAnimations/devinorium/-/releases";
 }
 
-function renderReleases() {
-  const list = document.getElementById("release-list");
-  const state = document.getElementById("release-state");
-  if (!list || !state || !releaseCache) return;
-  state.textContent = t("download.ready");
-  list.replaceChildren();
-  releaseCache.slice(0, 3).forEach((release) => {
-    const item = document.createElement("article");
-    item.className = "release-item";
-    const top = document.createElement("div");
-    top.className = "release-top";
-    const title = document.createElement("a");
-    title.href = releaseUrl(release);
-    title.target = "_blank";
-    title.rel = "noreferrer";
-    const strong = document.createElement("strong");
-    strong.textContent = release.name || release.tag_name;
-    title.append(strong);
-    const time = document.createElement("time");
-    time.dateTime = release.released_at || "";
-    time.textContent = formatReleaseDate(release.released_at);
-    top.append(title, time);
-    const assets = document.createElement("div");
-    assets.className = "release-assets";
-    const links = release.assets && Array.isArray(release.assets.links) ? release.assets.links.filter((link) => link.direct_asset_url || link.url) : [];
-    links.slice(0, 5).forEach((link) => {
-      const anchor = document.createElement("a");
-      anchor.href = link.direct_asset_url || link.url;
-      anchor.target = "_blank";
-      anchor.rel = "noreferrer";
-      anchor.textContent = link.name;
-      assets.append(anchor);
-    });
-    if (links.length > 5) {
-      const more = document.createElement("span");
-      more.textContent = t("download.moreAssets").replace("{count}", String(links.length - 5));
-      assets.append(more);
-    }
-    if (!links.length) {
-      const empty = document.createElement("span");
-      empty.className = "release-empty";
-      empty.textContent = t("download.noAssets");
-      assets.append(empty);
-    }
-    item.append(top, assets);
-    list.append(item);
-  });
+function assetInfo(name) {
+  if (name === "SHA256SUMS.txt" || name.includes("source.tar.gz")) return null;
+  let match = name.match(/^devinorium-android\.(apk|aab)$/);
+  if (match) return { group: "client", platform: "android", arch: "universal", type: match[1] };
+  match = name.match(/^devinorium-ios-arm64-unsigned\.ipa$/);
+  if (match) return { group: "client", platform: "ios", arch: "arm64", type: "unsigned ipa" };
+  match = name.match(/^devinorium-(linux|windows|macos)-(x86_64|arm64)(-setup)?\.(deb|rpm|tar\.gz|zip|dmg|exe)$/);
+  if (match) {
+    return {
+      group: "client",
+      platform: match[1],
+      arch: match[2],
+      type: match[3] ? "setup.exe" : match[4]
+    };
+  }
+  match = name.match(/^devinorium-v[\d.]+-server-(linux|windows|macos)-(x86_64|arm64)(\.exe)?$/);
+  if (match) return { group: "server", platform: match[1], arch: match[2], type: match[3] ? "exe" : "binary" };
+  return null;
 }
 
-async function loadReleases() {
-  const list = document.getElementById("release-list");
-  const state = document.getElementById("release-state");
-  if (!list || !state) return;
+function typePriority(platform, type) {
+  const priorities = {
+    linux: ["deb", "rpm", "tar.gz", "zip", "binary"],
+    windows: ["setup.exe", "exe", "zip", "binary"],
+    macos: ["dmg", "zip", "binary"],
+    android: ["apk", "aab"],
+    ios: ["unsigned ipa"]
+  };
+  const index = (priorities[platform] || []).indexOf(type);
+  return index === -1 ? 99 : index;
+}
+
+function collectAssets(release) {
+  const links = release.assets && Array.isArray(release.assets.links) ? release.assets.links : [];
+  const grouped = { client: {}, server: {} };
+  links.forEach((link) => {
+    const info = assetInfo(link.name || "");
+    if (!info) return;
+    const key = info.group === "server" ? `server-${info.platform}` : info.platform;
+    if (!grouped[info.group][key]) grouped[info.group][key] = [];
+    grouped[info.group][key].push({
+      arch: info.arch,
+      type: info.type,
+      url: link.direct_asset_url || link.url
+    });
+  });
+  Object.values(grouped).forEach((group) => {
+    Object.entries(group).forEach(([key, assets]) => {
+      const platform = key.replace("server-", "");
+      group[key] = assets.sort((first, second) => {
+        if (first.arch !== second.arch) return first.arch === "x86_64" ? -1 : 1;
+        return typePriority(platform, first.type) - typePriority(platform, second.type);
+      });
+    });
+  });
+  return grouped;
+}
+
+function renderPlatform(platform, assets) {
+  const row = document.createElement("div");
+  row.className = "platform-row";
+  const main = document.createElement("div");
+  main.className = "platform-main";
+  const iconWrap = document.createElement("span");
+  iconWrap.className = "platform-icon";
+  const icon = document.createElement("img");
+  icon.src = platform.icon;
+  icon.alt = "";
+  icon.loading = "lazy";
+  iconWrap.append(icon);
+  const name = document.createElement("strong");
+  const label = platform.labelKey ? t(platform.labelKey) : platform.label;
+  name.textContent = label;
+  main.append(iconWrap, name);
+  const select = document.createElement("select");
+  select.className = "arch-select";
+  select.setAttribute("aria-label", `${label} ${t("download.action")}`);
+  assets.forEach((asset) => {
+    const option = document.createElement("option");
+    option.value = asset.url;
+    option.textContent = `${asset.arch} + ${asset.type}`;
+    select.append(option);
+  });
+  const selectWrap = document.createElement("span");
+  selectWrap.className = "arch-select-wrap";
+  selectWrap.append(select);
+  const link = document.createElement("a");
+  link.className = "download-link";
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  link.textContent = t("download.action");
+  const update = () => {
+    link.href = select.value;
+  };
+  select.addEventListener("change", update);
+  update();
+  row.append(main, selectWrap, link);
+  return row;
+}
+
+function renderPlatformGroup(element, groupName, assets) {
+  element.replaceChildren();
+  let count = 0;
+  platformOrder.filter((platform) => platform.group === groupName).forEach((platform) => {
+    const platformAssets = assets[platform.id] || [];
+    if (!platformAssets.length) return;
+    count += 1;
+    element.append(renderPlatform(platform, platformAssets));
+  });
+  if (!count) {
+    const empty = document.createElement("p");
+    empty.className = "empty-message";
+    empty.textContent = t("download.fallback");
+    element.append(empty);
+  }
+}
+
+function renderRelease() {
+  if (!releaseCache) return;
+  const loading = document.getElementById("release-loading");
+  const content = document.getElementById("release-content");
+  const version = document.getElementById("release-version");
+  const date = document.getElementById("release-date");
+  const link = document.getElementById("release-link");
+  if (!loading || !content || !version || !date || !link) return;
+  const assets = collectAssets(releaseCache);
+  version.textContent = releaseCache.name || releaseCache.tag_name;
+  date.dateTime = releaseCache.released_at || "";
+  date.textContent = formatReleaseDate(releaseCache.released_at);
+  link.href = releaseUrl(releaseCache);
+  renderPlatformGroup(document.getElementById("client-downloads"), "client", assets.client);
+  renderPlatformGroup(document.getElementById("server-downloads"), "server", assets.server);
+  loading.hidden = true;
+  content.hidden = false;
+}
+
+async function loadRelease() {
+  const loading = document.getElementById("release-loading");
+  const error = document.getElementById("release-error");
+  if (!loading || !error) return;
   try {
     const project = encodeURIComponent("HttpAnimations/devinorium");
-    const response = await fetch(`https://gitlab.com/api/v4/projects/${project}/releases?per_page=3`, {
+    const response = await fetch(`https://gitlab.com/api/v4/projects/${project}/releases?per_page=1`, {
       headers: { Accept: "application/json" }
     });
     if (!response.ok) throw new Error(`GitLab returned ${response.status}`);
     const releases = await response.json();
     if (!Array.isArray(releases) || !releases.length) throw new Error("No releases returned");
-    releaseCache = releases;
-    renderReleases();
+    releaseCache = releases[0];
+    renderRelease();
   } catch (error) {
-    state.textContent = t("download.failed");
+    loading.hidden = true;
+    error.hidden = false;
   }
 }
 
 setupControls();
 setupHeader();
 setupReveals();
-setupTilt();
-setupMagneticButtons();
 setupTerminal();
-setupConstellation();
-loadReleases();
+loadRelease();
