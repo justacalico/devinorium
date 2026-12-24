@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
 import '../state/app_state.dart';
+import 'browser_chrome.dart';
 import 'browser_feed.dart';
+import 'browser_viewport.dart';
 import 'browser_store.dart';
 
 /// Fixed remote viewport: the agent's Chromium always runs at this size
@@ -14,12 +16,10 @@ import 'browser_store.dart';
 const kBrowserViewportWidth = 1280.0;
 const kBrowserViewportHeight = 800.0;
 
-/// View-only live preview of the agent's browser for the active thread.
+/// Live preview of the agent's browser for the active thread.
 ///
 /// The feed socket is created lazily while the panel is open and dropped
-/// on close, thread switch, or unmount. No pointer, keyboard, or scroll
-/// input is ever forwarded: there is intentionally no gesture handling on
-/// the frame itself.
+/// on close, thread switch, or unmount.
 class BrowserPanel extends StatefulWidget {
   const BrowserPanel({
     super.key,
@@ -150,60 +150,35 @@ class _FeedView extends StatelessWidget {
   Widget build(BuildContext context) {
     final feed = this.feed;
     if (feed == null) {
-      return _Chrome(onClose: onClose, child: _Empty(text: l10n(context).browserEmpty));
+      return BrowserEmpty(text: l10n(context).browserEmpty);
     }
     return ListenableBuilder(
       listenable: feed,
       builder: (context, _) {
         final frame = feed.frame;
-        return _Chrome(
-          title: frame.title,
-          url: frame.url,
+        if (!frame.hasTabList) {
+          return _InactivePanel(
+            text: l10n(context).browserEmpty,
+            onClose: onClose,
+          );
+        }
+        return BrowserChrome(
+          feed: feed,
           onClose: onClose,
-          child:
-              frame.frame != null
-                  ? ColoredBox(
-                      color: Colors.black,
-                      child: Center(
-                        child: FittedBox(
-                          fit: BoxFit.contain,
-                          child: SizedBox(
-                            width: kBrowserViewportWidth,
-                            height: kBrowserViewportHeight,
-                            child: Image.memory(
-                              frame.frame!,
-                              key: const ValueKey('browserFrame'),
-                              gaplessPlayback: true,
-                              fit: BoxFit.fill,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  _Empty(text: l10n(context).browserEmpty),
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                  : _Empty(text: l10n(context).browserEmpty),
+          child: frame.tabs.isEmpty
+              ? BrowserEmpty(text: l10n(context).browserEmpty)
+              : InteractiveBrowserViewport(feed: feed, frame: frame),
         );
       },
     );
   }
 }
 
-/// Browser chrome: a fixed-height header row with the page title and URL,
-/// plus the viewport below. The address row is read-only text; the feed
-/// carries no input channel.
-class _Chrome extends StatelessWidget {
-  const _Chrome({
-    required this.child,
-    required this.onClose,
-    this.title = '',
-    this.url = '',
-  });
+class _InactivePanel extends StatelessWidget {
+  const _InactivePanel({required this.text, required this.onClose});
 
-  final Widget child;
+  final String text;
   final VoidCallback onClose;
-  final String title;
-  final String url;
 
   @override
   Widget build(BuildContext context) {
@@ -211,9 +186,9 @@ class _Chrome extends StatelessWidget {
     return Column(
       children: [
         Container(
-          height: 36,
+          height: 38,
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          color: theme.colorScheme.surface,
+          color: theme.colorScheme.surfaceContainerHighest,
           child: Row(
             children: [
               Icon(
@@ -224,9 +199,7 @@ class _Chrome extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  title.isNotEmpty
-                      ? '$title - $url'
-                      : (url.isNotEmpty ? url : l10n(context).browser),
+                  l10n(context).browser,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -236,46 +209,16 @@ class _Chrome extends StatelessWidget {
               ),
               IconButton(
                 tooltip: l10n(context).browserHide,
-                icon: const Icon(Icons.close, size: 18),
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
                 onPressed: onClose,
+                icon: const Icon(Icons.close),
               ),
             ],
           ),
         ),
-        Expanded(child: child),
+        Expanded(child: BrowserEmpty(text: text)),
       ],
-    );
-  }
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      color: theme.colorScheme.surfaceContainerLowest,
-      alignment: Alignment.center,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.web_asset_off_outlined,
-            size: 28,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            text,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

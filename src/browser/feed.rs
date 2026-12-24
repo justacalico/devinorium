@@ -1,31 +1,32 @@
-//! Live viewport feed back to the devinorium server.
+//! Live browser mirror back to the devinorium server.
 //!
-//! When the run that spawned us set `DEVINORIUM_BROWSER_FEED_URL` /
-//! `DEVINORIUM_BROWSER_FEED_TOKEN` (injected into the builtin server's MCP
-//! env), the engine mirrors the page back to the hub: a JPEG screenshot on
-//! a short interval plus the current url/title, POSTed with the feed token
-//! as a bearer credential. The feed is strictly one-way — nothing here ever
-//! feeds viewer input back into the page.
+//! The browser process owns the outbound WebSocket: frames and tab metadata
+//! flow to the server on it, while viewer commands travel back on the same
+//! connection. This works on hubs and satellites because neither side needs
+//! an inbound connection to the agent machine.
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use chromiumoxide::cdp::browser_protocol::page::CaptureScreenshotFormat;
+use chromiumoxide::cdp::browser_protocol::page::{
+    CaptureScreenshotFormat, GetNavigationHistoryParams,
+};
 use chromiumoxide::page::ScreenshotParams;
 use chromiumoxide::Page;
+use futures::{SinkExt, StreamExt};
+use serde_json::json;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::Message;
 
-/// Frame cadence. ~1.3 fps reads as live without flooding the feed.
-const CAPTURE_INTERVAL: Duration = Duration::from_millis(750);
-/// Screenshot jpeg quality: small enough for a ~150 KB frame.
+use super::control;
+use super::shared::SharedBrowser;
+use crate::browser_feed::{BrowserTabInfo, FeedPost};
+
+const CAPTURE_INTERVAL: Duration = Duration::from_millis(300);
 const JPEG_QUALITY: i64 = 55;
-/// Per-POST timeout; a hung server must not stall the capture loop.
-const POST_TIMEOUT: Duration = Duration::from_secs(5);
-/// Consecutive capture failures before the loop gives up: a dead page can
-/// never produce another frame, and retrying it forever just burns CPU.
-const MAX_CONSECUTIVE_FAILURES: u32 = 20;
+const RECONNECT_DELAY: Duration = Duration::from_secs(2);
+const MAX_CONSECUTIVE_CAPTURE_FAILURES: u32 = 20;
 
-/// Feed destination from the MCP server environment, when the run enabled
-/// browser streaming. Both vars must be present; a URL that is not http(s)
-/// is ignored rather than spawning a task that can only fail.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FeedConfig {
     pub url: String,
@@ -45,112 +46,241 @@ impl FeedConfig {
         }
         Some(Self { url, token })
     }
+
+    fn control_ws_url(&self) -> Option<String> {
+        let scheme = if self.url.starts_with("https://") {
+            "wss://"
+        } else if self.url.starts_with("http://") {
+            "ws://"
+        } else {
+            return None;
+        };
+        let rest = self.url.split_once("://").map(|(_, rest)| rest)?;
+        Some(format!("{scheme}{}/control/ws", rest.trim_end_matches('/')))
+    }
 }
 
-/// Spawn the capture loop for a live page. Runs until the process exits or
-/// the page stops producing frames.
-pub fn spawn(page: Page, cfg: FeedConfig) {
-    tokio::spawn(run(page, cfg));
+pub fn spawn(
+    shared: Arc<tokio::sync::Mutex<SharedBrowser>>,
+    cfg: FeedConfig,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(run(shared, cfg))
 }
 
-async fn run(page: Page, cfg: FeedConfig) {
-    let client = match reqwest::Client::builder().timeout(POST_TIMEOUT).build() {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::warn!(error = %e, "browser feed client could not be built");
-            return;
-        }
-    };
+async fn eval_string(page: &Page, expression: &str) -> String {
+    match page.evaluate(expression).await {
+        Ok(result) => result.into_value::<String>().unwrap_or_default(),
+        Err(_) => String::new(),
+    }
+}
 
-    let mut last_frame: Vec<u8> = Vec::new();
-    let mut last_url = String::new();
-    let mut last_title = String::new();
-    let mut failures = 0u32;
-    // POST failures get their own budget: a dead feed (stale token after a
-    // hub restart) would otherwise keep re-encoding the same frame and
-    // re-POSTing forever.
-    let mut post_failures = 0u32;
-
-    let mut interval = tokio::time::interval(CAPTURE_INTERVAL);
-    loop {
-        interval.tick().await;
-
-        let bytes = match page
-            .screenshot(
-                ScreenshotParams::builder()
-                    .format(CaptureScreenshotFormat::Jpeg)
-                    .quality(JPEG_QUALITY)
-                    .build(),
+async fn tab_info(id: &str, page: &Page) -> BrowserTabInfo {
+    let url = page.url().await.ok().flatten().unwrap_or_default();
+    let title = page.get_title().await.ok().flatten().unwrap_or_default();
+    let favicon = eval_string(
+        page,
+        r#"(() => {
+            const icon = document.querySelector('link[rel~="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]');
+            if (icon && icon.href) return new URL(icon.href, location.href).href;
+            if (location.protocol === 'http:' || location.protocol === 'https:') return new URL('/favicon.ico', location.origin).href;
+            return '';
+        })()"#,
+    )
+    .await;
+    let ready_state = eval_string(page, "document.readyState").await;
+    let (can_go_back, can_go_forward) = match page.execute(GetNavigationHistoryParams {}).await {
+        Ok(history) => {
+            let current = history.result.current_index;
+            (
+                current > 0,
+                current >= 0 && (current as usize) + 1 < history.result.entries.len(),
             )
-            .await
-        {
-            Ok(b) => b,
-            Err(e) => {
-                failures += 1;
-                if failures >= MAX_CONSECUTIVE_FAILURES {
-                    tracing::debug!(error = %e, "browser feed stopped: page no longer responds");
-                    return;
-                }
-                continue;
-            }
-        };
-        failures = 0;
-
-        let url = page.url().await.ok().flatten().unwrap_or_default();
-        let title = page.get_title().await.ok().flatten().unwrap_or_default();
-
-        let frame_changed = bytes != last_frame;
-        let meta_changed = url != last_url || title != last_title;
-        if !frame_changed && !meta_changed {
-            continue;
         }
+        Err(_) => (false, false),
+    };
+    BrowserTabInfo {
+        id: id.to_string(),
+        url,
+        title,
+        favicon,
+        can_go_back,
+        can_go_forward,
+        loading: ready_state != "complete",
+    }
+}
 
-        use base64::Engine;
-        let post = crate::browser_feed::FeedPost {
-            url: url.clone(),
-            title: title.clone(),
-            // A metadata-only change keeps the last frame server-side.
-            data: if frame_changed {
-                base64::engine::general_purpose::STANDARD.encode(&bytes)
-            } else {
-                String::new()
-            },
-        };
-        match client
-            .post(&cfg.url)
-            .bearer_auth(&cfg.token)
-            .json(&post)
-            .send()
-            .await
-        {
-            Ok(resp) if resp.status().is_success() => {
-                post_failures = 0;
-                if frame_changed {
-                    last_frame = bytes;
-                }
-                last_url = url;
-                last_title = title;
-            }
-            Ok(resp) => {
-                let status = resp.status();
-                tracing::debug!(status = %status, "browser feed post rejected");
-                // A 401/403 means the feed is gone for good: the token is
-                // fixed at spawn, so it can never become valid again.
-                if status == reqwest::StatusCode::UNAUTHORIZED
-                    || status == reqwest::StatusCode::FORBIDDEN
-                {
-                    return;
-                }
-                post_failures += 1;
-            }
-            Err(e) => {
-                tracing::debug!(error = %e, "browser feed post failed");
-                post_failures += 1;
-            }
+async fn capture_post(shared: &Arc<tokio::sync::Mutex<SharedBrowser>>) -> Result<FeedPost, String> {
+    let (entries, active_tab_id) = {
+        let mut browser = shared.lock().await;
+        browser.sync_pages().await;
+        (
+            browser
+                .tabs
+                .iter()
+                .map(|tab| (tab.id.clone(), tab.page.clone()))
+                .collect::<Vec<_>>(),
+            browser.active_tab_id.clone(),
+        )
+    };
+    let mut tabs = Vec::with_capacity(entries.len());
+    for (id, page) in &entries {
+        tabs.push(tab_info(id, page).await);
+    }
+    let Some(active) = tabs.iter().find(|tab| tab.id == active_tab_id).cloned() else {
+        return Ok(FeedPost {
+            url: String::new(),
+            title: String::new(),
+            data: String::new(),
+            tab_id: String::new(),
+            active_tab_id,
+            favicon: String::new(),
+            can_go_back: false,
+            can_go_forward: false,
+            loading: false,
+            tabs,
+        });
+    };
+    let active_page = entries
+        .iter()
+        .find(|(id, _)| *id == active_tab_id)
+        .map(|(_, page)| page.clone())
+        .ok_or_else(|| "the browser has no active tab".to_string())?;
+    let bytes = active_page
+        .screenshot(
+            ScreenshotParams::builder()
+                .format(CaptureScreenshotFormat::Jpeg)
+                .quality(JPEG_QUALITY)
+                .build(),
+        )
+        .await
+        .map_err(|e| format!("screenshot failed: {e}"))?;
+
+    use base64::Engine;
+    Ok(FeedPost {
+        url: active.url.clone(),
+        title: active.title.clone(),
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+        tab_id: active.id.clone(),
+        active_tab_id,
+        favicon: active.favicon.clone(),
+        can_go_back: active.can_go_back,
+        can_go_forward: active.can_go_forward,
+        loading: active.loading,
+        tabs,
+    })
+}
+
+fn meta_signature(post: &FeedPost) -> String {
+    json!({
+        "tab_id": post.tab_id,
+        "active_tab_id": post.active_tab_id,
+        "url": post.url,
+        "title": post.title,
+        "favicon": post.favicon,
+        "can_go_back": post.can_go_back,
+        "can_go_forward": post.can_go_forward,
+        "loading": post.loading,
+        "tabs": post.tabs,
+    })
+    .to_string()
+}
+
+async fn connect(
+    cfg: &FeedConfig,
+) -> Result<
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
+    String,
+> {
+    let url = cfg
+        .control_ws_url()
+        .ok_or_else(|| "invalid browser feed url".to_string())?;
+    let mut request = url
+        .into_client_request()
+        .map_err(|e| format!("invalid browser feed websocket url: {e}"))?;
+    request.headers_mut().insert(
+        tokio_tungstenite::tungstenite::http::header::AUTHORIZATION,
+        format!("Bearer {}", cfg.token)
+            .parse()
+            .map_err(|_| "invalid browser feed token".to_string())?,
+    );
+    let (socket, _) = tokio_tungstenite::connect_async(request)
+        .await
+        .map_err(|e| format!("browser feed websocket connect failed: {e}"))?;
+    Ok(socket)
+}
+
+async fn run(shared: Arc<tokio::sync::Mutex<SharedBrowser>>, cfg: FeedConfig) {
+    loop {
+        match connect(&cfg).await {
+            Ok(socket) => serve(socket, shared.clone()).await,
+            Err(error) => tracing::debug!(%error, "browser feed connection failed"),
         }
-        if post_failures >= MAX_CONSECUTIVE_FAILURES {
-            tracing::debug!("browser feed stopped: server keeps rejecting posts");
-            return;
+        tokio::time::sleep(RECONNECT_DELAY).await;
+    }
+}
+
+async fn serve(
+    socket: tokio_tungstenite::WebSocketStream<
+        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+    >,
+    shared: Arc<tokio::sync::Mutex<SharedBrowser>>,
+) {
+    let (mut write, mut read) = socket.split();
+    let (control_tx, mut control_rx) = tokio::sync::mpsc::channel::<String>(64);
+    let control_shared = shared.clone();
+    tokio::spawn(async move {
+        while let Some(text) = control_rx.recv().await {
+            control::handle(control_shared.clone(), &text).await;
+        }
+    });
+    let mut interval = tokio::time::interval(CAPTURE_INTERVAL);
+    let mut last_frame = String::new();
+    let mut last_meta = String::new();
+    let mut capture_failures = 0u32;
+
+    loop {
+        tokio::select! {
+            _ = interval.tick() => {
+                match capture_post(&shared).await {
+                    Ok(mut post) => {
+                        capture_failures = 0;
+                        let meta = meta_signature(&post);
+                        let frame_bytes_changed = !post.data.is_empty() && post.data != last_frame;
+                        let meta_changed = meta != last_meta;
+                        if !frame_bytes_changed && !meta_changed {
+                            continue;
+                        }
+                        if !frame_bytes_changed {
+                            post.data.clear();
+                        }
+                        let body = json!({"type": "post", "post": post}).to_string();
+                        if write.send(Message::Text(body)).await.is_err() {
+                            return;
+                        }
+                        if frame_bytes_changed {
+                            last_frame = post.data;
+                        }
+                        last_meta = meta;
+                    }
+                    Err(error) => {
+                        capture_failures += 1;
+                        if capture_failures >= MAX_CONSECUTIVE_CAPTURE_FAILURES {
+                            tracing::debug!(%error, "browser feed stopped: page no longer responds");
+                            return;
+                        }
+                    }
+                }
+            }
+            message = read.next() => {
+                match message {
+                    Some(Ok(Message::Text(text))) => {
+                        let _ = control_tx.try_send(text.to_string());
+                    }
+                    Some(Ok(Message::Close(_))) | None => return,
+                    Some(Err(_)) => return,
+                    _ => {}
+                }
+            }
         }
     }
 }
@@ -178,8 +308,24 @@ mod tests {
         env.insert(crate::browser_feed::FEED_TOKEN_ENV, "bf_abc");
         let cfg = cfg_from(&env).unwrap();
         assert_eq!(cfg.token, "bf_abc");
+        assert_eq!(
+            cfg.control_ws_url().as_deref(),
+            Some("ws://127.0.0.1:7878/api/browser-feed/control/ws")
+        );
 
         env.insert(crate::browser_feed::FEED_URL_ENV, "file:///etc/passwd");
         assert!(cfg_from(&env).is_none(), "non-http url is rejected");
+    }
+
+    #[test]
+    fn https_feeds_use_secure_websockets() {
+        let cfg = FeedConfig {
+            url: "https://example.test/api/node/browser-feed".into(),
+            token: "bf_x".into(),
+        };
+        assert_eq!(
+            cfg.control_ws_url().as_deref(),
+            Some("wss://example.test/api/node/browser-feed/control/ws")
+        );
     }
 }

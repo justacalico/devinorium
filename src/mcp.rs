@@ -90,8 +90,8 @@ pub fn inject_builtin_browser(servers: &mut Vec<McpServerConfig>) {
 }
 
 /// Point the builtin browser server at a frame feed: the spawned
-/// `devinorium browser-mcp` reads these env vars and streams viewport
-/// snapshots back to whoever executes the run. No-op when the builtin was
+/// `devinorium browser-mcp` reads these env vars and opens a bidirectional
+/// socket back to whoever executes the run. No-op when the builtin was
 /// not injected.
 pub fn attach_browser_feed(servers: &mut [McpServerConfig], feed_url: &str, token: &str) {
     for s in servers.iter_mut() {

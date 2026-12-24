@@ -11,8 +11,8 @@
 //! `{"type":"frame",...}` carrying a base64 JPEG and `{"type":"status"}`
 //! while no browser session is live. Threads bound to a satellite node
 //! tunnel onto the node's own feed socket; the protocol is identical, so
-//! frames pass through verbatim. The socket is strictly server-to-client:
-//! the browser is view-only and no viewer input ever reaches it.
+//! frames pass through verbatim. Viewer text messages are control commands
+//! forwarded to the agent browser over its reverse feed socket.
 
 use std::time::Duration;
 
@@ -34,6 +34,7 @@ use super::{map_err_internal, ApiError};
 pub fn feed_router() -> Router<AppState> {
     Router::new()
         .route("/api/browser-feed", post(ingest))
+        .route("/api/browser-feed/control/ws", get(control_ws_handler))
         .layer(axum::extract::DefaultBodyLimit::max(
             crate::browser_feed::MAX_POST_BODY_BYTES,
         ))
@@ -90,6 +91,87 @@ async fn ingest(
     StatusCode::NO_CONTENT.into_response()
 }
 
+async fn control_ws_handler(
+    ws: WebSocketUpgrade,
+    State(state): State<AppState>,
+    Extension(client_ip): Extension<ClientIp>,
+    headers: HeaderMap,
+) -> Response {
+    let token = bearer_token(&headers).unwrap_or("");
+    let Some(feed) = state.browser_feeds.by_token(token) else {
+        use crate::security::rate_limit::EndpointClass;
+        let upfront = if bearer_token(&headers).is_some() {
+            EndpointClass::BrowserFeed
+        } else {
+            EndpointClass::UnauthProbe
+        }
+        .cost();
+        if !charge_auth_failure(&state.rate_limiter, client_ip.0.as_ref(), upfront).await {
+            return (StatusCode::TOO_MANY_REQUESTS, "rate limited").into_response();
+        }
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(ApiError::new("invalid feed token")),
+        )
+            .into_response();
+    };
+    ws.on_upgrade(move |socket| serve_control(socket, feed))
+}
+
+/// Browser-control socket owned by `browser-mcp`. It publishes frames in the
+/// same shape as the HTTP ingest endpoint and receives viewer commands in
+/// the reverse direction.
+async fn serve_control(
+    mut socket: axum::extract::ws::WebSocket,
+    feed: std::sync::Arc<crate::browser_feed::BrowserFeed>,
+) {
+    let mut control = feed.subscribe_control();
+    let mut ping = tokio::time::interval(PING_INTERVAL);
+    ping.tick().await;
+    loop {
+        tokio::select! {
+            msg = socket.recv() => {
+                match msg {
+                    Some(Ok(axum::extract::ws::Message::Text(text))) => {
+                        if text.len() > crate::browser_feed::MAX_POST_BODY_BYTES {
+                            continue;
+                        }
+                        let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+                            continue;
+                        };
+                        if value.get("type").and_then(serde_json::Value::as_str) != Some("post") {
+                            continue;
+                        }
+                        let Ok(post) = serde_json::from_value::<FeedPost>(value["post"].clone()) else {
+                            continue;
+                        };
+                        feed.publish(post);
+                    }
+                    Some(Ok(axum::extract::ws::Message::Close(_))) | None => return,
+                    Some(Err(_)) => return,
+                    _ => continue,
+                }
+            }
+            command = control.recv() => {
+                match command {
+                    Ok(text) => {
+                        if send_text(&mut socket, text).await.is_err() {
+                            return;
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => return,
+                }
+            }
+            _ = ping.tick() => {
+                if socket.send(axum::extract::ws::Message::Ping(vec![])).await.is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
 async fn ws_handler(
     ws: WebSocketUpgrade,
     State(state): State<AppState>,
@@ -139,8 +221,8 @@ async fn serve(
                     match msg {
                         Some(Ok(axum::extract::ws::Message::Close(_))) | None => return,
                         Some(Err(_)) => return,
-                        // Pings, pongs, and stray client messages are
-                        // tolerated while waiting for the feed to appear.
+                        // Pings, pongs, and early commands are tolerated
+                        // while waiting for the feed to appear.
                         _ => continue,
                     }
                 }
@@ -185,8 +267,9 @@ async fn stream_local_feed(
         tokio::select! {
             msg = socket.recv() => {
                 match msg {
-                    // The panel is view-only; client messages are ignored,
-                    // but a close or a dead socket ends the stream.
+                    Some(Ok(axum::extract::ws::Message::Text(text))) => {
+                        feed.send_control(text);
+                    }
                     Some(Ok(axum::extract::ws::Message::Close(_))) | None => return,
                     Some(Err(_)) => return,
                     _ => continue,
@@ -213,8 +296,9 @@ async fn stream_local_feed(
 }
 
 /// Tunnel the viewer socket onto the node's feed WS for the same thread.
-/// Satellite and hub speak the same frame/status JSON, so text passes
-/// through untouched; the viewer never sends anything but close.
+/// Satellite and hub speak the same frame/status JSON, so frames pass
+/// through untouched. Viewer text frames carry control commands in the
+/// reverse direction.
 async fn tunnel_node_feed(
     mut socket: axum::extract::ws::WebSocket,
     client: crate::node_client::NodeClient,
@@ -268,6 +352,15 @@ async fn tunnel_node_feed(
                     Some(Ok(axum::extract::ws::Message::Ping(p))) => {
                         if up_tx
                             .send(tokio_tungstenite::tungstenite::Message::Ping(p))
+                            .await
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    Some(Ok(axum::extract::ws::Message::Text(text))) => {
+                        if up_tx
+                            .send(tokio_tungstenite::tungstenite::Message::Text(text))
                             .await
                             .is_err()
                         {

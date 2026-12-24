@@ -1,19 +1,22 @@
 //! The headless-Chromium backend behind the MCP tools.
 //!
 //! [`Engine`] is a small trait so the stdio server can be unit-tested with a
-//! fake; [`ChromiumEngine`] is the real implementation driving a single tab
-//! through the Chrome DevTools Protocol.
+//! fake; [`ChromiumEngine`] is the real implementation driving the browser's
+//! active tab through the Chrome DevTools Protocol.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use chromiumoxide::cdp::browser_protocol::page::CaptureScreenshotFormat;
+use chromiumoxide::cdp::browser_protocol::target::CloseTargetParams;
 use chromiumoxide::page::ScreenshotParams;
 use chromiumoxide::{Browser, BrowserConfig, Element, Page};
 use futures::StreamExt;
 use serde_json::Value;
 
 use super::action::{Action, Target};
+use super::shared::SharedBrowser;
 use super::{find_browser_binary, ToolContent};
 
 /// How long a navigation may take before the tool reports a timeout.
@@ -98,12 +101,11 @@ async fn page_header(page: &Page, epoch: u64) -> String {
     format!("Page: {title}\nURL: {url}\nPage epoch: {epoch}")
 }
 
-/// A browser subprocess plus its single working tab.
+/// A browser subprocess plus the tabs it owns.
 pub struct ChromiumEngine {
-    /// Dropping it kills the spawned chromium via kill_on_drop.
-    browser: Browser,
-    page: Page,
+    shared: Arc<tokio::sync::Mutex<SharedBrowser>>,
     handler: tokio::task::JoinHandle<()>,
+    feed: Option<tokio::task::JoinHandle<()>>,
     _profile: tempfile::TempDir,
     clock: SnapshotClock,
 }
@@ -143,7 +145,7 @@ impl ChromiumEngine {
             .build()
             .map_err(|e| format!("invalid browser configuration: {e}"))?;
 
-        let (browser, mut handler) = Browser::launch(config)
+        let (mut browser, mut handler) = Browser::launch(config)
             .await
             .map_err(|e| format!("could not launch {}: {e}", binary.display()))?;
         let handler = tokio::spawn(async move {
@@ -154,30 +156,46 @@ impl ChromiumEngine {
             }
         });
 
+        let startup_targets = browser
+            .fetch_targets()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|target| target.r#type == "page")
+            .map(|target| target.target_id)
+            .collect::<Vec<_>>();
         let page = browser
             .new_page("about:blank")
             .await
             .map_err(|e| format!("could not open a tab: {e}"))?;
-
-        // Mirror the viewport back to the devinorium that configured this
-        // run, when it asked for a live feed. The clone shares the same
-        // target; the capture loop only reads, never touches the page.
-        if let Some(cfg) = super::feed::FeedConfig::from_env() {
-            super::feed::spawn(page.clone(), cfg);
+        for target_id in startup_targets {
+            let _ = browser.execute(CloseTargetParams::new(target_id)).await;
         }
 
+        let shared = Arc::new(tokio::sync::Mutex::new(SharedBrowser::new(browser, page)));
+        let feed =
+            super::feed::FeedConfig::from_env().map(|cfg| super::feed::spawn(shared.clone(), cfg));
+
         Ok(Self {
-            browser,
-            page,
+            shared,
             handler,
+            feed,
             _profile: profile,
             clock: SnapshotClock::default(),
         })
     }
 
-    async fn element(&self, target: &Target) -> Result<Element, String> {
+    async fn page(&self) -> Result<Page, String> {
+        self.shared
+            .lock()
+            .await
+            .active_page()
+            .ok_or_else(|| "the browser has no open tabs".to_string())
+    }
+
+    async fn element(&self, page: &Page, target: &Target) -> Result<Element, String> {
         let css = target.to_css();
-        match tokio::time::timeout(OP_TIMEOUT, self.page.find_element(css)).await {
+        match tokio::time::timeout(OP_TIMEOUT, page.find_element(css)).await {
             Ok(Ok(el)) => Ok(el),
             Ok(Err(e)) => Err(match target {
                 Target::Ref(n) => format!(
@@ -189,8 +207,12 @@ impl ChromiumEngine {
         }
     }
 
-    async fn eval<T: serde::de::DeserializeOwned>(&self, expr: &str) -> Result<T, String> {
-        match tokio::time::timeout(OP_TIMEOUT, self.page.evaluate(expr)).await {
+    async fn eval<T: serde::de::DeserializeOwned>(
+        &self,
+        page: &Page,
+        expr: &str,
+    ) -> Result<T, String> {
+        match tokio::time::timeout(OP_TIMEOUT, page.evaluate(expr)).await {
             Ok(Ok(res)) => res
                 .into_value::<T>()
                 .map_err(|e| format!("unexpected evaluate result: {e}")),
@@ -202,8 +224,8 @@ impl ChromiumEngine {
     /// Reject the current page when its URL lands on a blocked target.
     /// Internal pages such as about:blank carry no remote content and
     /// are always allowed.
-    async fn guard_page(&self) -> Result<(), String> {
-        let Ok(Some(url)) = self.page.url().await else {
+    async fn guard_page(&self, page: &Page) -> Result<(), String> {
+        let Ok(Some(url)) = page.url().await else {
             return Err("could not verify the current page url".to_string());
         };
         if url.starts_with("about:") || url.starts_with("chrome") {
@@ -215,10 +237,10 @@ impl ChromiumEngine {
     /// [guard_page](Self::guard_page), and when the page is disallowed
     /// navigate it to about:blank so its content cannot be read back by
     /// a later snapshot, screenshot, or evaluate call.
-    async fn guard_or_reset(&mut self) -> Result<(), String> {
-        match self.guard_page().await {
+    async fn guard_or_reset(&mut self, page: &Page) -> Result<(), String> {
+        match self.guard_page(page).await {
             Err(e) => {
-                let _ = self.page.goto("about:blank".to_string()).await;
+                let _ = page.goto("about:blank".to_string()).await;
                 Err(e)
             }
             ok => ok,
@@ -227,7 +249,7 @@ impl ChromiumEngine {
 
     /// Snapshot the DOM: tag every visible interactive element with
     /// `data-dvref` and return title/url/elements/body text as JSON.
-    async fn snapshot_json(&self) -> Result<Value, String> {
+    async fn snapshot_json(&self, page: &Page) -> Result<Value, String> {
         let script = format!(
             "({})({})",
             SNAPSHOT_JS,
@@ -237,7 +259,7 @@ impl ChromiumEngine {
                 "textMax": MAX_SNAPSHOT_TEXT,
             })
         );
-        self.eval(&script).await
+        self.eval(page, &script).await
     }
 
     fn format_snapshot(&self, v: &Value) -> String {
@@ -289,18 +311,19 @@ impl ChromiumEngine {
     }
 
     async fn run(&mut self, action: &Action) -> Result<Vec<ToolContent>, String> {
+        let page = self.page().await?;
         match action {
             Action::Navigate { url } => {
                 super::action::validate_url(url)?;
                 super::action::check_nav_target(url).await?;
-                match tokio::time::timeout(NAV_TIMEOUT, self.page.goto(url.clone())).await {
+                match tokio::time::timeout(NAV_TIMEOUT, page.goto(url.clone())).await {
                     Ok(Ok(_)) => {
                         // Redirects run inside Chromium unchecked; verify
                         // where the page landed before its content is
                         // snapshotted. This gates what the agent is told,
                         // not what Chromium already fetched.
-                        self.guard_or_reset().await?;
-                        let snap = self.snapshot_json().await?;
+                        self.guard_or_reset(&page).await?;
+                        let snap = self.snapshot_json(&page).await?;
                         self.clock.stamp();
                         Ok(text(self.format_snapshot(&snap)))
                     }
@@ -309,16 +332,16 @@ impl ChromiumEngine {
                 }
             }
             Action::Snapshot => {
-                self.guard_or_reset().await?;
-                let snap = self.snapshot_json().await?;
+                self.guard_or_reset(&page).await?;
+                let snap = self.snapshot_json(&page).await?;
                 self.clock.stamp();
                 Ok(text(self.format_snapshot(&snap)))
             }
             Action::Screenshot => {
-                self.guard_or_reset().await?;
+                self.guard_or_reset(&page).await?;
                 let png = tokio::time::timeout(
                     OP_TIMEOUT,
-                    self.page.screenshot(
+                    page.screenshot(
                         ScreenshotParams::builder()
                             .format(CaptureScreenshotFormat::Png)
                             .build(),
@@ -328,21 +351,21 @@ impl ChromiumEngine {
                 .map_err(|_| "screenshot timed out".to_string())?
                 .map_err(|e| format!("screenshot failed: {e}"))?;
                 Ok(vec![
-                    ToolContent::Text(page_header(&self.page, self.clock.epoch).await),
+                    ToolContent::Text(page_header(&page, self.clock.epoch).await),
                     ToolContent::ImagePng(png),
                 ])
             }
             Action::Click { target } => {
-                self.element(target)
+                self.element(&page, target)
                     .await?
                     .click()
                     .await
                     .map_err(|e| format!("click failed: {e}"))?;
-                self.guard_or_reset().await?;
+                self.guard_or_reset(&page).await?;
                 Ok(text(format!(
                     "clicked {}\n{}",
                     target.to_css(),
-                    page_header(&self.page, self.clock.epoch).await
+                    page_header(&page, self.clock.epoch).await
                 )))
             }
             Action::Type {
@@ -350,7 +373,7 @@ impl ChromiumEngine {
                 text: input,
                 submit,
             } => {
-                let el = self.element(target).await?;
+                let el = self.element(&page, target).await?;
                 // JS focus, not a click: typing into a <button> must not
                 // fire its click handler.
                 el.focus()
@@ -360,7 +383,7 @@ impl ChromiumEngine {
                 // press_key only covers the US key layout.
                 tokio::time::timeout(
                     OP_TIMEOUT,
-                    self.page.execute(
+                    page.execute(
                         chromiumoxide::cdp::browser_protocol::input::InsertTextParams::new(
                             input.as_str(),
                         ),
@@ -373,35 +396,38 @@ impl ChromiumEngine {
                     el.press_key("Enter")
                         .await
                         .map_err(|e| format!("submit failed: {e}"))?;
-                    self.guard_or_reset().await?;
+                    self.guard_or_reset(&page).await?;
                 }
                 Ok(text(format!(
                     "typed {} chars into {}\n{}",
                     input.chars().count(),
                     target.to_css(),
-                    page_header(&self.page, self.clock.epoch).await
+                    page_header(&page, self.clock.epoch).await
                 )))
             }
             Action::PressKey { key } => {
-                let el = tokio::time::timeout(OP_TIMEOUT, self.page.find_element("body"))
+                let el = tokio::time::timeout(OP_TIMEOUT, page.find_element("body"))
                     .await
                     .map_err(|_| "key press timed out".to_string())?
                     .map_err(|e| format!("could not focus the page: {e}"))?;
                 el.press_key(key.as_str())
                     .await
                     .map_err(|e| format!("unknown or unsupported key `{key}` ({e})"))?;
-                self.guard_or_reset().await?;
+                self.guard_or_reset(&page).await?;
                 Ok(text(format!(
                     "pressed {key}\n{}",
-                    page_header(&self.page, self.clock.epoch).await
+                    page_header(&page, self.clock.epoch).await
                 )))
             }
             Action::Scroll { direction, amount } => {
                 let (dx, dy) = direction.delta(*amount);
                 let pos: Value = self
-                    .eval(&format!(
-                        "(()=>{{window.scrollBy({dx},{dy});return {{x:scrollX,y:scrollY,top:scrollY<=0,bottom:scrollY+innerHeight>=document.documentElement.scrollHeight-1}}}})()"
-                    ))
+                    .eval(
+                        &page,
+                        &format!(
+                            "(()=>{{window.scrollBy({dx},{dy});return {{x:scrollX,y:scrollY,top:scrollY<=0,bottom:scrollY+innerHeight>=document.documentElement.scrollHeight-1}}}})()"
+                        ),
+                    )
                     .await?;
                 Ok(text(format!(
                     "scrolled {} {}px; scroll position ({}, {}){}{}\n{}",
@@ -424,13 +450,13 @@ impl ChromiumEngine {
                     } else {
                         ""
                     },
-                    page_header(&self.page, self.clock.epoch).await
+                    page_header(&page, self.clock.epoch).await
                 )))
             }
             Action::Back | Action::Forward | Action::Reload => {
                 match action {
                     Action::Reload => {
-                        tokio::time::timeout(NAV_TIMEOUT, self.page.reload())
+                        tokio::time::timeout(NAV_TIMEOUT, page.reload())
                             .await
                             .map_err(|_| "reload timed out".to_string())?
                             .map_err(|e| format!("reload failed: {e}"))?;
@@ -443,14 +469,14 @@ impl ChromiumEngine {
                         };
                         // history.back() returns undefined, so only the
                         // transport-level result is meaningful here.
-                        tokio::time::timeout(OP_TIMEOUT, self.page.evaluate(js))
+                        tokio::time::timeout(OP_TIMEOUT, page.evaluate(js))
                             .await
                             .map_err(|_| "history navigation timed out".to_string())?
                             .map_err(|e| format!("history navigation failed: {e}"))?;
                         tokio::time::sleep(Duration::from_millis(SETTLE_MS)).await;
                     }
                 }
-                self.guard_or_reset().await?;
+                self.guard_or_reset(&page).await?;
                 Ok(text(format!(
                     "{}\n{}",
                     match action {
@@ -458,7 +484,7 @@ impl ChromiumEngine {
                         Action::Forward => "went forward",
                         _ => "reloaded",
                     },
-                    page_header(&self.page, self.clock.epoch).await
+                    page_header(&page, self.clock.epoch).await
                 )))
             }
             Action::Wait { ms } => {
@@ -472,10 +498,13 @@ impl ChromiumEngine {
                 let deadline = std::time::Instant::now() + Duration::from_millis(*timeout_ms);
                 loop {
                     let found: bool = self
-                        .eval(&format!(
-                            "!!document.querySelector({})",
-                            serde_json::to_string(selector).unwrap_or_default()
-                        ))
+                        .eval(
+                            &page,
+                            &format!(
+                                "!!document.querySelector({})",
+                                serde_json::to_string(selector).unwrap_or_default()
+                            ),
+                        )
                         .await
                         .unwrap_or(false);
                     if found {
@@ -488,9 +517,9 @@ impl ChromiumEngine {
                 }
             }
             Action::Evaluate { expression } => {
-                self.guard_or_reset().await?;
+                self.guard_or_reset(&page).await?;
                 let res: Value = self
-                    .eval(&format!("(async()=>{{return ({expression})}})()"))
+                    .eval(&page, &format!("(async()=>{{return ({expression})}})()"))
                     .await?;
                 let mut s = serde_json::to_string_pretty(&res).unwrap_or_else(|_| res.to_string());
                 if s.len() > MAX_EVAL_OUTPUT {
@@ -500,7 +529,7 @@ impl ChromiumEngine {
                 Ok(text(s))
             }
             Action::Select { target, values } => {
-                let el = self.element(target).await?;
+                let el = self.element(&page, target).await?;
                 let res = tokio::time::timeout(
                     OP_TIMEOUT,
                     el.call_js_fn(
@@ -537,11 +566,11 @@ impl ChromiumEngine {
                     "selected {} value(s) in {}\n{}",
                     values.len(),
                     target.to_css(),
-                    page_header(&self.page, self.clock.epoch).await
+                    page_header(&page, self.clock.epoch).await
                 )))
             }
             Action::Hover { target } => {
-                self.element(target)
+                self.element(&page, target)
                     .await?
                     .hover()
                     .await
@@ -571,7 +600,10 @@ impl Engine for ChromiumEngine {
         // chromiumoxide's handler never returns Ready(None) on a dead
         // connection, so the task handle alone cannot detect a crashed
         // browser; ask the child process directly.
-        match self.browser.get_mut_child() {
+        let Ok(mut shared) = self.shared.try_lock() else {
+            return true;
+        };
+        match shared.browser.get_mut_child() {
             Some(child) => child
                 .as_mut_inner()
                 .try_wait()
@@ -585,6 +617,9 @@ impl Engine for ChromiumEngine {
 impl Drop for ChromiumEngine {
     fn drop(&mut self) {
         self.handler.abort();
+        if let Some(feed) = &self.feed {
+            feed.abort();
+        }
     }
 }
 
@@ -716,5 +751,127 @@ mod tests {
     fn clock_selector_targets_bypass_staleness() {
         let clock = SnapshotClock::default();
         assert!(clock.check(&Target::Selector("div".into())).is_ok());
+    }
+
+    #[tokio::test]
+    async fn shared_browser_syncs_pages_and_accepts_input() {
+        let Some(binary) = find_browser_binary() else {
+            eprintln!("skipping: chromium not on PATH");
+            return;
+        };
+        if std::fs::read_to_string(&binary)
+            .map(|script| script.contains("flatpak run"))
+            .unwrap_or(false)
+        {
+            eprintln!("skipping: flatpak chromium leaves its sandbox process behind");
+            return;
+        }
+        let engine = ChromiumEngine::launch().await.expect("launch chromium");
+        let extra = {
+            let shared = engine.shared.lock().await;
+            shared
+                .browser
+                .new_page("about:blank")
+                .await
+                .expect("open chromium page")
+        };
+
+        let mut found = false;
+        for _ in 0..20 {
+            let mut shared = engine.shared.lock().await;
+            shared.sync_pages().await;
+            let active_page = shared.active_page();
+            found = shared.tabs.len() == 2
+                && shared.active_tab_id != "tab_1"
+                && active_page
+                    .as_ref()
+                    .is_some_and(|page| page.target_id() == extra.target_id());
+            drop(shared);
+            if found {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(found, "sync_pages discovers the new page and activates it");
+        let controlled_tab = {
+            let shared = engine.shared.lock().await;
+            shared.active_tab_id.clone()
+        };
+
+        extra
+            .goto("data:text/html,%3Cinput%20id%3D%22i%22%20style%3D%22position%3Afixed%3Bleft%3A0%3Btop%3A0%3Bwidth%3A200px%3Bheight%3A30px%22%3E%3Cdiv%20style%3D%22height%3A2000px%22%3E%3C%2Fdiv%3E")
+            .await
+            .expect("open input fixture");
+        for command in [
+            serde_json::json!({"type":"command","action":"mouse","event_type":"down","x":10,"y":10,"button":"left","buttons":1,"click_count":1}),
+            serde_json::json!({"type":"command","action":"mouse","event_type":"up","x":10,"y":10,"button":"left","buttons":0,"click_count":1}),
+            serde_json::json!({"type":"command","action":"key","event_type":"down","key":"a","text":"a"}),
+            serde_json::json!({"type":"command","action":"key","event_type":"up","key":"a"}),
+            serde_json::json!({"type":"command","action":"mouse","event_type":"wheel","x":10,"y":10,"delta_y":240}),
+        ] {
+            crate::browser::control::handle(engine.shared.clone(), &command.to_string()).await;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let value = extra
+            .evaluate("document.getElementById('i').value")
+            .await
+            .expect("read input value")
+            .into_value::<String>()
+            .expect("input value is a string");
+        assert_eq!(value, "a");
+        let scroll_y = extra
+            .evaluate("window.scrollY")
+            .await
+            .expect("read scroll position")
+            .into_value::<f64>()
+            .expect("scroll position is numeric");
+        assert!(scroll_y > 0.0, "wheel input scrolls the page");
+
+        crate::browser::control::handle(
+            engine.shared.clone(),
+            r#"{"type":"command","action":"new_tab"}"#,
+        )
+        .await;
+        let (new_tab_id, tab_count) = {
+            let shared = engine.shared.lock().await;
+            (shared.active_tab_id.clone(), shared.tabs.len())
+        };
+        assert_eq!(tab_count, 3);
+        assert_ne!(new_tab_id, controlled_tab);
+
+        for (tab_id, expected) in [
+            ("tab_1", "tab_1"),
+            (new_tab_id.as_str(), new_tab_id.as_str()),
+        ] {
+            crate::browser::control::handle(
+                engine.shared.clone(),
+                &serde_json::json!({"type":"command","action":"select_tab","tab_id":tab_id})
+                    .to_string(),
+            )
+            .await;
+            let active = engine.shared.lock().await.active_tab_id.clone();
+            assert_eq!(active, expected);
+        }
+
+        crate::browser::control::handle(
+            engine.shared.clone(),
+            r#"{"type":"command","action":"close_tab","tab_id":"tab_1"}"#,
+        )
+        .await;
+        {
+            let shared = engine.shared.lock().await;
+            assert!(!shared.has_tab("tab_1"));
+            assert_eq!(shared.active_tab_id, new_tab_id);
+        }
+
+        crate::browser::control::handle(
+            engine.shared.clone(),
+            &serde_json::json!({"type":"command","action":"close_tab","tab_id":new_tab_id})
+                .to_string(),
+        )
+        .await;
+        let shared = engine.shared.lock().await;
+        assert!(!shared.has_tab(&new_tab_id));
+        assert_eq!(shared.active_tab_id, controlled_tab);
     }
 }

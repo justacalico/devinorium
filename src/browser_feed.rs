@@ -4,15 +4,15 @@
 //!
 //! - Every run gives the builtin browser MCP server two env vars,
 //!   [`FEED_URL_ENV`] and [`FEED_TOKEN_ENV`]. The spawned
-//!   `devinorium browser-mcp` reads them and POSTs viewport snapshots back
-//!   to whichever devinorium process executes the run (hub or satellite).
+//!   `devinorium browser-mcp` reads them and connects back to whichever
+//!   devinorium process executes the run (hub or satellite).
 //! - That process keeps one [`BrowserFeed`] per thread: `publish` stores the
 //!   newest frame and fans it out to viewers subscribed over the browser
 //!   WebSocket. The satellite exposes the same feed so the hub can tunnel
 //!   a viewer socket onto it.
 //!
-//! Feeds are view-only: the protocol carries frames and page metadata one
-//! way, never input back to the browser.
+//! Viewer commands use the reverse direction of the browser-mcp control
+//! socket. Every command is scoped by the same per-thread feed token.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -20,9 +20,9 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
-/// Env var pointing the browser MCP server at the feed ingest endpoint.
+/// Env var pointing the browser MCP server at the feed endpoint.
 pub const FEED_URL_ENV: &str = "DEVINORIUM_BROWSER_FEED_URL";
-/// Env var carrying the bearer token that authorizes feed POSTs.
+/// Env var carrying the bearer token that authorizes the feed.
 pub const FEED_TOKEN_ENV: &str = "DEVINORIUM_BROWSER_FEED_TOKEN";
 
 /// Body cap for a feed POST: a base64 JPEG frame plus metadata.
@@ -44,7 +44,24 @@ const FEED_TABLE_CAP: usize = 1024;
 /// the token once at spawn and cannot rotate to a new one.
 const FEED_IDLE_TTL: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
-/// What browser-mcp POSTs to the ingest endpoint.
+/// Browser chrome state for one tab. The browser itself reports these so
+/// viewers do not guess navigation state from URLs.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BrowserTabInfo {
+    pub id: String,
+    pub url: String,
+    pub title: String,
+    #[serde(default)]
+    pub favicon: String,
+    #[serde(default)]
+    pub can_go_back: bool,
+    #[serde(default)]
+    pub can_go_forward: bool,
+    #[serde(default)]
+    pub loading: bool,
+}
+
+/// What browser-mcp publishes over its feed connection.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FeedPost {
     pub url: String,
@@ -53,6 +70,20 @@ pub struct FeedPost {
     /// viewers should keep the last image.
     #[serde(default)]
     pub data: String,
+    #[serde(default)]
+    pub tab_id: String,
+    #[serde(default)]
+    pub active_tab_id: String,
+    #[serde(default)]
+    pub favicon: String,
+    #[serde(default)]
+    pub can_go_back: bool,
+    #[serde(default)]
+    pub can_go_forward: bool,
+    #[serde(default)]
+    pub loading: bool,
+    #[serde(default)]
+    pub tabs: Vec<BrowserTabInfo>,
 }
 
 /// The JSON message a feed pushes to a subscribed viewer.
@@ -62,6 +93,13 @@ pub fn frame_message(post: &FeedPost) -> String {
         "url": post.url,
         "title": post.title,
         "data": post.data,
+        "tab_id": post.tab_id,
+        "active_tab_id": post.active_tab_id,
+        "favicon": post.favicon,
+        "can_go_back": post.can_go_back,
+        "can_go_forward": post.can_go_forward,
+        "loading": post.loading,
+        "tabs": post.tabs,
     })
     .to_string()
 }
@@ -79,6 +117,7 @@ pub struct BrowserFeed {
     latest: Mutex<Option<FeedPost>>,
     last_active: Mutex<std::time::Instant>,
     tx: broadcast::Sender<String>,
+    control_tx: broadcast::Sender<String>,
 }
 
 impl BrowserFeed {
@@ -93,11 +132,13 @@ impl BrowserFeed {
     /// hub-minted token from the run request rather than minting their own.
     pub fn with_token(token: impl Into<String>) -> Arc<Self> {
         let (tx, _) = broadcast::channel(BROADCAST_CAPACITY);
+        let (control_tx, _) = broadcast::channel(BROADCAST_CAPACITY);
         Arc::new(Self {
             token: token.into(),
             latest: Mutex::new(None),
             last_active: Mutex::new(std::time::Instant::now()),
             tx,
+            control_tx,
         })
     }
 
@@ -109,8 +150,9 @@ impl BrowserFeed {
             let mut latest = self.latest.lock().unwrap_or_else(|e| e.into_inner());
             match latest.as_mut() {
                 Some(l) if post.data.is_empty() => {
-                    l.url = post.url.clone();
-                    l.title = post.title.clone();
+                    let data = std::mem::take(&mut l.data);
+                    *l = post.clone();
+                    l.data = data;
                 }
                 _ => *latest = Some(post.clone()),
             }
@@ -143,6 +185,17 @@ impl BrowserFeed {
 
     pub fn subscribe(&self) -> broadcast::Receiver<String> {
         self.tx.subscribe()
+    }
+
+    /// Forward one viewer command to the browser process. The server does
+    /// not interpret the payload; the feed token already scopes which
+    /// browser may receive it.
+    pub fn send_control(&self, message: String) {
+        let _ = self.control_tx.send(message);
+    }
+
+    pub fn subscribe_control(&self) -> broadcast::Receiver<String> {
+        self.control_tx.subscribe()
     }
 
     pub fn viewer_count(&self) -> usize {
@@ -213,6 +266,13 @@ mod tests {
             url: "https://a.b".into(),
             title: "t".into(),
             data: data.into(),
+            tab_id: "tab_1".into(),
+            active_tab_id: "tab_1".into(),
+            favicon: String::new(),
+            can_go_back: false,
+            can_go_forward: false,
+            loading: false,
+            tabs: Vec::new(),
         }
     }
 
@@ -235,6 +295,7 @@ mod tests {
             url: "https://c.d".into(),
             title: "t2".into(),
             data: String::new(),
+            ..post("")
         });
         let _ = rx.try_recv().unwrap();
         let msg = rx.try_recv().unwrap();
@@ -243,6 +304,39 @@ mod tests {
         let latest = feed.latest_message().unwrap();
         assert!(latest.contains("\"data\":\"aGk=\""));
         assert!(latest.contains("https://c.d"));
+    }
+
+    #[test]
+    fn control_messages_fan_out_on_the_reverse_channel() {
+        let feed = BrowserFeed::new();
+        let mut rx = feed.subscribe_control();
+        feed.send_control(r#"{"type":"command","action":"reload"}"#.into());
+        assert_eq!(
+            rx.try_recv().unwrap(),
+            r#"{"type":"command","action":"reload"}"#
+        );
+    }
+
+    #[test]
+    fn frame_messages_include_tab_chrome() {
+        let feed_post = FeedPost {
+            tabs: vec![BrowserTabInfo {
+                id: "tab_1".into(),
+                url: "https://a.b".into(),
+                title: "A".into(),
+                favicon: "https://a.b/favicon.ico".into(),
+                can_go_back: true,
+                can_go_forward: false,
+                loading: true,
+            }],
+            ..post("aGk=")
+        };
+        let msg = frame_message(&feed_post);
+        let value: serde_json::Value = serde_json::from_str(&msg).unwrap();
+        assert_eq!(value["tabs"][0]["id"], "tab_1");
+        assert_eq!(value["tabs"][0]["favicon"], "https://a.b/favicon.ico");
+        assert_eq!(value["tabs"][0]["can_go_back"], true);
+        assert_eq!(value["active_tab_id"], "tab_1");
     }
 
     #[test]

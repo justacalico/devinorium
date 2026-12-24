@@ -2368,6 +2368,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get browserHide => '隐藏浏览器';
 
   @override
+  String get browserNewTab => '新标签页';
+
+  @override
+  String get browserAddTab => '新建标签页';
+
+  @override
+  String get browserCloseTab => '关闭标签页';
+
+  @override
+  String get browserBack => '后退';
+
+  @override
+  String get browserForward => '前进';
+
+  @override
+  String get browserReload => '重新加载';
+
+  @override
+  String get browserStop => '停止加载';
+
+  @override
+  String get browserAddressHint => '搜索或输入网址';
+
+  @override
+  String get browserOpenExternal => '在系统浏览器中打开';
+
+  @override
   String get panelLayout => '面板布局';
 
   @override

@@ -4358,6 +4358,60 @@ abstract class AppLocalizations {
   /// **'Hide browser'**
   String get browserHide;
 
+  /// No description provided for @browserNewTab.
+  ///
+  /// In en, this message translates to:
+  /// **'New Tab'**
+  String get browserNewTab;
+
+  /// No description provided for @browserAddTab.
+  ///
+  /// In en, this message translates to:
+  /// **'New tab'**
+  String get browserAddTab;
+
+  /// No description provided for @browserCloseTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Close tab'**
+  String get browserCloseTab;
+
+  /// No description provided for @browserBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get browserBack;
+
+  /// No description provided for @browserForward.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward'**
+  String get browserForward;
+
+  /// No description provided for @browserReload.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload'**
+  String get browserReload;
+
+  /// No description provided for @browserStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop loading'**
+  String get browserStop;
+
+  /// No description provided for @browserAddressHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search or enter address'**
+  String get browserAddressHint;
+
+  /// No description provided for @browserOpenExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in system browser'**
+  String get browserOpenExternal;
+
   /// Title for the movable panel layout controls
   ///
   /// In en, this message translates to:
