@@ -178,8 +178,12 @@ pub struct MessageOut {
     pub truncated_at: Option<usize>,
 }
 
-impl From<MessageRow> for MessageOut {
-    fn from(m: MessageRow) -> Self {
+impl MessageOut {
+    pub fn with_thinking(m: MessageRow) -> Self {
+        Self::from_row(m, true)
+    }
+
+    fn from_row(m: MessageRow, include_thinking: bool) -> Self {
         let attachments: serde_json::Value =
             serde_json::from_str(&m.attachments).unwrap_or(serde_json::json!([]));
 
@@ -191,7 +195,10 @@ impl From<MessageRow> for MessageOut {
             .and_then(|s| serde_json::from_str::<Vec<MessagePart>>(s).ok())
             .unwrap_or_default()
             .into_iter()
-            .filter(|p| !content_truncated || matches!(p, MessagePart::ToolCall { .. }))
+            .filter(|p| {
+                (!content_truncated || matches!(p, MessagePart::ToolCall { .. }))
+                    && (include_thinking || !matches!(p, MessagePart::Thinking { .. }))
+            })
             .collect();
 
         let (content, thinking) = if content_truncated || parts.is_empty() {
@@ -205,6 +212,7 @@ impl From<MessageRow> for MessageOut {
             let thinking = (!thinking.is_empty()).then_some(thinking);
             (content, thinking)
         };
+        let thinking = thinking.filter(|_| include_thinking);
 
         let content_chars = content.chars().count() as i64;
         let truncated = content_chars < m.content_length
@@ -232,6 +240,12 @@ impl From<MessageRow> for MessageOut {
             total_chars,
             truncated_at,
         }
+    }
+}
+
+impl From<MessageRow> for MessageOut {
+    fn from(m: MessageRow) -> Self {
+        Self::from_row(m, false)
     }
 }
 
@@ -416,14 +430,35 @@ mod tests {
     }
 
     #[test]
-    fn message_out_collects_text_and_thinking_parts() {
+    fn message_out_omits_thinking_for_clients() {
+        let row = message_row_with_thinking();
+        let out = MessageOut::from(row);
+        assert_eq!(out.content, "hello world");
+        assert_eq!(out.thinking, None);
+        assert_eq!(out.parts.len(), 2);
+        assert!(out
+            .parts
+            .iter()
+            .all(|p| !matches!(p, MessagePart::Thinking { .. })));
+    }
+
+    #[test]
+    fn message_out_with_thinking_preserves_reasoning_parts() {
+        let row = message_row_with_thinking();
+        let out = MessageOut::with_thinking(row);
+        assert_eq!(out.content, "hello world");
+        assert_eq!(out.thinking, Some("hmm".into()));
+        assert_eq!(out.parts.len(), 3);
+    }
+
+    fn message_row_with_thinking() -> MessageRow {
         let parts_json = serde_json::to_string(&[
             MessagePart::text("hello "),
             MessagePart::thinking("hmm"),
             MessagePart::text("world"),
         ])
         .unwrap();
-        let row = MessageRow {
+        MessageRow {
             id: 1,
             thread_id: "th-1".into(),
             role: "assistant".into(),
@@ -438,11 +473,7 @@ mod tests {
             seq: 1,
             content_length: 7,
             parts_length: Some(parts_json.len() as i64),
-        };
-        let out = MessageOut::from(row);
-        assert_eq!(out.content, "hello world");
-        assert_eq!(out.thinking, Some("hmm".into()));
-        assert_eq!(out.parts.len(), 3);
+        }
     }
 
     #[test]

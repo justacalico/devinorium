@@ -116,25 +116,59 @@ pub(crate) async fn resolve_thread_refs(
     }
 }
 
+struct TranscriptEntry {
+    label: String,
+    text: String,
+    truncated: bool,
+}
+
 /// Render one referenced thread's transcript under `budget` characters.
 /// Messages are collected newest-first so a tight budget keeps the freshest
 /// context, then flipped back into conversation order.
 fn transcript(messages: &[MessageRow], budget: usize) -> String {
+    let mut entries = Vec::new();
+    for m in messages {
+        if let Some(thinking) = m
+            .thinking
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+        {
+            let truncated = thinking.chars().count() > THREAD_REF_MESSAGE_MAX_CHARS;
+            entries.push(TranscriptEntry {
+                label: format!("{} thinking", m.role),
+                text: thinking
+                    .chars()
+                    .take(THREAD_REF_MESSAGE_MAX_CHARS)
+                    .collect(),
+                truncated,
+            });
+        }
+        let content = m.content.trim();
+        if !content.is_empty() {
+            entries.push(TranscriptEntry {
+                label: m.role.clone(),
+                text: content.to_string(),
+                truncated: m.content_length as usize > content.chars().count(),
+            });
+        }
+    }
+
     let mut lines: Vec<String> = Vec::new();
     let mut used = 0usize;
-    for m in messages.iter().rev() {
-        let content = m.content.trim();
-        if content.is_empty() {
-            continue;
-        }
+    for entry in entries.iter().rev() {
         let cap = THREAD_REF_MESSAGE_MAX_CHARS.min(budget.saturating_sub(used));
         if cap == 0 {
             break;
         }
-        let truncated =
-            content.chars().count() > cap || m.content_length as usize > content.chars().count();
-        let text: String = content.chars().take(cap).collect();
-        let line = format!("{}: {}{}", m.role, text, if truncated { "…" } else { "" });
+        let truncated = entry.truncated || entry.text.chars().count() > cap;
+        let text: String = entry.text.chars().take(cap).collect();
+        let line = format!(
+            "{}: {}{}",
+            entry.label,
+            text,
+            if truncated { "…" } else { "" }
+        );
         used += line.chars().count();
         lines.push(line);
     }
@@ -228,6 +262,31 @@ mod tests {
         ];
         let t = transcript(&messages, THREAD_REF_CONTEXT_BUDGET);
         assert_eq!(t, "user: first\nassistant: reply one\nuser: second");
+    }
+
+    #[test]
+    fn transcript_includes_thinking_before_the_response() {
+        let mut assistant = msg("assistant", "reply one");
+        assistant.thinking = Some("weighing the options".into());
+        let messages = vec![msg("user", "first"), assistant];
+        let t = transcript(&messages, THREAD_REF_CONTEXT_BUDGET);
+        assert_eq!(
+            t,
+            "user: first\nassistant thinking: weighing the options\nassistant: reply one"
+        );
+    }
+
+    #[test]
+    fn transcript_truncates_long_thinking() {
+        let long = "x".repeat(THREAD_REF_MESSAGE_MAX_CHARS + 50);
+        let mut assistant = msg("assistant", "");
+        assistant.thinking = Some(long);
+        let t = transcript(&[assistant], THREAD_REF_CONTEXT_BUDGET);
+        assert_eq!(
+            t.chars().count(),
+            "assistant thinking: ".chars().count() + THREAD_REF_MESSAGE_MAX_CHARS + 1
+        );
+        assert!(t.ends_with('…'));
     }
 
     #[test]

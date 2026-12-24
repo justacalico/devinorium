@@ -406,25 +406,35 @@ pub(crate) async fn run_thread(
             } else {
                 "part"
             };
-            let part_json = serde_json::to_string(&part);
             let is_empty_non_tool = match &part {
                 MessagePart::Text { content } | MessagePart::Thinking { content } => {
                     content.is_empty()
                 }
                 MessagePart::ToolCall { .. } => false,
             };
+            let is_thinking = matches!(&part, MessagePart::Thinking { .. });
+            let part_json = if is_empty_non_tool || is_thinking {
+                None
+            } else {
+                Some(serde_json::to_string(&part))
+            };
             if !is_empty_non_tool {
                 let has_output_delta = matches!(
                     &part,
                     MessagePart::ToolCall { payload } if payload.output_delta.is_some()
                 );
+                let was_thinking = run.thinking_active();
                 if has_output_delta {
                     run.apply_tool_output_delta(part);
                 } else {
                     run.apply_part(part, is_tool_update);
                 }
-                if let Ok(json) = part_json {
+                if let Some(Ok(json)) = part_json {
                     run.emit(event, &json);
+                }
+                let thinking = run.thinking_active();
+                if thinking != was_thinking {
+                    run.emit("thinking_active", if thinking { "true" } else { "false" });
                 }
             }
         }

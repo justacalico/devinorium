@@ -20,6 +20,7 @@ class _ChatModel {
   final String? pendingAskRequestId;
   final bool sending;
   final bool sendPending;
+  final bool thinkingActive;
   final String? startedAt;
   final RateLimitWait? rateLimit;
   final bool hasServer;
@@ -35,6 +36,7 @@ class _ChatModel {
     required this.pendingAskRequestId,
     required this.sending,
     required this.sendPending,
+    required this.thinkingActive,
     required this.startedAt,
     required this.rateLimit,
     required this.hasServer,
@@ -54,6 +56,7 @@ class _ChatModel {
         pendingAskRequestId == other.pendingAskRequestId &&
         sending == other.sending &&
         sendPending == other.sendPending &&
+        thinkingActive == other.thinkingActive &&
         startedAt == other.startedAt &&
         rateLimit == other.rateLimit &&
         hasServer == other.hasServer &&
@@ -71,6 +74,7 @@ class _ChatModel {
     pendingAskRequestId,
     sending,
     sendPending,
+    thinkingActive,
     startedAt,
     rateLimit,
     hasServer,
@@ -262,6 +266,8 @@ class _ChatViewState extends State<ChatView> {
                   ?.requestId,
           sending: store?.sending ?? state.sending,
           sendPending: store?.sendPending ?? state.sendPending,
+          thinkingActive:
+              store?.streamingThinkingActive ?? state.streamingThinkingActive,
           startedAt: store == null ? state.startedAt : store.startedAt,
           rateLimit: store == null ? state.rateLimit : store.rateLimit,
           hasServer: state.activeServerId != null,
@@ -353,6 +359,7 @@ class _ChatViewState extends State<ChatView> {
                           key: ValueKey(model.startedAt),
                           startedAt: model.startedAt,
                           active: model.sending,
+                          thinking: model.thinkingActive,
                         ),
                         if (model.rateLimit != null) ...[
                           const SizedBox(width: 8),

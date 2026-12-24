@@ -3,17 +3,21 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
+
 /// A small badge that shows how long the current run has been going, like
 /// t3code's "Working for 12s" indicator. Ticks every second via a [Timer]
 /// while visible, and stops when the parent stops rebuilding it.
 class ElapsedTimeIndicator extends StatefulWidget {
   final String? startedAt;
   final bool active;
+  final bool thinking;
 
   const ElapsedTimeIndicator({
     super.key,
     required this.startedAt,
     required this.active,
+    this.thinking = false,
   });
 
   @override
@@ -69,7 +73,9 @@ class _ElapsedTimeIndicatorState extends State<ElapsedTimeIndicator> {
     if (start == null) return const SizedBox.shrink();
 
     final elapsed = clock.now().toUtc().difference(start);
-    final label = _formatDuration(elapsed);
+    final l = l10n(context);
+    final status = widget.thinking ? l.thinking : l.threadStatusWorking;
+    final label = '$status · ${_formatDuration(elapsed)}';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

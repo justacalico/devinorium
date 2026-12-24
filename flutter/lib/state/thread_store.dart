@@ -1095,6 +1095,7 @@ class ThreadStore {
       case 'user_message':
       case 'permission_request':
       case 'ask_request':
+      case 'thinking_active':
       case 'rate_limit':
         _emitNow();
         break;

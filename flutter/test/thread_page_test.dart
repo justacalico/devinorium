@@ -3050,6 +3050,47 @@ void main() {
     );
     expect(indicator.active, isTrue);
     expect(indicator.startedAt, isNotNull);
+    expect(indicator.thinking, isFalse);
+  });
+
+  testWidgets('elapsed time indicator follows active thinking state', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      activeThreadId: 't1',
+      activeThreadDetail: ThreadDetail(
+        thread: Thread(
+          id: 't1',
+          title: 'Test thread',
+          projectId: 1,
+          model: 'm1',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+        messages: [],
+      ),
+      sending: true,
+      streamingThinkingActive: true,
+      startedAt: DateTime.now().toUtc().toIso8601String(),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pump();
+
+    final indicator = tester.widget<ElapsedTimeIndicator>(
+      find.byType(ElapsedTimeIndicator),
+    );
+    expect(indicator.thinking, isTrue);
   });
 
   testWidgets('elapsed time indicator hidden when not sending', (tester) async {

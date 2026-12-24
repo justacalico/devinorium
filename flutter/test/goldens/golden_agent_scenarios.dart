@@ -363,10 +363,6 @@ List<GoldenScenario> buildGoldenAgentScenarios() {
         streamingThinkingActive: true,
         startedAt: '2026-01-02T11:59:42',
         streamingParts: [
-          MessagePart.thinking(
-            content:
-                'The settings matrix needs one scenario for each owner-only topic.',
-          ),
           MessagePart.toolCall(
             toolCall: ToolCallData(
               id: 'running-edit',

@@ -140,6 +140,17 @@ StreamingReduceResult reduceStreamingEvent({
         );
       }
 
+    case 'thinking_active':
+      return StreamingReduceResult(
+        detail: detail,
+        snapshot: snapshot.copyWith(
+          phase: StreamPhase.running,
+          thinkingActive: event.data.trim() == 'true',
+          lastSeq: seq ?? snapshot.lastSeq,
+          clearError: true,
+        ),
+      );
+
     case 'rate_limit':
       // The backend emits `null` when the parked run leaves its wait, and a
       // full object while one is pending.
@@ -489,6 +500,12 @@ MessagePart _deltaAsInitialOutput(MessagePart part) {
 }
 
 StreamingSnapshot _recomputeThinking(StreamingSnapshot snapshot) {
+  final hasStreamedThinking = snapshot.parts.any(
+    (part) => part.type == 'thinking',
+  );
+  if (!hasStreamedThinking) {
+    return snapshot;
+  }
   // Whitespace-only parts render nothing, so the flag tracks the last
   // visible part rather than the raw tail.
   var lastVisible = '';

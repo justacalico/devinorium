@@ -131,6 +131,61 @@ void main() {
     test('is false for an empty snapshot', () {
       expect(StreamingSnapshot.empty.thinkingActive, isFalse);
     });
+
+    test('thinking_active event updates without streaming thought content', () {
+      final res = reduceStreamingEvent(
+        detail: null,
+        snapshot: StreamingSnapshot.empty,
+        event: SseEvent('thinking_active', 'true', id: '1'),
+      );
+
+      expect(res.snapshot.thinkingActive, isTrue);
+      expect(res.snapshot.parts, isEmpty);
+      expect(res.snapshot.phase, StreamPhase.running);
+
+      final doneThinking = reduceStreamingEvent(
+        detail: null,
+        snapshot: res.snapshot,
+        event: SseEvent('thinking_active', 'false', id: '2'),
+      );
+      expect(doneThinking.snapshot.thinkingActive, isFalse);
+      expect(doneThinking.snapshot.parts, isEmpty);
+    });
+
+    test('visible parts do not overwrite authoritative thinking state', () {
+      var snapshot = reduceStreamingEvent(
+        detail: null,
+        snapshot: StreamingSnapshot.empty,
+        event: SseEvent('thinking_active', 'true', id: '1'),
+      ).snapshot;
+
+      snapshot = reduceStreamingEvent(
+        detail: null,
+        snapshot: snapshot,
+        event: SseEvent(
+          'part',
+          '{"type":"tool_call","tool_call":{"id":"t","title":"Run","kind":"execute","status":"running"}}',
+          id: '2',
+        ),
+      ).snapshot;
+
+      expect(snapshot.thinkingActive, isTrue);
+    });
+
+    test('state snapshot can restore active thinking without parts', () {
+      final res = reduceStreamingEvent(
+        detail: null,
+        snapshot: StreamingSnapshot.empty,
+        event: SseEvent(
+          'state',
+          '{"status":"running","thinking_active":true,"parts":[]}',
+          id: '1',
+        ),
+      );
+
+      expect(res.snapshot.thinkingActive, isTrue);
+      expect(res.snapshot.parts, isEmpty);
+    });
   });
 
   group('reduceStreamingEvent ask_request', () {

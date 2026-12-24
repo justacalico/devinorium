@@ -176,6 +176,11 @@ impl RunState {
         })
     }
 
+    pub fn thinking_active(&self) -> bool {
+        let parts = self.parts.lock().unwrap_or_else(|e| e.into_inner());
+        thinking_active_for_parts(&parts)
+    }
+
     /// Add or replace a streamed part. Tool-call parts are replaced by id so
     /// updates (progress, output) keep the same slot; text and thinking parts
     /// are appended. Updates for non-tool parts are ignored because they have
@@ -564,17 +569,13 @@ impl RunState {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
-        // Whitespace-only parts render nothing, so the flag tracks the last
-        // visible part rather than the raw tail.
-        let thinking_active = matches!(
-            parts.iter().rev().find(|p| match p {
-                MessagePart::Text { content } | MessagePart::Thinking { content } => {
-                    !content.trim().is_empty()
-                }
-                MessagePart::ToolCall { .. } => true,
-            }),
-            Some(MessagePart::Thinking { .. })
-        );
+        let thinking_active = thinking_active_for_parts(&parts);
+        // Reasoning stays in memory for persistence, but live wire snapshots
+        // only carry the activity flag.
+        let parts = parts
+            .into_iter()
+            .filter(|part| !matches!(part, MessagePart::Thinking { .. }))
+            .collect();
 
         let last_seq = self.next_seq.load(std::sync::atomic::Ordering::SeqCst);
 
@@ -594,6 +595,20 @@ impl RunState {
             last_seq,
         }
     }
+}
+
+fn thinking_active_for_parts(parts: &[MessagePart]) -> bool {
+    // Whitespace-only parts render nothing, so the flag tracks the last
+    // visible part rather than the raw tail.
+    matches!(
+        parts.iter().rev().find(|p| match p {
+            MessagePart::Text { content } | MessagePart::Thinking { content } => {
+                !content.trim().is_empty()
+            }
+            MessagePart::ToolCall { .. } => true,
+        }),
+        Some(MessagePart::Thinking { .. })
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1018,7 +1033,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn run_state_accumulates_text_and_thinking_for_snapshot() {
+    async fn run_state_snapshot_omits_thinking_but_keeps_it_stored() {
         let state = RunState {
             run_id: "r1".into(),
             thread_id: "t1".into(),
@@ -1064,7 +1079,7 @@ mod tests {
         );
 
         let snapshot = state.snapshot().await;
-        assert_eq!(snapshot.parts.len(), 4);
+        assert_eq!(snapshot.parts.len(), 3);
         let text_parts: Vec<&str> = snapshot
             .parts
             .iter()
@@ -1077,12 +1092,17 @@ mod tests {
         assert!(snapshot
             .parts
             .iter()
-            .any(|p| matches!(p, MessagePart::Thinking { .. })));
+            .all(|p| !matches!(p, MessagePart::Thinking { .. })));
         assert!(!snapshot.thinking_active);
         assert!(snapshot
             .parts
             .iter()
             .any(|p| matches!(p, MessagePart::ToolCall { .. })));
+        let stored = state.parts.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(stored.len(), 4);
+        assert!(stored
+            .iter()
+            .any(|p| matches!(p, MessagePart::Thinking { .. })));
     }
 
     #[tokio::test]

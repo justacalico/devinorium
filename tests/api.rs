@@ -1335,7 +1335,7 @@ async fn thread_send_uses_stub_provider_and_persists_messages() {
     let body = body_str(resp.into_body()).await;
     assert!(body.contains("echo: Hello world (code)"), "body: {body}");
     assert!(
-        body.contains("reasoning about the prompt in code mode"),
+        !body.contains("reasoning about the prompt in code mode"),
         "body: {body}"
     );
 
@@ -1618,7 +1618,7 @@ async fn thread_send_streams_reply_as_sse() {
     assert!(body.contains("event: done"), "body: {body}");
 
     let part_positions: Vec<usize> = body.match_indices("event: part").map(|(i, _)| i).collect();
-    assert_eq!(part_positions.len(), 3, "expected three part events");
+    assert_eq!(part_positions.len(), 2, "expected two visible part events");
     let done_pos = body.find("event: done").expect("done event");
     assert!(
         part_positions.last().unwrap() < &done_pos,
@@ -1629,7 +1629,7 @@ async fn thread_send_streams_reply_as_sse() {
         .split("\n\n")
         .filter(|b| b.contains("event: part"))
         .collect::<Vec<_>>();
-    assert_eq!(part_blocks.len(), 3);
+    assert_eq!(part_blocks.len(), 2);
     let part_types: Vec<String> = part_blocks
         .iter()
         .map(|b| {
@@ -1642,7 +1642,23 @@ async fn thread_send_streams_reply_as_sse() {
             json["type"].as_str().unwrap_or("").to_string()
         })
         .collect();
-    assert_eq!(part_types, vec!["thinking", "tool_call", "text"]);
+    assert_eq!(part_types, vec!["tool_call", "text"]);
+
+    assert!(
+        !body.contains("reasoning about the prompt"),
+        "thinking content should not stream to the client: {body}"
+    );
+    let thinking_states: Vec<&str> = body
+        .split("\n\n")
+        .filter(|b| b.contains("event: thinking_active"))
+        .map(|b| {
+            b.lines()
+                .find(|l| l.starts_with("data: "))
+                .map(|l| &l[6..])
+                .expect("thinking_active data")
+        })
+        .collect();
+    assert_eq!(thinking_states, vec!["true", "false"]);
 
     let tool_call_block = part_blocks
         .iter()
@@ -1671,10 +1687,12 @@ async fn thread_send_streams_reply_as_sse() {
     assert_eq!(done_json["role"], "assistant");
     assert_eq!(done_json["content"], "echo: Hello world (code)");
     assert_eq!(done_json["model"], "stub-1");
-    assert_eq!(
-        done_json["thinking"].as_str(),
-        Some("reasoning about the prompt in code mode")
-    );
+    assert!(done_json["thinking"].is_null());
+    assert!(done_json["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|p| p["type"] != "thinking"));
 
     // Verify messages persisted in DB.
     let msgs = db.list_messages(&tid).await.unwrap();
@@ -2006,6 +2024,11 @@ async fn thread_send_referenced_thread_adds_transcript_context() {
     let pid = create_project(&app, &cookie).await;
     let ref_tid = make_thread(&app, &cookie, pid, "Design notes").await;
     seed_messages(&db, &ref_tid, 4, "design fact ").await;
+    sqlx::query("UPDATE messages SET thinking = 'design reasoning' WHERE thread_id = ? AND role = 'assistant'")
+        .bind(&ref_tid)
+        .execute(db.pool())
+        .await
+        .expect("seed thinking");
     let tid = make_thread(&app, &cookie, pid, "T").await;
 
     let boundary = "----trefboundary";
@@ -2058,6 +2081,10 @@ async fn thread_send_referenced_thread_adds_transcript_context() {
     assert!(reply.contains("Thread \"Design notes\""), "reply: {reply}");
     assert!(reply.contains("user: design fact 0"), "reply: {reply}");
     assert!(reply.contains("assistant: design fact 1"), "reply: {reply}");
+    assert!(
+        reply.contains("assistant thinking: design reasoning"),
+        "reply: {reply}"
+    );
 
     wait_for_run(&app, &cookie, &tid, |body| {
         body.contains(r#""status":"completed""#)
@@ -2853,7 +2880,7 @@ async fn thread_stop_persists_partial_output() {
         let body = body_str(resp.into_body()).await;
         if body.contains(r#""role":"assistant""#) && body.contains("partial reply") {
             assert!(body.contains(r#""role":"user""#), "body: {body}");
-            assert!(body.contains("thinking about it"), "body: {body}");
+            assert!(!body.contains("thinking about it"), "body: {body}");
             found = true;
             break;
         }
@@ -3581,7 +3608,11 @@ async fn thread_run_snapshot_includes_accumulated_output() {
     assert_eq!(v["status"], "completed");
     assert_eq!(v["thinking_active"], false);
     let parts = v["parts"].as_array().unwrap();
-    assert_eq!(parts.len(), 3);
+    assert_eq!(parts.len(), 2);
+    assert!(
+        parts.iter().all(|p| p["type"] != "thinking"),
+        "run snapshots should omit thinking parts"
+    );
     assert_eq!(
         parts.iter().filter(|p| p["type"] == "tool_call").count(),
         1,
