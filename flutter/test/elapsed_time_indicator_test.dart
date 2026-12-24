@@ -115,7 +115,30 @@ void main() {
         );
 
         // Should show approximately 5s.
-        expect(find.text('5s'), findsOneWidget);
+        expect(find.text('Working · 5s'), findsOneWidget);
+      });
+    });
+
+    testWidgets('labels the elapsed time as thinking while reasoning', (
+      tester,
+    ) async {
+      final now = DateTime.utc(2026, 1, 2, 12, 0, 5);
+      final start = now.subtract(const Duration(seconds: 5));
+
+      await withClock(Clock.fixed(now), () async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ElapsedTimeIndicator(
+                startedAt: start.toIso8601String(),
+                active: true,
+                thinking: true,
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('Thinking · 5s'), findsOneWidget);
       });
     });
 

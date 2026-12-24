@@ -26,7 +26,7 @@ use super::{MessageOut, ThreadOut};
 fn snapshot_messages(rows: Vec<crate::db::MessageRow>) -> Vec<SharedMessage> {
     rows.into_iter()
         .map(|row| {
-            let out = MessageOut::from(row);
+            let out = MessageOut::with_thinking(row);
             SharedMessage {
                 role: out.role,
                 content: crate::machine_grants::redact_tokens(&out.content),

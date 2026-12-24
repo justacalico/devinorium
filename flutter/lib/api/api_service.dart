@@ -1301,7 +1301,7 @@ class ApiService {
   }
 
   /// Stream a message send. Returns a stream of [SseEvent] records with
-  /// `event` ∈ {`user_message`, `permission_request`, `plan_update`, `part`, `part_update`, `done`, `stopped`, `error`}.
+  /// `event` ∈ {`user_message`, `permission_request`, `plan_update`, `part`, `part_update`, `thinking_active`, `done`, `stopped`, `error`}.
   Stream<SseEvent> sendMessageStream({
     required String threadId,
     required String prompt,

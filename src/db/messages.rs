@@ -218,10 +218,10 @@ impl super::Db {
             .map_err(Into::into)
     }
 
-    /// Recent messages with `content` capped to `max_chars` per row, for
-    /// building thread-reference transcripts without reading full bodies.
-    /// `content_length` still reports the true length so callers can tell a
-    /// truncated excerpt from a complete message.
+    /// Recent messages with `content` and `thinking` capped to `max_chars`
+    /// per row, for building thread-reference transcripts without reading
+    /// full bodies. `content_length` still reports the true content length so
+    /// callers can tell a truncated excerpt from a complete message.
     pub async fn list_recent_message_excerpts(
         &self,
         thread_id: &str,
@@ -234,7 +234,7 @@ impl super::Db {
                 thread_id,
                 role,
                 SUBSTR(content, 1, ?) AS content,
-                NULL AS thinking,
+                SUBSTR(thinking, 1, ?) AS thinking,
                 NULL AS parts,
                 '' AS attachments,
                 model,
@@ -252,6 +252,7 @@ impl super::Db {
             ) ORDER BY id ASC",
         )
         .bind(max_chars)
+        .bind(max_chars + 1)
         .bind(thread_id)
         .bind(limit)
         .fetch_all(self.pool())
