@@ -1,33 +1,36 @@
 # Devinorium
 
-A self-hosted web UI for AI coding agents.
-
-- Backend: Rust
-- Frontend: Flutter web
+Run coding agents, review their changes, and ship the result from one self-hosted app.
 
 <p align="center">
-  <img src="docs/images/running.png" width="100%" alt="Devinorium running" />
+  <img src="flutter/test/goldens/agents-conversation/dark-en.png" width="100%" alt="Devinorium agent conversation" />
 </p>
 
-<p align="center">
-  <img src="docs/images/mobile-3.png" width="30%" alt="Devinorium sidebar on mobile" />
-  <img src="docs/images/mobile-2.png" width="30%" alt="Devinorium thread view on mobile" />
-  <img src="docs/images/mobile-1.png" width="30%" alt="Devinorium code editor on mobile" />
+## What you can do
+
+- Run several agent threads across multiple projects.
+- Use Devin, OpenCode, Codex, Grok, or Gemini from the same interface.
+- Choose the provider, model, reasoning effort, and permission behavior for each thread.
+- Answer agent questions, approve permission requests, stop runs, and pick up finished work.
+- Edit files, inspect diffs, manage branches, and commit without leaving the app.
+- Keep terminals and agent-controlled browser sessions next to the conversation.
+- Review GitLab merge requests, GitHub pull requests, and issues, then hand follow-up work back to an agent.
+- Receive notifications when a run finishes, fails, stops, or needs input.
+- Install plugins for extra skills, slash commands, MCP tools, and lifecycle hooks.
+- Connect phones, tablets, desktops, and browsers to the same server.
+- Pair additional machines as execution nodes and choose where each project runs.
+
+<p>
+  <img src="flutter/test/goldens/editor-file/dark-en.png" width="49%" alt="Editor with agent panel" />
+  <img src="flutter/test/goldens/agents-git-panel/dark-en.png" width="49%" alt="Git panel" />
 </p>
 
-## What it is
+<p>
+  <img src="flutter/test/goldens/agents-terminal-grid/dark-en.png" width="66%" alt="Terminal grid" />
+  <img src="flutter/test/goldens/agents-narrow-sidebar/dark-en.png" width="24%" alt="Mobile layout" />
+</p>
 
-Devinorium lets you use coding agents from a browser. The Rust backend handles authentication, sessions, files, and provider calls; the provider layer is pluggable, so new backends can be added without touching the rest of the app.
-
-## Supported providers
-
-- [Devin CLI](https://devin.ai)
-- [OpenCode](https://opencode.ai)
-- [Codex CLI](https://github.com/openai/codex)
-- [Grok Code](https://grok.com)
-- [Gemini CLI](https://github.com/google-gemini/gemini-cli)
-
-## Quick start
+## Get started
 
 Linux and macOS:
 
@@ -41,13 +44,45 @@ Windows PowerShell:
 irm https://gitlab.com/HttpAnimations/devinorium/-/releases/permalink/latest/downloads/install.ps1 | iex
 ```
 
-The installer downloads the current stable server, verifies its checksum, installs it for the current user, and starts it. Open `http://localhost:7878` and finish the short setup wizard.
+The installer downloads the current stable server, verifies its checksum, installs it for the current user, and starts it. Open `http://localhost:7878` and finish the setup wizard.
 
-Install and authenticate the CLI for each agent provider you want to use on the server. For the Devin provider, authenticate with `devin login`; for OpenCode, authenticate with `opencode auth login`; for Codex, authenticate with `codex login`; for Grok Code, authenticate with `grok login`; for Gemini CLI, run `gemini` once to sign in with Google or set `GEMINI_API_KEY`.
+Docker remains available for container deployments:
+
+```bash
+git clone https://gitlab.com/HttpAnimations/devinorium.git
+cd devinorium
+docker compose up -d --build
+```
+
+### Build from source
+
+Most installs do not need Rust, CMake, or Flutter. Source builds are for development and packaging:
+
+```bash
+git clone https://gitlab.com/HttpAnimations/devinorium.git
+cd devinorium
+./scripts/build-flutter.sh
+cargo build --release
+./target/release/devinorium
+```
 
 For a throwaway development instance that skips login entirely, run the backend with `--dev` or `--local`.
 
-## Configuration
+## Use an agent provider
+
+Install and authenticate the provider CLI on the machine that will execute the work. If agents run on your main server, authenticate there. If they run on a paired machine, authenticate on that machine instead.
+
+| Provider | Sign-in command |
+|---|---|
+| Devin | `devin login` |
+| OpenCode | `opencode auth login` |
+| Codex | `codex login` |
+| Grok Code | `grok login` |
+| Gemini CLI | Run `gemini` once, or set `GEMINI_API_KEY` |
+
+After that, add a project in Devinorium and start a thread.
+
+## Configure the server
 
 Server settings live in the app under Settings → Servers. They are stored in `config.toml` in the server data directory, not in `.env` files. The session key is generated automatically on first run.
 
@@ -71,35 +106,25 @@ These command line flags are available for service managers and containers:
 
 When an existing installation first starts this version, values from the old `.env` or legacy environment are imported once. The old SQLite database is copied into the new data directory when needed, and browser settings move into the database. After that the legacy files and variables are ignored. The owner is shown a short setup review so imported settings can be checked before setup is finished.
 
-Federation lets one hub run agents on many machines: satellites print a
-pairing code on startup and the hub owner pairs by URL and code under
-Settings → Servers → Nodes. See [docs/federation.md](docs/federation.md).
+## Run agents on other machines
 
-Tailscale serve is configured from the UI: Settings → Servers → Tailscale
-(owner only). See `docs/deployment.md` Option D.
+A normal Devinorium server can use additional machines as execution nodes. Start the same binary in satellite mode on the remote machine:
 
-Database migrations run automatically on startup.
+```bash
+devinorium --satellite
+```
 
-## Desktop apps (Linux, macOS, Windows)
+It prints a pairing code. On the main server, open **Settings → Servers → Nodes**, enter the satellite address and code, and pair it. New projects can then run on that machine while accounts, history, and the interface stay on the main server.
 
-Desktop builds bundle the `devinorium` server binary inside the app package
-(`server/` next to the app executable). On launch the app spawns it on a
-random loopback port with a fresh `DEVINORIUM_LOCAL_TOKEN`, so no login is
-needed and other user accounts on the machine cannot use the API. The server
-exits automatically when the app closes.
+See [docs/federation.md](docs/federation.md) for the complete setup.
 
-Remote servers still work: use "Add server" in Settings → Servers to connect
-to a Devinorium instance running on another machine, and switch between it
-and the bundled "This device" server from the sidebar. Tailscale remote
-access is unavailable on the bundled server (it binds to loopback only), so
-the Tailscale card in Settings → Servers is greyed out there.
+## Desktop and mobile apps
 
-Windows releases ship both an Inno Setup installer
-(`devinorium-windows-*-setup.exe`) and a portable zip. The installer defaults
-to a per-user install (no admin needed) and can also install for all users.
+Desktop and mobile builds are available from [Releases](https://gitlab.com/HttpAnimations/devinorium/-/releases). Desktop builds include a local server, so they can be used without exposing a port. Every client can also connect to a remote Devinorium server from **Settings → Servers**.
 
-For development, the bundled server is only found inside packaged builds. To
-run it under `flutter run`, point the app at a binary you built yourself:
+Remote servers still work: use "Add server" in Settings → Servers to connect to a Devinorium instance running on another machine, and switch between it and the bundled "This device" server from the sidebar.
+
+For development, the bundled server is only found inside packaged builds. To run it under `flutter run`, point the app at a binary you built yourself:
 
 ```bash
 cargo build --release
@@ -108,33 +133,23 @@ flutter run --dart-define=DEVINORIUM_SERVER_BINARY="$PWD/target/release/devinori
 
 ## Notifications
 
-Notifications cover every thread, not just the open one: run completion,
-failure, stops, permission prompts, and agent questions all surface through
-the global run-events stream. Enable them under Settings → Personalization.
-
-- **Foreground/backgrounded app**: local notifications via the OS
-  (`flutter_local_notifications` on Android and iOS, `notify-send` /
-  `osascript` / PowerShell on desktop, the Notifications API on web). On
-  Android 13+ the app requests `POST_NOTIFICATIONS` at runtime.
+Notifications cover every thread, not just the open one: run completion, failure, stops, permission prompts, and agent questions all surface through the global run-events stream. Enable them under Settings → Personalization.
 
 Set a real push contact URI in Settings → Servers for reliable delivery.
 
 ## Agent web browsing
 
-Agents can drive a headless Chromium on the machine that runs them, hub or
-satellite: navigate URLs, click, type, scroll, screenshot and read a text
-snapshot of the page. It is implemented as a builtin MCP server
-(`devinorium browser-mcp`, injected into the run's MCP list), so no client
-needs to be connected. Requires a Chrome/Chromium binary on the agent host;
-set the browser binary path in Settings → Servers when it is not one of the usual names on PATH.
+Agents can drive a headless Chromium on the machine that runs them, hub or satellite: navigate URLs, click, type, scroll, screenshot and read a text snapshot of the page. It is implemented as a builtin MCP server (`devinorium browser-mcp`, injected into the run's MCP list), so no client needs to be connected. Requires a Chrome/Chromium binary on the agent host; set the browser binary path in Settings → Servers when it is not one of the usual names on PATH.
 
 ## Plugins
 
-Plugins are installable bundles, compatible with the Claude Code plugin
-layout, that add skills, slash commands, MCP servers, and lifecycle
-hooks. The owner installs them from a git URL or a local directory under
-Settings → Plugins; projects can also ship prompt-only plugins under
-`.devinorium/plugins`. See [docs/plugins.md](docs/plugins.md).
+Plugins are installable bundles, compatible with the Claude Code plugin layout, that add skills, slash commands, MCP servers, and lifecycle hooks. The owner installs them from a git URL or a local directory under Settings → Plugins; projects can also ship prompt-only plugins under `.devinorium/plugins`. See [docs/plugins.md](docs/plugins.md).
+
+## Run it in production
+
+Devinorium serves plain HTTP. Keep port `7878` private and put HTTPS in front of it with nginx, Cloudflare Tunnel, or Tailscale. Do not expose the port directly to the internet.
+
+For a persistent Linux deployment, use the systemd service and hardening example in [docs/deployment.md](docs/deployment.md#6-run-as-a-systemd-service). The deployment guide also covers reverse proxies, tunnels, backups, updates, and Docker.
 
 ## Testing
 
@@ -144,9 +159,14 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-## Deployment
+## More documentation
 
-Devinorium serves HTTP only. For remote or public access, put it behind a reverse proxy or tunnel that terminates TLS. See [docs/deployment.md](docs/deployment.md) for detailed examples.
+- [Deployment and production setup](docs/deployment.md)
+- [Running agents on remote machines](docs/federation.md)
+- [Plugins](docs/plugins.md)
+- [Adding an agent provider](docs/providers.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
 ## License
 

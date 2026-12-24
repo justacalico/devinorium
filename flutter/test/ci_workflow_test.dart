@@ -129,4 +129,42 @@ void main() {
       );
     }
   });
+  test('GitLab Pages deploys the landing page instead of Openlyst', () {
+    final gitlab = File('../.gitlab-ci.yml').readAsStringSync();
+    expect(
+      gitlab,
+      contains('pages:\n  stage: deploy\n  tags: [linux-truenas]'),
+    );
+    expect(gitlab, contains('- cp -a landing/. public/'));
+    expect(gitlab, contains('paths:\n      - public'));
+    expect(gitlab, isNot(contains('openlyst-release-trigger')));
+    expect(gitlab, isNot(contains('OPENLYST_TRIGGER_TOKEN')));
+    expect(gitlab, isNot(contains('openlyst.ink')));
+  });
+
+  test('Landing page is self-contained localized and animated', () {
+    final html = File('../landing/index.html').readAsStringSync();
+    final css = File('../landing/styles.css').readAsStringSync();
+    final js = File('../landing/app.js').readAsStringSync();
+    expect(html, contains('<link rel="stylesheet" href="styles.css">'));
+    expect(html, contains('<script src="app.js" defer></script>'));
+    expect(html, contains('value="oled"'));
+    for (final language in ['en', 'zh', 'ru', 'ga']) {
+      expect(html, contains('value="$language"'));
+    }
+    expect(css, contains('@keyframes marquee'));
+    expect(css, contains('prefers-reduced-motion'));
+    expect(js, contains('IntersectionObserver'));
+    expect(js, contains('gitlab.com/api/v4/projects'));
+    expect(js, contains('devinorium-theme'));
+    for (final asset in [
+      'landing/assets/desktop.webp',
+      'landing/assets/mobile-sidebar.webp',
+      'landing/assets/mobile-thread.webp',
+      'landing/assets/mobile-editor.webp',
+      'landing/assets/icon.svg',
+    ]) {
+      expect(File('../$asset').existsSync(), isTrue, reason: 'missing $asset');
+    }
+  });
 }

@@ -357,3 +357,41 @@ fi
         .join(".apple-ci/macos/build/macos/Build/Products/Release/Devinorium.app/Contents/MacOS/devinorium-tui")
         .exists());
 }
+
+#[test]
+fn gitlab_pages_deploys_the_landing_page_instead_of_openlyst() {
+    let gitlab = fs::read_to_string(".gitlab-ci.yml").expect("failed to read GitLab CI");
+    assert!(gitlab.contains("pages:\n  stage: deploy\n  tags: [linux-truenas]"));
+    assert!(gitlab.contains("- cp -a landing/. public/"));
+    assert!(gitlab.contains("paths:\n      - public"));
+    assert!(!gitlab.contains("openlyst-release-trigger"));
+    assert!(!gitlab.contains("OPENLYST_TRIGGER_TOKEN"));
+    assert!(!gitlab.contains("openlyst.ink"));
+}
+
+#[test]
+fn landing_page_is_self_contained_localized_and_animated() {
+    let html = fs::read_to_string("landing/index.html").expect("failed to read landing HTML");
+    let css = fs::read_to_string("landing/styles.css").expect("failed to read landing CSS");
+    let js = fs::read_to_string("landing/app.js").expect("failed to read landing JavaScript");
+    assert!(html.contains(r#"<link rel="stylesheet" href="styles.css">"#));
+    assert!(html.contains(r#"<script src="app.js" defer></script>"#));
+    assert!(html.contains(r#"value="oled""#));
+    for language in ["en", "zh", "ru", "ga"] {
+        assert!(html.contains(&format!(r#"value="{language}""#)));
+    }
+    assert!(css.contains("@keyframes marquee"));
+    assert!(css.contains("prefers-reduced-motion"));
+    assert!(js.contains("IntersectionObserver"));
+    assert!(js.contains("gitlab.com/api/v4/projects"));
+    assert!(js.contains("devinorium-theme"));
+    for asset in [
+        "landing/assets/desktop.webp",
+        "landing/assets/mobile-sidebar.webp",
+        "landing/assets/mobile-thread.webp",
+        "landing/assets/mobile-editor.webp",
+        "landing/assets/icon.svg",
+    ] {
+        assert!(fs::metadata(asset).is_ok(), "missing {asset}");
+    }
+}
