@@ -445,7 +445,6 @@ class AppState extends AppStateBase
     }
     _activeStore = store;
     _activeThreadId = store?.threadId;
-    _planOverlayVisible = false;
     // In editor mode the files view follows the active thread: opening one
     // swaps the sidebar to it, losing the thread swaps back to the list.
     if (_appMode == AppMode.editor) {
@@ -453,8 +452,6 @@ class AppState extends AppStateBase
       _gitPanelOpen = false;
       _reviewPanelOpen = false;
     }
-    // Keep _planOverlayExpanded and _planOverlayUserDismissed as user
-    // preferences so they survive thread switches and app restarts.
     if (store != null) _configureStore(store);
     if (store != null) {
       // Text typed while the thread was still loading went to the global
@@ -482,6 +479,7 @@ class AppState extends AppStateBase
 
   @override
   void _onThreadStoreChanged(ThreadStore changed) {
+    _syncPlanOverlayAutoOpen(changed);
     if (identical(changed, _activeStore)) {
       _syncFromActiveStore();
     }
@@ -515,15 +513,7 @@ class AppState extends AppStateBase
       _dialog = DialogKind.none;
     }
 
-    // Auto-open the plan overlay when a plan first appears for this thread,
-    // unless the user explicitly dismissed it. Preserve the user's preferred
-    // collapsed/full state.
-    if (!_planOverlayUserDismissed &&
-        !_planOverlayVisible &&
-        store.plan != null &&
-        store.plan!.steps.isNotEmpty) {
-      _planOverlayVisible = true;
-    }
+    _syncPlanOverlayAutoOpen(store);
   }
 
   void _configureStore(ThreadStore store) {

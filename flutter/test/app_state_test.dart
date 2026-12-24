@@ -5796,16 +5796,22 @@ void main() {
       );
       state.collapsePlanOverlay();
       state.dismissPlanOverlay();
-      await Future.delayed(Duration.zero);
+      await pumpEventQueue();
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('devinorium_plan_overlay_expanded_v2'), isFalse);
-      expect(prefs.getBool('devinorium_plan_overlay_dismissed'), isTrue);
+      expect(prefs.getBool('devinorium_plan_overlay_dismissed'), isNull);
+      final raw = prefs.getString('devinorium_plan_overlay_thread_states');
+      expect(raw, isNotNull);
+      final states = jsonDecode(raw!) as Map<String, dynamic>;
+      expect(states[':a'], {'expanded': false, 'dismissed': true});
     });
 
-    test('bootstrap loads saved plan overlay state', () async {
+    test('bootstrap loads saved per-thread plan overlay state', () async {
       SharedPreferences.setMockInitialValues({
-        'devinorium_plan_overlay_expanded_v2': false,
-        'devinorium_plan_overlay_dismissed': true,
+        'devinorium_plan_overlay_expanded_v2': true,
+        'devinorium_plan_overlay_thread_states': jsonEncode({
+          'default:a': {'expanded': true, 'dismissed': true},
+        }),
       });
       final state = AppState(
         api: ApiService(
@@ -5851,8 +5857,8 @@ void main() {
         ),
       );
       await state.bootstrap();
-      expect(state.planOverlayExpanded, isFalse);
-      expect(state.planOverlayDismissed, isTrue);
+      expect(state.planOverlayExpandedFor('a'), isTrue);
+      expect(state.planOverlayDismissedFor('a'), isTrue);
     });
 
     test(
@@ -5860,7 +5866,7 @@ void main() {
       () async {
         SharedPreferences.setMockInitialValues({
           'devinorium_plan_overlay_expanded': true,
-          'devinorium_plan_overlay_dismissed': false,
+          'devinorium_plan_overlay_dismissed': true,
         });
         final state = AppState(
           api: ApiService(
@@ -5907,8 +5913,10 @@ void main() {
         );
         await state.bootstrap();
         expect(state.planOverlayExpanded, isFalse);
+        expect(state.planOverlayDismissedFor('a'), isFalse);
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.containsKey('devinorium_plan_overlay_expanded'), isFalse);
+        expect(prefs.containsKey('devinorium_plan_overlay_dismissed'), isFalse);
       },
     );
   });
