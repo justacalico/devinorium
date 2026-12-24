@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.130.0 - 2026-12-24
+#### Features
+- 重新设计着陆页 - (828c99c) - HttpAnimations
+- 重做安装设置与更新流程 - (05661b5) - HttpAnimations
+#### Bug Fixes
+- 修复计划面板跨线程联动 - (64fb54d) - HttpAnimations
+
+- - -
+
 ## v0.129.0 - 2026-12-23
 #### Features
 - 添加 GitLab Pages 着陆页 - (5b0584c) - HttpAnimations
