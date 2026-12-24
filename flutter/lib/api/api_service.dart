@@ -66,6 +66,13 @@ class ApiService {
     await _client.post('/api/auth/logout', {});
   }
 
+  Future<LinkMetadata> linkMetadata(String url) async {
+    final j = await _client
+        .get(_buildPath('/api/link-metadata', {'url': url}))
+        .timeout(_requestTimeout, onTimeout: _timedOut);
+    return LinkMetadata.fromJson(j);
+  }
+
   Future<TotpSetupResponse> totpSetup({String? password, String? code}) async {
     final j = await _client.post('/api/auth/totp/setup', {
       'password': ?password,

@@ -521,6 +521,31 @@ async fn login_with_origin(app: &Router, username: &str, password: &str, origin:
         .to_string()
 }
 
+#[tokio::test]
+async fn link_metadata_requires_auth_and_rejects_private_urls() {
+    let (app, _db) = make_app(None).await;
+    let uri = "/api/link-metadata?url=http%3A%2F%2F127.0.0.1%2F";
+    let unauth = app
+        .clone()
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+
+    let cookie = login_with_origin(&app, "owner", "supersecret123", "http://localhost:7878").await;
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri(uri)
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}
+
 fn token_from_cookie(cookie: &str) -> &str {
     cookie.strip_prefix("devinorium_session=").unwrap()
 }

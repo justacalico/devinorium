@@ -13,6 +13,7 @@ pub mod config;
 pub mod db;
 pub mod federation;
 pub mod git;
+pub mod link_metadata;
 pub mod live_emit;
 pub mod lock;
 pub mod machine_grants;
@@ -231,6 +232,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(api::clones::router())
         .merge(api::git::router())
         .merge(api::git_connections::router())
+        .merge(api::link_metadata::router())
         .merge(api::thread_groups::router())
         .merge(api::terminal::router())
         .merge(api::accounts::router())
