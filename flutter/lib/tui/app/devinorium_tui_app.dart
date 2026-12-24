@@ -9,13 +9,15 @@ import '../widgets/help_modal.dart';
 import '../widgets/login_modal.dart';
 import '../widgets/permission_modal.dart';
 import '../widgets/settings_picker.dart';
-import '../widgets/sidebar.dart';
+import '../widgets/model_picker.dart';
 import '../widgets/status_line.dart';
 import '../widgets/thread_picker.dart';
 import '../widgets/transcript_view.dart';
 import 'ask_answer_draft.dart';
+import 'composer_attachments.dart';
 import 'settings_draft.dart';
 import 'tui_data.dart';
+import 'tui_clipboard.dart';
 import 'tui_interaction_types.dart';
 import 'tui_key_controller.dart';
 import 'tui_session_controller.dart';
@@ -27,9 +29,11 @@ class DevinoriumTuiApp extends StatefulComponent {
     this.serverUrl,
     this.projectTarget,
     this.initialThreadId,
+    this.clipboard,
   });
 
   final TuiBackend backend;
+  final TuiClipboard? clipboard;
   final String? serverUrl;
   final String? projectTarget;
   final String? initialThreadId;
@@ -63,6 +67,8 @@ class DevinoriumTuiAppState extends State<DevinoriumTuiApp> {
     passwordController: passwordController,
     totpController: totpController,
     askTextController: askTextController,
+    attachments: attachments,
+    clipboard: component.clipboard,
     onChanged: () {
       if (mounted) setState(() {});
     },
@@ -70,6 +76,7 @@ class DevinoriumTuiAppState extends State<DevinoriumTuiApp> {
   );
 
   final composerController = TextEditingController();
+  final attachments = TuiComposerAttachments();
   final transcriptController = AutoScrollController();
   final usernameController = TextEditingController();
   final passwordController = TextEditingController();
@@ -80,7 +87,6 @@ class DevinoriumTuiAppState extends State<DevinoriumTuiApp> {
 
   TuiFocusArea get focusArea => keys.focusArea;
   TuiManualModal get modal => keys.modal;
-  int get sidebarIndex => keys.sidebarIndex;
   int get threadPickerIndex => keys.threadPickerIndex;
   int get loginField => keys.loginField;
   int get permissionIndexForPrompt => keys.permissionIndexForPrompt;
@@ -110,6 +116,7 @@ class DevinoriumTuiAppState extends State<DevinoriumTuiApp> {
     passwordController.dispose();
     totpController.dispose();
     askTextController.dispose();
+    keys.modelPicker.dispose();
     super.dispose();
   }
 
@@ -140,8 +147,10 @@ class DevinoriumTuiAppState extends State<DevinoriumTuiApp> {
     Component? modalView;
     if (session.authRequired) {
       modalView = TuiLoginModal(
-        serverUrl:
-            component.serverUrl ?? asString(session.server['server_url']),
+        serverUrl: asString(
+          session.server['server_url'],
+          component.serverUrl ?? '',
+        ),
         usernameController: usernameController,
         passwordController: passwordController,
         totpController: totpController,
@@ -193,6 +202,20 @@ class DevinoriumTuiAppState extends State<DevinoriumTuiApp> {
                   )],
           loading: settingsLoading,
         ),
+        TuiManualModal.modelPicker => TuiModelPicker(
+          providers: session.providers,
+          choices: keys.modelPicker.visibleChoices,
+          providerIndex: keys.modelPicker.providerIndex,
+          modelIndex: keys.modelPicker.modelIndex,
+          searchController: keys.modelPicker.searchController,
+          currentProvider: asString(session.threadState['provider']),
+          currentModel: asString(session.threadState['model']),
+          loading: keys.modelPicker.loading,
+          onQueryChanged: keys.modelPicker.queryChanged,
+          onProviderSelected: keys.modelPicker.selectProvider,
+          onChoiceSelected: keys.modelPicker.selectChoice,
+          onKeyEvent: keys.modelPicker.handleKey,
+        ),
         TuiManualModal.help => const TuiHelpModal(),
         TuiManualModal.none => null,
       };
@@ -206,35 +229,12 @@ class DevinoriumTuiAppState extends State<DevinoriumTuiApp> {
           Column(
             children: [
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final sidebarWidth = constraints.maxWidth < 60
-                        ? 20.0
-                        : 28.0;
-                    return Row(
-                      children: [
-                        SizedBox(
-                          width: sidebarWidth,
-                          child: TuiSidebar(
-                            project: session.project,
-                            threads: session.threads,
-                            activeThreadId: session.activeThreadId,
-                            runningThreadIds: session.runningThreadIds,
-                            focused: focusArea == TuiFocusArea.sidebar,
-                            selectedIndex: sidebarIndex,
-                          ),
-                        ),
-                        Expanded(
-                          child: TuiTranscriptView(
-                            messages: session.messages,
-                            streaming: session.streaming,
-                            controller: transcriptController,
-                            focused: focusArea == TuiFocusArea.transcript,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                child: TuiTranscriptView(
+                  messages: session.messages,
+                  notices: session.notices,
+                  streaming: session.streaming,
+                  controller: transcriptController,
+                  focused: focusArea == TuiFocusArea.transcript,
                 ),
               ),
               if (session.error.isNotEmpty && !session.authRequired)
@@ -252,6 +252,10 @@ class DevinoriumTuiAppState extends State<DevinoriumTuiApp> {
                     focusArea == TuiFocusArea.composer && modalView == null,
                 enabled: session.booted && !session.busy,
                 onSubmitted: keys.sendComposer,
+                modelLabel: asString(session.threadState['model']),
+                attachmentLabel: attachments.label,
+                onModelPicker: keys.modelPicker.open,
+                onKeyEvent: keys.handleComposerKey,
               ),
               TuiStatusLine(
                 server: session.server,

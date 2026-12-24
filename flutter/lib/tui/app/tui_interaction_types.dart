@@ -1,3 +1,3 @@
-enum TuiFocusArea { sidebar, transcript, composer }
+enum TuiFocusArea { transcript, composer }
 
-enum TuiManualModal { none, threadPicker, settings, help }
+enum TuiManualModal { none, threadPicker, settings, modelPicker, help }

@@ -9,9 +9,11 @@ class TuiTranscriptView extends StatelessComponent {
     required this.streaming,
     required this.controller,
     required this.focused,
+    this.notices = const [],
   });
 
   final List<Map<String, dynamic>> messages;
+  final List<String> notices;
   final Map<String, dynamic> streaming;
   final AutoScrollController controller;
   final bool focused;
@@ -20,6 +22,7 @@ class TuiTranscriptView extends StatelessComponent {
   Component build(BuildContext context) {
     final items = <Component>[
       for (final message in messages) TuiMessageTile(message: message),
+      for (final notice in notices) TuiNoticeTile(notice: notice),
     ];
     final liveParts = asMapList(streaming['parts']);
     if (liveParts.isNotEmpty) {
@@ -74,6 +77,24 @@ class TuiTranscriptView extends StatelessComponent {
                 children: items,
               ),
             ),
+    );
+  }
+}
+
+class TuiNoticeTile extends StatelessComponent {
+  const TuiNoticeTile({super.key, required this.notice});
+
+  final String notice;
+
+  @override
+  Component build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 1),
+      decoration: BoxDecoration(
+        border: BoxBorder(left: BorderSide(color: Colors.yellow)),
+      ),
+      child: Text(notice, style: TextStyle(color: Colors.yellow)),
     );
   }
 }

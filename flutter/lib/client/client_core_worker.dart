@@ -113,6 +113,14 @@ class ClientCoreWorker {
         return session.login(params);
       case 'server/status':
         return session.serverStatus();
+      case 'server/list':
+        return {'servers': await session.listServerProfiles()};
+      case 'server/switch':
+        final target = params['target'];
+        if (target is! String || target.trim().isEmpty) {
+          throw ArgumentError('target is required');
+        }
+        return session.switchServer(target);
       case 'projects/list':
         return {'projects': await session.listProjects()};
       case 'projects/createForPath':
@@ -121,6 +129,23 @@ class ClientCoreWorker {
           throw ArgumentError('path is required');
         }
         return {'project': await session.createProjectForPath(path)};
+      case 'projects/add':
+        final path = params['path'];
+        if (path is! String || path.trim().isEmpty) {
+          throw ArgumentError('path is required');
+        }
+        return {'project': await session.addProjectForPath(path)};
+      case 'projects/delete':
+        final projectId = (params['project_id'] as num?)?.toInt();
+        if (projectId == null) throw ArgumentError('project_id is required');
+        await session.deleteProject(projectId);
+        return {'ok': true};
+      case 'projects/clone':
+        final url = params['url'];
+        if (url is! String || url.trim().isEmpty) {
+          throw ArgumentError('url is required');
+        }
+        return session.cloneProject(url);
       case 'threads/list':
         final projectId = (params['project_id'] as num?)?.toInt();
         if (projectId == null) throw ArgumentError('project_id is required');
@@ -131,6 +156,13 @@ class ClientCoreWorker {
         return session.openThread(_threadId(params));
       case 'threads/close':
         await session.closeThread(_threadId(params));
+        return {'ok': true};
+      case 'threads/rename':
+        final title = params['title'];
+        if (title is! String || title.trim().isEmpty) {
+          throw ArgumentError('title is required');
+        }
+        await session.renameThread(_threadId(params), title);
         return {'ok': true};
       case 'threads/send':
         _threadId(params);

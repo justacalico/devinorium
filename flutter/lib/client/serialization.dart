@@ -39,6 +39,15 @@ Map<String, dynamic> threadToJson(Thread thread) => {
   'last_message_role': thread.lastMessageRole,
   'unread': thread.unread,
   'share_id': thread.shareId,
+  'linked_mr': thread.linkedMr == null
+      ? null
+      : {
+          'provider': thread.linkedMr!.provider,
+          'hostname': thread.linkedMr!.hostname,
+          'project_path': thread.linkedMr!.projectPath,
+          'iid': thread.linkedMr!.iid,
+          'web_url': thread.linkedMr!.webUrl,
+        },
 };
 
 Map<String, dynamic> planToJson(Plan plan) => {
