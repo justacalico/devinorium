@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.131.0 - 2026-12-24
+#### Features
+- 隐藏模型思考内容并显示思考状态 - (d3c2266) - HttpAnimations
+- 重构终端界面命令交互 - (0b1eeb5) - HttpAnimations
+#### Bug Fixes
+- 修复 ACP 启动竞争问题 - (f3f031f) - HttpAnimations
+
+- - -
+
 ## v0.130.0 - 2026-12-24
 #### Features
 - 重新设计着陆页 - (828c99c) - HttpAnimations
