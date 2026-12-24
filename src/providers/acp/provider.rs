@@ -221,6 +221,15 @@ async fn cancel_wait(flag: Arc<AtomicBool>) {
     }
 }
 
+fn is_text_file_busy(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::ExecutableFileBusy)
+            || cause.to_string().contains("os error 26")
+    })
+}
+
 impl AcpProvider {
     async fn run_prompt(
         &self,
@@ -533,6 +542,27 @@ impl AcpProvider {
         }
 
         result
+    }
+
+    async fn run_prompt_with_spawn_retry(
+        &self,
+        options: &SendOptions,
+        maybe_session: Option<&str>,
+        prompt: String,
+    ) -> anyhow::Result<PromptResult> {
+        let mut attempt = 0;
+        loop {
+            match self
+                .run_prompt(options, maybe_session, prompt.clone())
+                .await
+            {
+                Err(error) if is_text_file_busy(&error) && attempt < 4 => {
+                    attempt += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+                result => return result,
+            }
+        }
     }
 
     /// Stage non-image attachments to disk and build the prompt blocks that
@@ -982,7 +1012,9 @@ impl Provider for AcpProvider {
 
     async fn start(&self, req: StartRequest) -> anyhow::Result<StartResponse> {
         let title = title_from_prompt(&req.prompt);
-        let result = self.run_prompt(&req.options, None, req.prompt).await?;
+        let result = self
+            .run_prompt_with_spawn_retry(&req.options, None, req.prompt)
+            .await?;
 
         Ok(StartResponse {
             session_id: result.session_id,
@@ -996,7 +1028,7 @@ impl Provider for AcpProvider {
 
     async fn send(&self, req: SendRequest) -> anyhow::Result<SendResponse> {
         let result = self
-            .run_prompt(&req.options, Some(&req.session_id), req.prompt)
+            .run_prompt_with_spawn_retry(&req.options, Some(&req.session_id), req.prompt)
             .await?;
 
         Ok(SendResponse {
@@ -1191,6 +1223,33 @@ mod tests {
             fs::read_to_string(env_log).unwrap().trim_end(),
             "value with spaces"
         );
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn start_retries_while_agent_script_is_open_for_writing() {
+        let (_dir, bin, _log) = fake_acp_agent();
+        let writer = fs::OpenOptions::new().append(true).open(&bin).unwrap();
+        let provider = AcpProvider::new(AgentKind::Grok, bin, "grok-4.6".into());
+        let workdir = tempfile::tempdir().unwrap();
+        let closer = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(75));
+            drop(writer);
+        });
+
+        let res = tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            provider.start(StartRequest {
+                prompt: "hi".into(),
+                options: send_options(workdir.path().to_path_buf(), None),
+            }),
+        )
+        .await
+        .expect("prompt timed out")
+        .unwrap();
+        closer.join().unwrap();
+
+        assert_eq!(res.session_id, "fake-session");
     }
 
     #[tokio::test]
