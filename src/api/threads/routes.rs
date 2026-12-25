@@ -28,7 +28,36 @@ pub(super) async fn list(
 ) -> Response {
     let (limit, offset) = pagination.bounds();
     match state.db.list_threads(user.id, limit, offset).await {
-        Ok(rows) => Json(rows.into_iter().map(ThreadOut::from).collect::<Vec<_>>()).into_response(),
+        Ok(rows) => {
+            let ids = rows
+                .iter()
+                .map(|thread| thread.id.clone())
+                .collect::<Vec<_>>();
+            let tasks = match state
+                .db
+                .orchestration_tasks_for_threads(user.id, &ids)
+                .await
+            {
+                Ok(tasks) => tasks,
+                Err(e) => return map_err_internal(e).into_response(),
+            };
+            let out = rows
+                .into_iter()
+                .map(|row| {
+                    let mut thread = ThreadOut::from(row);
+                    if let Some(task) = tasks.get(&thread.id) {
+                        thread.orchestration = Some(crate::api::threads::ThreadOrchestrationOut {
+                            parent_thread_id: task.parent_thread_id.clone(),
+                            relationship_type: task.relationship_type.clone(),
+                            status: task.status.clone(),
+                            result_delivery_state: task.result_delivery_state.clone(),
+                        });
+                    }
+                    thread
+                })
+                .collect::<Vec<_>>();
+            Json(out).into_response()
+        }
         Err(e) => map_err_internal(e).into_response(),
     }
 }
@@ -38,14 +67,36 @@ pub(super) async fn create(
     CurrentUser(user): CurrentUser,
     Json(req): Json<CreateThread>,
 ) -> Response {
+    match create_thread_for_user(&state, &user, req).await {
+        Ok(thread) => (StatusCode::CREATED, Json(ThreadOut::from(thread))).into_response(),
+        Err(resp) => *resp,
+    }
+}
+
+pub(crate) async fn create_thread_for_user(
+    state: &AppState,
+    user: &crate::db::UserRow,
+    req: CreateThread,
+) -> Result<crate::db::ThreadRow, Box<Response>> {
+    create_thread_for_user_with_id(state, user, req, None).await
+}
+
+pub(crate) async fn create_thread_for_user_with_id(
+    state: &AppState,
+    user: &crate::db::UserRow,
+    req: CreateThread,
+    thread_id: Option<String>,
+) -> Result<crate::db::ThreadRow, Box<Response>> {
     let project = match state.db.get_project(req.project_id, user.id).await {
         Ok(Some(p)) => p,
         _ => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(crate::api::ApiError::new("invalid project_id")),
-            )
-                .into_response();
+            return Err(Box::new(
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(crate::api::ApiError::new("invalid project_id")),
+                )
+                    .into_response(),
+            ));
         }
     };
 
@@ -53,7 +104,7 @@ pub(super) async fn create(
     // cleaning up any managed worktrees they still reference.
     if let Ok(empties) = state.db.delete_empty_threads(user.id, req.project_id).await {
         for thread in &empties {
-            cleanup_thread_worktree(&state, thread, None, None).await;
+            cleanup_thread_worktree(state, thread, None, None).await;
         }
     }
 
@@ -62,11 +113,13 @@ pub(super) async fn create(
         match state.db.get_thread_group(gid, user.id).await {
             Ok(Some(_)) => {}
             _ => {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(crate::api::ApiError::new("invalid thread_group_id")),
-                )
-                    .into_response();
+                return Err(Box::new(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(crate::api::ApiError::new("invalid thread_group_id")),
+                    )
+                        .into_response(),
+                ));
             }
         }
     }
@@ -80,25 +133,29 @@ pub(super) async fn create(
     match crate::providers::instances::enabled_instance_exists(&state.db, provider_id).await {
         Ok(true) => {}
         Ok(false) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(crate::api::ApiError::new(
-                    "unknown or disabled provider instance",
-                )),
-            )
-                .into_response()
+            return Err(Box::new(
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(crate::api::ApiError::new(
+                        "unknown or disabled provider instance",
+                    )),
+                )
+                    .into_response(),
+            ))
         }
-        Err(e) => return crate::api::map_err_internal(e).into_response(),
+        Err(e) => return Err(Box::new(crate::api::map_err_internal(e).into_response())),
     }
     let provider_id = provider_id.to_string();
 
     let permission_mode = req.permission_mode.unwrap_or_else(|| "normal".into());
     if !is_valid_permission_mode(&permission_mode) {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(crate::api::ApiError::new("invalid permission_mode")),
-        )
-            .into_response();
+        return Err(Box::new(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(crate::api::ApiError::new("invalid permission_mode")),
+            )
+                .into_response(),
+        ));
     }
     // The configured default model belongs to the user's default provider;
     // threads on another provider leave it empty so the provider picks from
@@ -117,11 +174,13 @@ pub(super) async fn create(
             }
         });
     if model.len() > 100 {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(crate::api::ApiError::new("model must be 1-100 chars")),
-        )
-            .into_response();
+        return Err(Box::new(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(crate::api::ApiError::new("model must be 1-100 chars")),
+            )
+                .into_response(),
+        ));
     }
     let reasoning_effort = req
         .reasoning_effort
@@ -130,11 +189,11 @@ pub(super) async fn create(
         .filter(|s| !s.is_empty())
         .unwrap_or("")
         .to_string();
-    let env_mode = env_mode_for_project(&state, &project).await;
+    let env_mode = env_mode_for_project(state, &project).await;
     let title = req.title.unwrap_or_else(|| "New thread".into());
     let title_user_set = title != "New thread";
     let new = NewThread {
-        id: Uuid::new_v4().to_string(),
+        id: thread_id.unwrap_or_else(|| Uuid::new_v4().to_string()),
         user_id: user.id,
         project_id: req.project_id,
         thread_group_id: req.thread_group_id,
@@ -150,10 +209,11 @@ pub(super) async fn create(
         env_mode,
         linked_mr: None,
     };
-    match state.db.create_thread(new).await {
-        Ok(t) => (StatusCode::CREATED, Json(ThreadOut::from(t))).into_response(),
-        Err(e) => map_err_internal(e).into_response(),
-    }
+    state
+        .db
+        .create_thread(new)
+        .await
+        .map_err(|e| Box::new(map_err_internal(e).into_response()))
 }
 
 pub(super) async fn get_one(
@@ -210,8 +270,21 @@ pub(super) async fn get_one(
             };
             let (has_active_run, active_plan) = active_run_plan(&state.thread_runner, &id).await;
             let plan = if has_active_run { active_plan } else { db_plan };
+            let mut thread_out = ThreadOut::from(t);
+            if let Ok(Some(task)) = state
+                .db
+                .orchestration_task_for_thread(&thread_out.id, user.id)
+                .await
+            {
+                thread_out.orchestration = Some(crate::api::threads::ThreadOrchestrationOut {
+                    parent_thread_id: task.parent_thread_id,
+                    relationship_type: task.relationship_type,
+                    status: task.status,
+                    result_delivery_state: task.result_delivery_state,
+                });
+            }
             let mut body = serde_json::json!({
-                "thread": ThreadOut::from(t),
+                "thread": thread_out,
                 "total_messages": total,
                 "messages": messages,
                 "plan": plan,
@@ -620,6 +693,7 @@ pub(super) async fn delete(
             // The feed token dies with the thread: any browser-mcp still
             // posting gets 401s and its capture loop exits.
             state.browser_feeds.remove(&id);
+            state.orchestration_grants.revoke_thread(&id);
             Json(serde_json::json!({"ok": true})).into_response()
         }
         Ok(None) => Json(serde_json::json!({"ok": true})).into_response(),

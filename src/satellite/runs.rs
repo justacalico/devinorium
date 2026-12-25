@@ -59,6 +59,7 @@ async fn run(State(state): State<Arc<SatelliteState>>, Json(req): Json<RunReques
     };
 
     let cancel = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = mpsc::unbounded_channel::<NodeEvent>();
     {
         let mut runs = state.runs.lock().await;
         if runs.contains_key(&run_id) {
@@ -75,11 +76,11 @@ async fn run(State(state): State<Arc<SatelliteState>>, Json(req): Json<RunReques
             run_id.clone(),
             NodeRun {
                 cancel: cancel.clone(),
+                events: tx.clone(),
             },
         );
     }
 
-    let (tx, rx) = mpsc::unbounded_channel::<NodeEvent>();
     let buffered = Arc::new(AtomicUsize::new(0));
     let pending_ids: Arc<StdMutex<Vec<String>>> = Arc::new(StdMutex::new(Vec::new()));
 
@@ -291,6 +292,11 @@ async fn drive(
         state.register_browser_feed(token).await;
         crate::mcp::attach_browser_feed(&mut wire.mcp_servers, &state.browser_feed_url(), token);
     }
+    crate::mcp::rewrite_orchestration_endpoint(
+        &mut wire.mcp_servers,
+        &state.orchestration_call_url(),
+    );
+    crate::mcp::rewrite_orchestration_channel(&mut wire.mcp_servers, &req.run_id);
     let working_dir = wire.working_dir.clone();
     // Hooks and plugin MCP merge are owner-trust features; the hub sends
     // the flag so the satellite applies the same gate it cannot see.
@@ -479,6 +485,7 @@ impl Drop for RunGuard {
             if let Some(run) = state.runs.lock().await.remove(&run_id) {
                 run.cancel.store(true, Ordering::SeqCst);
             }
+            state.drop_orchestration_channel(&run_id).await;
             let ids: Vec<String> = pending_ids
                 .lock()
                 .map(|mut g| std::mem::take(&mut *g))

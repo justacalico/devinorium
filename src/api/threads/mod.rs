@@ -98,6 +98,14 @@ pub fn send_router() -> Router<AppState> {
         .route("/api/threads/:id/send/stream", post(send::send_stream))
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct ThreadOrchestrationOut {
+    pub parent_thread_id: String,
+    pub relationship_type: String,
+    pub status: String,
+    pub result_delivery_state: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ThreadOut {
     pub id: String,
@@ -128,6 +136,8 @@ pub struct ThreadOut {
     pub unread: bool,
     /// Public share id when the thread is published at `/shared/<id>`.
     pub share_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orchestration: Option<ThreadOrchestrationOut>,
 }
 
 impl From<ThreadRow> for ThreadOut {
@@ -157,6 +167,7 @@ impl From<ThreadRow> for ThreadOut {
             last_message_role: t.last_message_role,
             unread: t.unread,
             share_id: t.share_id,
+            orchestration: None,
         }
     }
 }
@@ -185,8 +196,9 @@ impl MessageOut {
     }
 
     fn from_row(m: MessageRow, include_thinking: bool) -> Self {
-        let attachments: serde_json::Value =
+        let mut attachments: serde_json::Value =
             serde_json::from_str(&m.attachments).unwrap_or(serde_json::json!([]));
+        crate::orchestration_grants::redact_value(&mut attachments);
 
         let content_truncated = m.content_length > MESSAGE_CHAR_BUDGET;
 
@@ -200,6 +212,7 @@ impl MessageOut {
                 (!content_truncated || matches!(p, MessagePart::ToolCall { .. }))
                     && (include_thinking || !matches!(p, MessagePart::Thinking { .. }))
             })
+            .map(redact_orchestration_part)
             .collect();
 
         let (content, thinking) = if content_truncated || parts.is_empty() {
@@ -213,7 +226,10 @@ impl MessageOut {
             let thinking = (!thinking.is_empty()).then_some(thinking);
             (content, thinking)
         };
-        let thinking = thinking.filter(|_| include_thinking);
+        let thinking = thinking
+            .filter(|_| include_thinking)
+            .map(|text| crate::orchestration_grants::redact_tokens(&text));
+        let content = crate::orchestration_grants::redact_tokens(&content);
 
         let content_chars = content.chars().count() as i64;
         let truncated = content_chars < m.content_length
@@ -242,6 +258,14 @@ impl MessageOut {
             truncated_at,
         }
     }
+}
+
+fn redact_orchestration_part(part: MessagePart) -> MessagePart {
+    let Ok(mut value) = serde_json::to_value(&part) else {
+        return part;
+    };
+    crate::orchestration_grants::redact_value(&mut value);
+    serde_json::from_value(value).unwrap_or(part)
 }
 
 impl From<MessageRow> for MessageOut {
@@ -475,6 +499,21 @@ mod tests {
             content_length: 7,
             parts_length: Some(parts_json.len() as i64),
         }
+    }
+
+    #[test]
+    fn message_out_redacts_orchestration_tokens() {
+        let token = format!("dorc_{}", "a".repeat(64));
+        let mut row = message_row_with_thinking();
+        row.content = format!("token {token}");
+        row.thinking = Some(format!("thinking {token}"));
+        row.parts =
+            Some(serde_json::to_string(&[MessagePart::text(format!("token {token}"))]).unwrap());
+        row.attachments = serde_json::json!([{"name": token}]).to_string();
+        let out = MessageOut::with_thinking(row);
+        let json = serde_json::to_value(out).unwrap();
+        assert!(!json.to_string().contains(&token));
+        assert!(json.to_string().contains("dorc_[redacted]"));
     }
 
     #[test]

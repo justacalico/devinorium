@@ -14,6 +14,7 @@ pub mod local_webui;
 pub mod machine_control;
 pub mod machines;
 pub mod models;
+pub mod orchestration;
 pub mod pagination;
 pub mod plugins;
 pub mod project_groups;

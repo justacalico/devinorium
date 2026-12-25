@@ -22,6 +22,9 @@ pub mod mcp;
 pub mod mcpb;
 pub mod node;
 pub mod node_client;
+pub mod orchestration;
+pub mod orchestration_grants;
+pub mod orchestrator_mcp;
 pub mod plan;
 pub mod plugins;
 pub mod projects;
@@ -90,6 +93,8 @@ pub struct AppState {
     pub tailscale: crate::tailscale::Tailscale,
     /// Capability tokens minted for runs that reference machines.
     pub machine_grants: machine_grants::MachineGrants,
+    /// Capability tokens scoping orchestration access to the run that minted them.
+    pub orchestration_grants: orchestration_grants::OrchestrationGrants,
     /// Web Push sender for run lifecycle events; `PushService::disabled()`
     /// in tests.
     pub push: push::PushService,
@@ -221,6 +226,7 @@ pub fn build_app(state: AppState) -> Router {
     let public = api::auth::router()
         .merge(api::server::router())
         .merge(api::machine_control::router())
+        .merge(api::orchestration::router())
         .merge(api::shared::router())
         .merge(api::setup::public_router())
         .merge(api::browser::feed_router())

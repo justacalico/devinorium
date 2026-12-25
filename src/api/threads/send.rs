@@ -34,40 +34,59 @@ pub(super) async fn send_stream(
     Path(id): Path<String>,
     multipart: Multipart,
 ) -> Response {
-    let mut thread = match state.db.get_thread(&id, user.id).await {
-        Ok(Some(t)) => t,
-        Ok(None) => {
-            return (StatusCode::NOT_FOUND, Json(ApiError::new("not found"))).into_response();
-        }
-        Err(e) => return map_err_internal(e).into_response(),
-    };
-
-    let mut input = match parse_send_multipart(multipart).await {
+    let input = match parse_send_multipart(multipart).await {
         Ok(parsed) => parsed,
         Err(resp) => return *resp,
     };
+    let run = match start_send(&state, user, id, input).await {
+        Ok(run) => run,
+        Err(resp) => return *resp,
+    };
+    events_stream(run).await.into_response()
+}
+
+pub(crate) async fn start_send(
+    state: &AppState,
+    user: crate::db::UserRow,
+    id: String,
+    mut input: SendInput,
+) -> Result<std::sync::Arc<crate::thread_runner::RunState>, Box<Response>> {
+    let mut thread = match state.db.get_thread(&id, user.id).await {
+        Ok(Some(t)) => t,
+        Ok(None) => {
+            return Err(Box::new(
+                (StatusCode::NOT_FOUND, Json(ApiError::new("not found"))).into_response(),
+            ));
+        }
+        Err(e) => return Err(Box::new(map_err_internal(e).into_response())),
+    };
+
     if state.thread_runner.is_running(&id).await {
-        return (
-            StatusCode::CONFLICT,
-            Json(ApiError::new("thread is already running")),
-        )
-            .into_response();
+        return Err(Box::new(
+            (
+                StatusCode::CONFLICT,
+                Json(ApiError::new("thread is already running")),
+            )
+                .into_response(),
+        ));
     }
-    let env_mode_downgraded = match ensure_thread_worktree(&state, &user, &mut thread).await {
+    let env_mode_downgraded = match ensure_thread_worktree(state, &user, &mut thread).await {
         Ok(v) => v,
         Err(e) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ApiError::new(format!("worktree setup failed: {e}"))),
-            )
-                .into_response();
+            return Err(Box::new(
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ApiError::new(format!("worktree setup failed: {e}"))),
+                )
+                    .into_response(),
+            ));
         }
     };
-    resolve_context_refs(&state, &user, &thread, &mut input).await;
-    resolve_thread_refs(&state, user.id, &thread, &mut input).await;
-    resolve_git_refs(&state, &user, &thread, &mut input).await;
-    if let Err(resp) = resolve_machine_refs(&state, &user, &mut input).await {
-        return *resp;
+    resolve_context_refs(state, &user, &thread, &mut input).await;
+    resolve_thread_refs(state, user.id, &thread, &mut input).await;
+    resolve_git_refs(state, &user, &thread, &mut input).await;
+    if let Err(resp) = resolve_machine_refs(state, &user, &mut input).await {
+        return Err(resp);
     }
     if input.prompt.trim().is_empty()
         && input.context_refs.is_empty()
@@ -75,29 +94,33 @@ pub(super) async fn send_stream(
         && input.git_refs.is_empty()
         && input.machine_refs.is_empty()
     {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError::new("prompt is required")),
-        )
-            .into_response();
+        return Err(Box::new(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(ApiError::new("prompt is required")),
+            )
+                .into_response(),
+        ));
     }
 
-    let user_msg = match persist_user_message(&state, &thread, &input).await {
+    let user_msg = match persist_user_message(state, &thread, &input).await {
         Ok(m) => m,
         Err(e) => {
             if e.downcast_ref::<DuplicateClientMessageId>().is_some() {
-                return (
-                    StatusCode::CONFLICT,
-                    Json(ApiError::new("message with this client id already exists")),
-                )
-                    .into_response();
+                return Err(Box::new(
+                    (
+                        StatusCode::CONFLICT,
+                        Json(ApiError::new("message with this client id already exists")),
+                    )
+                        .into_response(),
+                ));
             }
-            return map_err_internal(e).into_response();
+            return Err(Box::new(map_err_internal(e).into_response()));
         }
     };
     let user_msg_id = user_msg.id;
 
-    let run = match state
+    match state
         .thread_runner
         .start(id.clone(), user.id, {
             let state = state.clone();
@@ -115,23 +138,23 @@ pub(super) async fn send_stream(
         })
         .await
     {
-        Ok(run) => run,
+        Ok(run) => Ok(run),
         Err(crate::thread_runner::StartError::AlreadyRunning) => {
             // Roll back the user message we just inserted; the client will
             // restore its composer and retry/resume instead.
             if let Err(e) = state.db.delete_message(user_msg_id).await {
                 tracing::error!(error = %e, "failed to roll back optimistic user message");
-                return map_err_internal(e).into_response();
+                return Err(Box::new(map_err_internal(e).into_response()));
             }
-            return (
-                StatusCode::CONFLICT,
-                Json(ApiError::new("thread is already running")),
-            )
-                .into_response();
+            Err(Box::new(
+                (
+                    StatusCode::CONFLICT,
+                    Json(ApiError::new("thread is already running")),
+                )
+                    .into_response(),
+            ))
         }
-    };
-
-    events_stream(run).await.into_response()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -496,6 +519,7 @@ pub(crate) async fn call_provider(
     ask_callback: Option<AskCallback>,
     part_callback: Option<PartCallback>,
     cancel_signal: Arc<std::sync::atomic::AtomicBool>,
+    run_id: &str,
 ) -> anyhow::Result<ProviderOutcome> {
     let target = super::plan::thread_target(state, thread).await?;
     let node = target.node;
@@ -516,31 +540,35 @@ pub(crate) async fn call_provider(
     // A node-bound thread runs its provider on the paired satellite. Node
     // credentials grant owner-level control of that machine, so remote
     // execution stays behind the owner boundary like every other node call.
-    let provider: Arc<dyn crate::providers::Provider> = match &node {
-        Some(node) => {
-            if !user.is_owner {
-                anyhow::bail!("threads on paired machines are owner-only");
+    let provider: Arc<dyn crate::providers::Provider> =
+        match &node {
+            Some(node) => {
+                if !user.is_owner {
+                    anyhow::bail!("threads on paired machines are owner-only");
+                }
+                // Machine-control refs point the agent back at *this* hub's
+                // address, which on the satellite resolves to an unrelated
+                // loopback listener. Reject rather than leak the grant token.
+                if !input.machine_refs.is_empty() {
+                    anyhow::bail!("machine references are not supported on paired machines");
+                }
+                if instance.has_sensitive_env() {
+                    anyhow::bail!("provider instances with sensitive environment are hub-only");
+                }
+                let client = crate::node_client::NodeClient::for_node_stream(state, node)
+                    .ok_or_else(|| anyhow::anyhow!("node has no pairing credential"))?;
+                let remote = crate::providers::RemoteProvider::from_instance(
+                    client.with_proxy_user(&user.username),
+                    &instance,
+                    &state.config.default_model,
+                    user.is_owner,
+                );
+                Arc::new(remote.with_orchestration_invoker(
+                    crate::orchestration::service::remote_invoker(state),
+                ))
             }
-            // Machine-control refs point the agent back at *this* hub's
-            // address, which on the satellite resolves to an unrelated
-            // loopback listener. Reject rather than leak the grant token.
-            if !input.machine_refs.is_empty() {
-                anyhow::bail!("machine references are not supported on paired machines");
-            }
-            if instance.has_sensitive_env() {
-                anyhow::bail!("provider instances with sensitive environment are hub-only");
-            }
-            let client = crate::node_client::NodeClient::for_node_stream(state, node)
-                .ok_or_else(|| anyhow::anyhow!("node has no pairing credential"))?;
-            Arc::new(crate::providers::RemoteProvider::from_instance(
-                client.with_proxy_user(&user.username),
-                &instance,
-                &state.config.default_model,
-                user.is_owner,
-            ))
-        }
-        None => state.provider_for(user, &thread.provider_id).await?,
-    };
+            None => state.provider_for(user, &thread.provider_id).await?,
+        };
 
     // The callback stays attached for follow-ups too: some providers (codex)
     // only learn the durable session id after the first turn runs, so a
@@ -579,6 +607,31 @@ pub(crate) async fn call_provider(
         Vec::new()
     };
     crate::mcp::inject_builtin_browser(&mut mcp_servers);
+    crate::mcp::inject_builtin_orchestrator(&mut mcp_servers);
+    let orchestration_token = state.orchestration_grants.create(
+        user.id,
+        thread.id.clone(),
+        run_id.to_string(),
+        thread.permission_mode.clone(),
+        input.mode.clone(),
+    );
+    match node.as_ref() {
+        Some(node) => crate::mcp::attach_orchestration(
+            &mut mcp_servers,
+            &format!(
+                "{}/api/node/orchestration/call",
+                node.base_url.trim_end_matches('/')
+            ),
+            &orchestration_token,
+            None,
+        ),
+        None => crate::mcp::attach_orchestration(
+            &mut mcp_servers,
+            &format!("{}/api/internal/orchestration/call", state.agent_base_url()),
+            &orchestration_token,
+            None,
+        ),
+    }
     if let Ok(Some(binary)) = state.db.get_browser_binary().await {
         if !binary.trim().is_empty() {
             crate::mcp::attach_browser_binary(&mut mcp_servers, binary.trim());

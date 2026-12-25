@@ -217,6 +217,7 @@ async fn speech_state_with_provider(
         git_remote: Arc::new(GitRemoteService::new(cfg.home_dir.clone())),
         tailscale: devinorium::tailscale::Tailscale::new("tailscale"),
         machine_grants: devinorium::machine_grants::MachineGrants::new(),
+        orchestration_grants: devinorium::orchestration_grants::OrchestrationGrants::new(),
         push: devinorium::push::PushService::disabled(),
         bound_addr: Arc::new(std::sync::OnceLock::new()),
         http_client: reqwest::Client::new(),

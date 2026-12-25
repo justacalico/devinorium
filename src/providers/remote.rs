@@ -8,7 +8,10 @@
 //! `POST /api/node/run`, reads back a [`NodeEvent`] SSE stream, and answers
 //! interactive requests through `POST /api/node/callback`.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
@@ -16,7 +19,8 @@ use async_trait::async_trait;
 use futures::StreamExt;
 
 use crate::node::{
-    CallbackOutcome, NodeEvent, RunRequest, WireAttachment, WireProvider, WireSendOptions,
+    CallbackOutcome, NodeEvent, OrchestrationNodeCallback, RunRequest, WireAttachment,
+    WireProvider, WireSendOptions,
 };
 use crate::node_client::{NodeCallError, NodeClient};
 
@@ -24,6 +28,22 @@ use super::{
     Attachment, ModelInfo, Provider, ProviderVersion, SendOptions, SendRequest, SendResponse,
     StartRequest, StartResponse,
 };
+
+pub struct RemoteOrchestrationError {
+    pub status: u16,
+    pub message: String,
+}
+
+pub type OrchestrationInvoker = Arc<
+    dyn Fn(
+            String,
+            String,
+            serde_json::Value,
+        ) -> Pin<
+            Box<dyn Future<Output = Result<serde_json::Value, RemoteOrchestrationError>> + Send>,
+        > + Send
+        + Sync,
+>;
 
 /// A provider whose backing CLI runs on a satellite node.
 pub struct RemoteProvider {
@@ -34,6 +54,7 @@ pub struct RemoteProvider {
     /// carried over the wire because the satellite cannot see the hub's
     /// user row.
     owner_plugins: bool,
+    orchestration_invoker: Option<OrchestrationInvoker>,
 }
 
 impl RemoteProvider {
@@ -84,7 +105,13 @@ impl RemoteProvider {
             client,
             launch,
             owner_plugins,
+            orchestration_invoker: None,
         }
+    }
+
+    pub fn with_orchestration_invoker(mut self, invoker: OrchestrationInvoker) -> Self {
+        self.orchestration_invoker = Some(invoker);
+        self
     }
 
     fn wire_provider(&self) -> WireProvider {
@@ -143,20 +170,21 @@ impl RemoteProvider {
         options: &SendOptions,
     ) -> anyhow::Result<crate::node::RunOutcome> {
         let run_id = uuid::Uuid::new_v4().to_string();
+        // Devin resolves slash commands itself; every other provider
+        // gets the satellite-side skill expansion the hub would have
+        // applied locally.
+        let expand_skills =
+            !crate::providers::drivers::capabilities_for_driver(&self.launch.driver)
+                .map(|capabilities| capabilities.native_slash_commands)
+                .unwrap_or(false);
+        let mut wire_options = self.wire_options(options, expand_skills);
+        crate::mcp::rewrite_orchestration_channel(&mut wire_options.mcp_servers, &run_id);
         let request = RunRequest {
             run_id: run_id.clone(),
             session_id,
             prompt: prompt.to_string(),
             provider: self.wire_provider(),
-            // Devin resolves slash commands itself; every other provider
-            // gets the satellite-side skill expansion the hub would have
-            // applied locally.
-            options: self.wire_options(
-                options,
-                !crate::providers::drivers::capabilities_for_driver(&self.launch.driver)
-                    .map(|capabilities| capabilities.native_slash_commands)
-                    .unwrap_or(false),
-            ),
+            options: wire_options,
             browser_feed_token: options.browser_feed_token.clone(),
         };
 
@@ -293,6 +321,45 @@ impl RemoteProvider {
                 if let Err(e) = self.client.callback(&request_id, &outcome).await {
                     tracing::warn!(error = %e, "failed to deliver ask answer to node");
                 }
+                Ok(EventEffect::Continue)
+            }
+            NodeEvent::Orchestration {
+                request_id,
+                token,
+                tool,
+                arguments,
+            } => {
+                let client = self.client.clone();
+                let invoker = self.orchestration_invoker.clone();
+                tokio::spawn(async move {
+                    let answer = match invoker {
+                        Some(invoker) => match invoker(token, tool, arguments).await {
+                            Ok(result) => OrchestrationNodeCallback {
+                                request_id,
+                                result: Some(result),
+                                error: None,
+                                status: None,
+                            },
+                            Err(error) => OrchestrationNodeCallback {
+                                request_id,
+                                result: None,
+                                error: Some(error.message),
+                                status: Some(error.status),
+                            },
+                        },
+                        None => OrchestrationNodeCallback {
+                            request_id,
+                            result: None,
+                            error: Some(
+                                "orchestration is unavailable for this remote run".to_string(),
+                            ),
+                            status: Some(503),
+                        },
+                    };
+                    if let Err(e) = client.orchestration_callback(&answer).await {
+                        tracing::warn!(error = %e, "failed to deliver orchestration answer to node");
+                    }
+                });
                 Ok(EventEffect::Continue)
             }
             NodeEvent::Done { outcome } => Ok(EventEffect::Done(outcome)),

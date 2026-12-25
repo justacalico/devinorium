@@ -16,6 +16,7 @@ mod browser_feed;
 mod clone;
 mod files;
 mod git;
+mod orchestration;
 mod runs;
 mod terminal;
 
@@ -33,7 +34,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, Router};
 use axum::Json;
 use serde::Deserialize;
-use tokio::sync::{oneshot, Mutex, RwLock};
+use tokio::sync::{mpsc, oneshot, Mutex, RwLock};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 
@@ -48,6 +49,12 @@ use crate::providers::{AskOutcome, PermissionOutcome};
 /// A live provider run the hub may cancel.
 pub struct NodeRun {
     pub cancel: Arc<AtomicBool>,
+    pub events: mpsc::UnboundedSender<crate::node::NodeEvent>,
+}
+
+pub struct PendingOrchestration {
+    pub channel: String,
+    pub sender: oneshot::Sender<crate::node::OrchestrationNodeCallback>,
 }
 
 /// A pending permission/ask decision the hub resolves via `/api/node/callback`.
@@ -90,6 +97,7 @@ pub struct SatelliteState {
     pub runs: Mutex<HashMap<String, NodeRun>>,
     /// Open permission/ask requests awaiting a hub decision.
     pub pending: Mutex<HashMap<String, PendingCallback>>,
+    orchestration_pending: Mutex<HashMap<String, PendingOrchestration>>,
     pub git: Arc<crate::git::GitService>,
     pub terminal_manager: crate::terminal::manager::TerminalManager,
     /// Where the identity file lives.
@@ -179,6 +187,7 @@ impl SatelliteState {
             browser_feeds: Mutex::new(HashMap::new()),
             runs: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
+            orchestration_pending: Mutex::new(HashMap::new()),
             git: Arc::new(crate::git::GitService::new()),
             terminal_manager: crate::terminal::manager::TerminalManager::new(
                 Duration::from_secs(30 * 60),
@@ -241,6 +250,33 @@ impl SatelliteState {
 
     pub async fn has_token(&self, token: &str) -> bool {
         self.tokens.read().await.contains(&hash_node_token(token))
+    }
+
+    pub async fn insert_orchestration_pending(
+        &self,
+        request_id: String,
+        pending: PendingOrchestration,
+    ) -> bool {
+        let mut map = self.orchestration_pending.lock().await;
+        if map.len() >= 256 {
+            return false;
+        }
+        map.insert(request_id, pending);
+        true
+    }
+
+    pub async fn remove_orchestration_pending(
+        &self,
+        request_id: &str,
+    ) -> Option<PendingOrchestration> {
+        self.orchestration_pending.lock().await.remove(request_id)
+    }
+
+    pub async fn drop_orchestration_channel(&self, channel: &str) {
+        self.orchestration_pending
+            .lock()
+            .await
+            .retain(|_, pending| pending.channel != channel);
     }
 
     /// Mint a fresh node token, store its hash, and persist the identity
@@ -329,6 +365,14 @@ impl SatelliteState {
     /// The ingest URL the spawned browser-mcp should post frames to: this
     /// node's own listener, mapped to loopback when bound to a wildcard.
     pub fn browser_feed_url(&self) -> String {
+        self.local_url("/api/node/browser-feed")
+    }
+
+    pub fn orchestration_call_url(&self) -> String {
+        self.local_url("/api/node/orchestration/call")
+    }
+
+    fn local_url(&self, path: &str) -> String {
         let (host, port) = match self.bound_addr.get() {
             Some(addr) => {
                 let ip = addr.ip();
@@ -354,9 +398,9 @@ impl SatelliteState {
             .parse::<std::net::IpAddr>()
             .is_ok_and(|ip| ip.is_ipv6())
         {
-            format!("http://[{host}]:{port}/api/node/browser-feed")
+            format!("http://[{host}]:{port}{path}")
         } else {
-            format!("http://{host}:{port}/api/node/browser-feed")
+            format!("http://{host}:{port}{path}")
         }
     }
 }
@@ -432,6 +476,7 @@ pub fn build_app(state: Arc<SatelliteState>) -> Router {
         .merge(clone::router())
         .merge(browser_feed::router())
         .route("/api/node/revoke", post(revoke))
+        .merge(orchestration::protected_router())
         .route_layer(from_fn_with_state(state.clone(), node_auth))
         .route_layer(RequestBodyLimitLayer::new(state.max_body_bytes));
 
@@ -440,12 +485,16 @@ pub fn build_app(state: Arc<SatelliteState>) -> Router {
     let browser_feed = browser_feed::ingest_router().route_layer(RequestBodyLimitLayer::new(
         crate::browser_feed::MAX_POST_BODY_BYTES,
     ));
+    let orchestration = orchestration::public_router().route_layer(RequestBodyLimitLayer::new(
+        orchestration::MAX_CALL_BODY_BYTES,
+    ));
 
     Router::new()
         .merge(public)
         .merge(protected)
         .merge(runs)
         .merge(browser_feed)
+        .merge(orchestration)
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
@@ -748,6 +797,7 @@ mod tests {
             tokens: RwLock::new(std::collections::HashSet::new()),
             runs: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
+            orchestration_pending: Mutex::new(HashMap::new()),
             git: Arc::new(crate::git::GitService::new()),
             terminal_manager: crate::terminal::manager::TerminalManager::new(
                 Duration::from_secs(60),
