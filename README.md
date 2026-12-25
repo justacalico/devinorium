@@ -139,7 +139,7 @@ Set a real push contact URI in Settings → Servers for reliable delivery.
 
 ## Agent web browsing
 
-Agents can drive a headless Chromium on the machine that runs them, hub or satellite: navigate URLs, click, type, scroll, screenshot and read a text snapshot of the page. It is implemented as a builtin MCP server (`devinorium browser-mcp`, injected into the run's MCP list), so no client needs to be connected. Requires a Chrome/Chromium binary on the agent host; set the browser binary path in Settings → Servers when it is not one of the usual names on PATH.
+Agents can drive a headless Chromium on the machine that runs them, hub or satellite: navigate URLs, click, type, scroll, screenshot and read a text snapshot of the page. It is implemented as a builtin MCP server (`devinorium browser-mcp`, injected into the run's MCP list), so no client needs to be connected. The browser panel mirrors it live with tabs, page titles, favicons, navigation controls, and interactive input. Requires a Chrome/Chromium binary on the agent host; set the browser binary path in Settings → Servers when it is not one of the usual names on PATH.
 
 ## Plugins
 

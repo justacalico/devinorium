@@ -24,6 +24,7 @@ use crate::satellite::SatelliteState;
 pub fn ingest_router() -> Router<Arc<SatelliteState>> {
     Router::new()
         .route("/api/node/browser-feed", post(ingest))
+        .route("/api/node/browser-feed/control/ws", get(control_ws))
         .layer(axum::extract::DefaultBodyLimit::max(
             crate::browser_feed::MAX_POST_BODY_BYTES,
         ))
@@ -67,6 +68,77 @@ async fn ingest(
             )),
         )
             .into_response(),
+    }
+}
+
+async fn control_ws(
+    ws: WebSocketUpgrade,
+    State(state): State<Arc<SatelliteState>>,
+    headers: HeaderMap,
+) -> Response {
+    let token = bearer_token(&headers).unwrap_or("");
+    match state.browser_feed(token).await {
+        Some(feed) => ws.on_upgrade(move |socket| serve_control(socket, feed)),
+        None => (
+            StatusCode::UNAUTHORIZED,
+            Json(crate::node::NodeError::new(
+                "unauthorized",
+                "invalid feed token",
+            )),
+        )
+            .into_response(),
+    }
+}
+
+async fn serve_control(mut socket: axum::extract::ws::WebSocket, feed: Arc<BrowserFeed>) {
+    let mut control = feed.subscribe_control();
+    let mut ping = tokio::time::interval(PING_INTERVAL);
+    ping.tick().await;
+    loop {
+        tokio::select! {
+            msg = socket.recv() => {
+                match msg {
+                    Some(Ok(axum::extract::ws::Message::Text(text))) => {
+                        if text.len() > crate::browser_feed::MAX_POST_BODY_BYTES {
+                            continue;
+                        }
+                        let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+                            continue;
+                        };
+                        if value.get("type").and_then(serde_json::Value::as_str) != Some("post") {
+                            continue;
+                        }
+                        let Ok(post) = serde_json::from_value::<FeedPost>(value["post"].clone()) else {
+                            continue;
+                        };
+                        feed.publish(post);
+                    }
+                    Some(Ok(axum::extract::ws::Message::Close(_))) | None => return,
+                    Some(Err(_)) => return,
+                    _ => continue,
+                }
+            }
+            command = control.recv() => {
+                match command {
+                    Ok(text) => {
+                        if socket
+                            .send(axum::extract::ws::Message::Text(text))
+                            .await
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => return,
+                }
+            }
+            _ = ping.tick() => {
+                if socket.send(axum::extract::ws::Message::Ping(vec![])).await.is_err() {
+                    return;
+                }
+            }
+        }
     }
 }
 
@@ -155,6 +227,9 @@ async fn stream(mut socket: axum::extract::ws::WebSocket, feed: Arc<BrowserFeed>
         tokio::select! {
             msg = socket.recv() => {
                 match msg {
+                    Some(Ok(axum::extract::ws::Message::Text(text))) => {
+                        feed.send_control(text);
+                    }
                     Some(Ok(axum::extract::ws::Message::Close(_))) | None => return,
                     Some(Err(_)) => return,
                     _ => continue,

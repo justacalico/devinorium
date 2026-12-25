@@ -53,6 +53,17 @@ void main() {
     expect(trigger, contains(r'BUILD_ALL="${2:-false}"'));
   });
 
+  test('Backend CI allows Chromium user namespaces', () {
+    final contents = ciContents();
+    expect(contents, contains('name: Allow Chromium user namespaces'));
+    expect(
+      contents,
+      contains(
+        'echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns',
+      ),
+    );
+  });
+
   test('Builds start immediately but releases still require verification', () {
     final contents = ciContents();
     expect(contents, contains('needs: [setup]'));

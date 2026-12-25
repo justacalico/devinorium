@@ -14446,6 +14446,123 @@ async fn spawn_router(app: Router) -> (u16, tokio::sync::oneshot::Sender<()>) {
     (port, tx)
 }
 
+fn websocket_request(
+    uri: &str,
+    port: u16,
+    origin: Option<&str>,
+    cookie: Option<&str>,
+    authorization: Option<&str>,
+) -> Request<()> {
+    let ws_key = tokio_tungstenite::tungstenite::handshake::client::generate_key();
+    let mut request = Request::builder()
+        .uri(uri)
+        .header("Host", format!("127.0.0.1:{port}"))
+        .header("Connection", "Upgrade")
+        .header("Upgrade", "websocket")
+        .header("Sec-WebSocket-Version", "13")
+        .header("Sec-WebSocket-Key", ws_key);
+    if let Some(origin) = origin {
+        request = request.header("Origin", origin);
+    }
+    if let Some(cookie) = cookie {
+        request = request.header("Cookie", cookie);
+    }
+    if let Some(authorization) = authorization {
+        request = request.header("Authorization", authorization);
+    }
+    request.body(()).unwrap()
+}
+
+#[tokio::test]
+async fn browser_feed_ws_carries_frames_and_reverse_controls() {
+    let (mut state, _db) = app_state().await;
+    let feeds = state.browser_feeds.clone();
+    let app = devinorium::build_app(state.clone());
+    let cookie = login(&app).await;
+    let project_id = create_project(&app, &cookie).await;
+    let thread_id = make_thread(&app, &cookie, project_id, "browser").await;
+    let feed = feeds.for_thread(&thread_id);
+    state.browser_feeds = feeds;
+    let app = devinorium::build_app(state);
+    let (port, shutdown) = spawn_router(app).await;
+    let origin = format!("http://127.0.0.1:{port}");
+
+    let control_url = format!("ws://127.0.0.1:{port}/api/browser-feed/control/ws");
+    let control_req = websocket_request(
+        &control_url,
+        port,
+        None,
+        None,
+        Some(&format!("Bearer {}", feed.token)),
+    );
+    let (mut control, _) = tokio_tungstenite::connect_async(control_req)
+        .await
+        .expect("control websocket connects");
+
+    let viewer_url = format!("ws://127.0.0.1:{port}/api/threads/{thread_id}/browser/ws");
+    let viewer_req = websocket_request(&viewer_url, port, Some(&origin), Some(&cookie), None);
+    let (mut viewer, _) = tokio_tungstenite::connect_async(viewer_req)
+        .await
+        .expect("viewer websocket connects");
+
+    control
+        .send(Message::Text(
+            serde_json::json!({
+                "type": "post",
+                "post": {
+                    "url": "https://example.com",
+                    "title": "Example",
+                    "data": "aGk=",
+                    "tab_id": "tab-1",
+                    "active_tab_id": "tab-1",
+                    "tabs": [{
+                        "id": "tab-1",
+                        "url": "https://example.com",
+                        "title": "Example",
+                        "favicon": "https://example.com/favicon.ico",
+                        "can_go_back": true,
+                    }]
+                }
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+
+    let frame = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        loop {
+            match viewer.next().await {
+                Some(Ok(Message::Text(text))) if text.contains("\"type\":\"frame\"") => break text,
+                Some(Ok(Message::Text(_))) | Some(Ok(Message::Ping(_))) => continue,
+                other => panic!("viewer frame failed: {other:?}"),
+            }
+        }
+    })
+    .await
+    .expect("viewer receives the frame");
+    let frame: serde_json::Value = serde_json::from_str(&frame).unwrap();
+    assert_eq!(frame["active_tab_id"], "tab-1");
+    assert_eq!(frame["tabs"][0]["title"], "Example");
+    assert_eq!(frame["tabs"][0]["can_go_back"], true);
+
+    let command = r#"{"type":"command","action":"reload"}"#;
+    viewer.send(Message::Text(command.into())).await.unwrap();
+    let reverse = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        loop {
+            match control.next().await {
+                Some(Ok(Message::Text(text))) => break text,
+                Some(Ok(Message::Ping(_))) => continue,
+                other => panic!("reverse command failed: {other:?}"),
+            }
+        }
+    })
+    .await
+    .expect("browser receives the reverse command");
+    assert_eq!(reverse, command);
+
+    let _ = shutdown.send(());
+}
+
 fn session_cookie(resp: &reqwest::Response) -> String {
     let cookie = resp
         .headers()

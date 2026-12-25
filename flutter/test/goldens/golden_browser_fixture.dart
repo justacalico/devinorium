@@ -50,6 +50,15 @@ BrowserFeedClient goldenBrowserFeed(Uri uri, String? token) {
         'url': 'https://devinorium.example/review',
         'title': 'Golden review session',
         'data': base64Encode(goldenImageBytes()),
+        'active_tab_id': 'tab-1',
+        'tabs': [
+          {
+            'id': 'tab-1',
+            'url': 'https://devinorium.example/review',
+            'title': 'Golden review session',
+            'can_go_back': true,
+          },
+        ],
       }),
     );
   });

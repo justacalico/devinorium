@@ -1961,6 +1961,16 @@
     "description": "Empty state in the browser panel when no browser session is live"
   },
   "browserHide": "Hide browser",
+  "browserNewTab": "New Tab",
+  "browserAddTab": "New tab",
+  "browserCloseTab": "Close tab",
+  "browserBack": "Back",
+  "browserForward": "Forward",
+  "browserReload": "Reload",
+  "browserStop": "Stop loading",
+  "browserAddressHint": "Search or enter address",
+  "browserOpenExternal": "Open in system browser",
+
   "@browserHide": {
     "description": "Tooltip for hiding the browser panel"
   },

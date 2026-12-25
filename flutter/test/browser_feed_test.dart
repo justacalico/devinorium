@@ -143,7 +143,7 @@ void main() {
     expect(feed.frame.frame, isNull);
   });
 
-  test('never sends anything back over the socket', () async {
+  test('parses tab metadata and keeps the active tab selected', () async {
     final channel = _FakeWebSocketChannel();
     final feed = BrowserFeedClient(
       uri: Uri.parse('ws://test/feed'),
@@ -152,11 +152,109 @@ void main() {
     addTearDown(feed.dispose);
 
     channel.remoteSink.add(
-      jsonEncode({'type': 'frame', 'url': 'u', 'title': 't', 'data': 'aGk='}),
+      jsonEncode({
+        'type': 'frame',
+        'url': 'https://example.com/second',
+        'title': 'Second',
+        'data': base64Encode([1]),
+        'active_tab_id': 'tab-2',
+        'tabs': [
+          {
+            'id': 'tab-1',
+            'url': 'https://example.com/first',
+            'title': 'First',
+            'favicon': 'https://example.com/favicon.ico',
+            'can_go_back': true,
+          },
+          {
+            'id': 'tab-2',
+            'url': 'https://example.com/second',
+            'title': 'Second',
+            'can_go_forward': true,
+            'loading': true,
+          },
+        ],
+      }),
     );
     await pumpEventQueue();
 
-    expect(channel.sentSink.sent, isEmpty);
+    expect(feed.frame.tabs, hasLength(2));
+    expect(feed.frame.activeTabId, 'tab-2');
+    expect(feed.frame.activeTab?.title, 'Second');
+    expect(feed.frame.activeTab?.canGoForward, isTrue);
+    expect(feed.frame.activeTab?.loading, isTrue);
+    expect(feed.frame.tabs.first.favicon, 'https://example.com/favicon.ico');
+  });
+
+  test('an explicit empty tab list replaces the previous tabs', () async {
+    final channel = _FakeWebSocketChannel();
+    final feed = BrowserFeedClient(
+      uri: Uri.parse('ws://test/feed'),
+      connector: (uri, {token}) => channel,
+    );
+    addTearDown(feed.dispose);
+
+    channel.remoteSink.add(
+      jsonEncode({
+        'type': 'frame',
+        'data': base64Encode([1]),
+        'active_tab_id': 'tab-1',
+        'tabs': [
+          {'id': 'tab-1', 'url': 'https://example.com', 'title': 'Example'},
+        ],
+      }),
+    );
+    channel.remoteSink.add(
+      jsonEncode({
+        'type': 'frame',
+        'data': '',
+        'active_tab_id': '',
+        'tabs': <Map<String, dynamic>>[],
+      }),
+    );
+    await pumpEventQueue();
+
+    expect(feed.frame.hasTabList, isTrue);
+    expect(feed.frame.tabs, isEmpty);
+    expect(feed.frame.activeTab, isNull);
+  });
+
+  test('sends browser controls over the socket', () async {
+    final channel = _FakeWebSocketChannel();
+    final feed = BrowserFeedClient(
+      uri: Uri.parse('ws://test/feed'),
+      connector: (uri, {token}) => channel,
+    );
+    addTearDown(feed.dispose);
+
+    feed.newTab('https://example.com');
+    feed.selectTab('tab-1');
+    feed.closeTab('tab-2');
+    feed.navigate('https://devinorium.example');
+    feed.back();
+    feed.forward();
+    feed.reload();
+    feed.stop();
+    feed.mouse(kind: 'down', x: 10, y: 20, button: 'left', clickCount: 1);
+    feed.key(kind: 'down', key: 'Enter', text: '');
+    await pumpEventQueue();
+
+    final sent = channel.sentSink.sent
+        .map((event) => jsonDecode(event as String) as Map<String, dynamic>)
+        .toList();
+    expect(sent, hasLength(10));
+    expect(sent[0]['action'], 'new_tab');
+    expect(sent[0]['url'], 'https://example.com');
+    expect(sent[1]['tab_id'], 'tab-1');
+    expect(sent[2]['action'], 'close_tab');
+    expect(sent[3]['action'], 'navigate');
+    expect(sent[4]['action'], 'back');
+    expect(sent[5]['action'], 'forward');
+    expect(sent[6]['action'], 'reload');
+    expect(sent[7]['action'], 'stop');
+    expect(sent[8]['x'], 10);
+    expect(sent[8]['y'], 20);
+    expect(sent[9]['key'], 'Enter');
   });
 
   test('socket close reconnects after a delay', () async {

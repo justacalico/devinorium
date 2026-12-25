@@ -2489,6 +2489,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get browserHide => 'Hide browser';
 
   @override
+  String get browserNewTab => 'New Tab';
+
+  @override
+  String get browserAddTab => 'New tab';
+
+  @override
+  String get browserCloseTab => 'Close tab';
+
+  @override
+  String get browserBack => 'Back';
+
+  @override
+  String get browserForward => 'Forward';
+
+  @override
+  String get browserReload => 'Reload';
+
+  @override
+  String get browserStop => 'Stop loading';
+
+  @override
+  String get browserAddressHint => 'Search or enter address';
+
+  @override
+  String get browserOpenExternal => 'Open in system browser';
+
+  @override
   String get panelLayout => 'Panel layout';
 
   @override

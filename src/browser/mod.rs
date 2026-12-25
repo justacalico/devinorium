@@ -12,9 +12,11 @@
 //! elements with stable `[ref=N]` handles.
 
 pub mod action;
+pub(crate) mod control;
 mod engine;
 pub mod feed;
 mod mcp;
+pub(crate) mod shared;
 mod tools;
 
 use std::path::PathBuf;
