@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1654,7 +1653,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noSearchResults => '未找到会话';
 
   @override
-  String get statusFilterAll => '全部状态';
+  String get statusFilterAll => '全部';
 
   @override
   String get threadStatusWorking => '进行中';
@@ -1670,6 +1669,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get threadStatusInput => '输入';
+
+  @override
+  String get threadSectionNow => '现在';
+
+  @override
+  String get threadSectionNeedsReview => '待审阅';
+
+  @override
+  String get threadSectionRecent => '最近';
+
+  @override
+  String get threadBranchUnassigned => '未分配';
 
   @override
   String showMoreThreads(int count) {

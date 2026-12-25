@@ -411,11 +411,19 @@ class _SidebarState extends State<Sidebar> {
                     _ProjectContext(project: model.contextProject!),
                   if (!isSettings) const _ModeSwitch(),
                   if (!projectThreadsOpen) const _ServerSwitcher(),
-                  if (!isSettings && !filesOpen && !gitOpen && !reviewOpen)
+                  if (!isSettings && !filesOpen && !gitOpen && !reviewOpen) ...[
                     _SearchField(
                       controller: _searchController,
                       focusNode: _searchFocus,
                     ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                      child: _StatusFilter(
+                        value: _statusFilter,
+                        onChanged: (f) => setState(() => _statusFilter = f),
+                      ),
+                    ),
+                  ],
                   Expanded(
                     child: isSettings
                         ? const _SettingsNav()
@@ -428,8 +436,6 @@ class _SidebarState extends State<Sidebar> {
                         : _ProjectThreadList(
                             searchQuery: _searchController.text,
                             statusFilter: _statusFilter,
-                            onStatusFilterChanged: (f) =>
-                                setState(() => _statusFilter = f),
                             openProjectId: model.browsingProjectId,
                             onOpenProject: _openProject,
                             onBack: _backToMain,
@@ -894,8 +900,13 @@ class _ProjectsHeader extends StatelessWidget {
 class _ThreadsHeader extends StatelessWidget {
   final int projectId;
   final String projectName;
+  final Widget? leading;
 
-  const _ThreadsHeader({required this.projectId, required this.projectName});
+  const _ThreadsHeader({
+    required this.projectId,
+    required this.projectName,
+    this.leading,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -904,9 +915,10 @@ class _ThreadsHeader extends StatelessWidget {
     final l = l10n(context);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 0, 8, 4),
+      padding: const EdgeInsets.fromLTRB(6, 0, 8, 4),
       child: Row(
         children: [
+          if (leading != null) ...[leading!, const SizedBox(width: 4)],
           Expanded(
             child: Text(
               l.threads.toUpperCase(),
@@ -950,20 +962,15 @@ class _ProjectBackButton extends StatelessWidget {
         key: const Key('sidebar_back'),
         onTap: onPressed,
         child: SizedBox(
-          height: 36,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(width: 10),
-              Icon(
-                Icons.arrow_back,
-                size: 18,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Text(l.back, style: theme.textTheme.bodyMedium),
-              const SizedBox(width: 12),
-            ],
+          width: 36,
+          height: 32,
+          child: Center(
+            child: Icon(
+              Icons.arrow_back,
+              size: 18,
+              color: theme.colorScheme.onSurfaceVariant,
+              semanticLabel: l.back,
+            ),
           ),
         ),
       ),

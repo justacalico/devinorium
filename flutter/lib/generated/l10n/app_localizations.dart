@@ -3107,7 +3107,7 @@ abstract class AppLocalizations {
   /// Default sidebar status filter showing every thread
   ///
   /// In en, this message translates to:
-  /// **'All statuses'**
+  /// **'All'**
   String get statusFilterAll;
 
   /// No description provided for @threadStatusWorking.
@@ -3139,6 +3139,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Input'**
   String get threadStatusInput;
+
+  /// No description provided for @threadSectionNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Now'**
+  String get threadSectionNow;
+
+  /// No description provided for @threadSectionNeedsReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs review'**
+  String get threadSectionNeedsReview;
+
+  /// No description provided for @threadSectionRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get threadSectionRecent;
+
+  /// No description provided for @threadBranchUnassigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Unassigned'**
+  String get threadBranchUnassigned;
 
   /// No description provided for @showMoreThreads.
   ///

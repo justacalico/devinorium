@@ -117,6 +117,95 @@ class _ProjectTile extends StatelessWidget {
   }
 }
 
+enum _SmartThreadSection { now, needsReview, recent }
+
+_SmartThreadSection _smartThreadSection(
+  AppState state,
+  Thread thread,
+  String? activeThreadId,
+) {
+  if (thread.id == activeThreadId) return _SmartThreadSection.now;
+  final tag = _threadTag(state, thread);
+  if (_matchesStatusFilter(tag, _ThreadStatusFilter.running)) {
+    return _SmartThreadSection.now;
+  }
+  if (thread.unread && (tag == 'done' || tag == 'failed' || tag == 'stopped')) {
+    return _SmartThreadSection.needsReview;
+  }
+  return _SmartThreadSection.recent;
+}
+
+String _smartThreadSectionLabel(
+  AppLocalizations l,
+  _SmartThreadSection section,
+) {
+  return switch (section) {
+    _SmartThreadSection.now => l.threadSectionNow,
+    _SmartThreadSection.needsReview => l.threadSectionNeedsReview,
+    _SmartThreadSection.recent => l.threadSectionRecent,
+  };
+}
+
+Color _smartThreadSectionColor(ThemeData theme, _SmartThreadSection section) {
+  return switch (section) {
+    _SmartThreadSection.now => threadStatusStyle(theme, 'running').color,
+    _SmartThreadSection.needsReview => threadStatusStyle(
+      theme,
+      'needs approval',
+    ).color,
+    _SmartThreadSection.recent => theme.colorScheme.onSurfaceVariant,
+  };
+}
+
+class _ThreadSectionHeader extends StatelessWidget {
+  final _SmartThreadSection section;
+  final int count;
+  final bool first;
+
+  const _ThreadSectionHeader({
+    required this.section,
+    required this.count,
+    this.first = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = _smartThreadSectionColor(theme, section);
+
+    return Padding(
+      key: Key('thread_section_${section.name}'),
+      padding: EdgeInsets.fromLTRB(4, first ? 2 : 10, 4, 5),
+      child: Row(
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            _smartThreadSectionLabel(l10n(context), section).toUpperCase(),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+            ),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            '$count',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ProjectThreadTree extends StatelessWidget {
   final Project project;
   final List<Thread> threads;
@@ -171,34 +260,56 @@ class _ThreadList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.read<AppState>();
+    final grouped = <_SmartThreadSection, List<Thread>>{
+      for (final section in _SmartThreadSection.values) section: [],
+    };
+    for (final thread in threads) {
+      grouped[_smartThreadSection(state, thread, activeThreadId)]!.add(thread);
+    }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ...threads.map(
-          (t) => _ThreadTile(
-            key: ValueKey(t.id),
-            thread: t,
-            isActive: activeThreadId == t.id,
-            onTap: () => onThreadTap(t.id),
-            onDelete: () => state.deleteThread(t.id),
-          ),
+    final children = <Widget>[];
+    var firstSection = true;
+    for (final section in _SmartThreadSection.values) {
+      final sectionThreads = grouped[section]!;
+      if (sectionThreads.isEmpty) continue;
+      children.add(
+        _ThreadSectionHeader(
+          section: section,
+          count: sectionThreads.length,
+          first: firstSection,
         ),
-        if (status.hasMore)
-          TextButton(
-            onPressed: status.isLoading
-                ? null
-                : () => state.loadMoreProjectThreads(project.id),
-            child: status.isLoading
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(l10n(context).loadMore),
+      );
+      firstSection = false;
+      for (final thread in sectionThreads) {
+        children.add(
+          _ThreadTile(
+            key: ValueKey(thread.id),
+            thread: thread,
+            isActive: activeThreadId == thread.id,
+            onTap: () => onThreadTap(thread.id),
+            onDelete: () => state.deleteThread(thread.id),
           ),
-      ],
-    );
+        );
+      }
+    }
+    if (status.hasMore) {
+      children.add(
+        TextButton(
+          onPressed: status.isLoading
+              ? null
+              : () => state.loadMoreProjectThreads(project.id),
+          child: status.isLoading
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(l10n(context).loadMore),
+        ),
+      );
+    }
+
+    return Column(mainAxisSize: MainAxisSize.min, children: children);
   }
 }
 
