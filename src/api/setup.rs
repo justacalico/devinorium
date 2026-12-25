@@ -3,6 +3,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put, Router};
 use axum::Json;
+use rand::RngCore;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{map_err_internal, ApiError};
@@ -13,12 +14,14 @@ use crate::AppState;
 
 const SETUP_COMPLETE_KEY: &str = "setup_complete";
 const BROWSER_BINARY_KEY: &str = "browser_binary";
+const OWNER_RECOVERY_FILE_NAME: &str = "owner-recovery-code";
 
 pub fn public_router() -> Router<AppState> {
     Router::new()
         .route("/api/setup", get(status))
         .route("/api/setup/status", get(status))
         .route("/api/setup/owner", post(create_owner))
+        .route("/api/setup/recover-owner", post(recover_owner))
 }
 
 pub fn protected_router() -> Router<AppState> {
@@ -39,10 +42,11 @@ pub struct SetupStatus {
     pub legacy_env_detected: bool,
     pub legacy_database_copied: bool,
     pub legacy_database_path: Option<String>,
+    pub owner_recovery_available: bool,
 }
 
 async fn setup_status(state: &AppState) -> anyhow::Result<SetupStatus> {
-    let users = state.db.count_users().await?;
+    let users = state.db.count_interactive_users().await?;
     let complete = state
         .db
         .get_server_setting(SETUP_COMPLETE_KEY)
@@ -74,6 +78,8 @@ async fn setup_status(state: &AppState) -> anyhow::Result<SetupStatus> {
         legacy_database_path: migration
             .and_then(|m| m.database_copied_from)
             .map(|p| p.display().to_string()),
+        owner_recovery_available: setup_required
+            && owner_recovery_path(&state.config).is_some_and(|p| p.is_file()),
     })
 }
 
@@ -108,7 +114,7 @@ async fn create_owner(
         )
             .into_response();
     }
-    match state.db.count_users().await {
+    match state.db.count_interactive_users().await {
         Ok(0) => {}
         Ok(_) => {
             return (
@@ -179,6 +185,172 @@ async fn create_owner(
         .into_response()
 }
 
+fn owner_recovery_path(config: &crate::config::Config) -> Option<std::path::PathBuf> {
+    config
+        .data_dir()
+        .map(|dir| dir.join(OWNER_RECOVERY_FILE_NAME))
+}
+
+/// Keep a one-time owner recovery code on disk while setup is incomplete.
+/// Only someone who can already read the server data directory can use it,
+/// which makes it suitable for repairing a migrated install without opening
+/// an unauthenticated remote account-creation path.
+pub async fn sync_owner_recovery_file(
+    db: &crate::db::Db,
+    config: &crate::config::Config,
+) -> anyhow::Result<()> {
+    let Some(path) = owner_recovery_path(config) else {
+        return Ok(());
+    };
+    let unmanaged = config.dev_mode || config.is_local_mode();
+    let complete = db.get_server_setting(SETUP_COMPLETE_KEY).await?.as_deref() == Some("1");
+    let needed = !unmanaged && (db.count_interactive_users().await? == 0 || !complete);
+    if !needed {
+        if path.exists() {
+            std::fs::remove_file(&path)?;
+        }
+        return Ok(());
+    }
+    if path.exists() {
+        return Ok(());
+    }
+    let mut bytes = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    std::fs::write(&path, hex::encode(bytes))?;
+    crate::config::private_file(&path);
+    Ok(())
+}
+
+fn remove_owner_recovery_file(config: &crate::config::Config) {
+    if let Some(path) = owner_recovery_path(config) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RecoverOwnerRequest {
+    pub username: Option<String>,
+    pub password: Option<String>,
+    pub recovery_code: Option<String>,
+}
+
+async fn recover_owner(
+    State(state): State<AppState>,
+    Json(req): Json<RecoverOwnerRequest>,
+) -> Response {
+    if state.config.dev_mode || state.config.is_local_mode() {
+        return (
+            StatusCode::CONFLICT,
+            Json(ApiError::new("setup is not required")),
+        )
+            .into_response();
+    }
+    match setup_status(&state).await {
+        Ok(status) if status.setup_required => {}
+        Ok(_) => {
+            return (
+                StatusCode::CONFLICT,
+                Json(ApiError::new("setup is already complete")),
+            )
+                .into_response()
+        }
+        Err(e) => return map_err_internal(e).into_response(),
+    }
+
+    let expected =
+        owner_recovery_path(&state.config).and_then(|path| std::fs::read_to_string(path).ok());
+    let supplied = req.recovery_code.as_deref().unwrap_or_default();
+    if expected
+        .as_deref()
+        .map(str::trim)
+        .is_none_or(|expected| !password::ct_eq(expected.as_bytes(), supplied.trim().as_bytes()))
+    {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(ApiError::new("invalid recovery code")),
+        )
+            .into_response();
+    }
+
+    let username = req.username.as_deref().map(str::trim).unwrap_or_default();
+    let password = req.password.as_deref().unwrap_or_default();
+    if !crate::api::accounts::is_valid_username(username) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new(
+                "username must be 3-32 characters and contain only alphanumeric, _, -, or .",
+            )),
+        )
+            .into_response();
+    }
+    if !password::is_valid(password) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new("password must be 12-1024 characters")),
+        )
+            .into_response();
+    }
+    let hash = match password::hash(password) {
+        Ok(hash) => hash,
+        Err(e) => return map_err_internal(e).into_response(),
+    };
+
+    let user = match state.db.get_user_by_username(username).await {
+        Ok(Some(existing)) => {
+            if let Err(e) = state.db.set_user_password(existing.id, hash).await {
+                return map_err_internal(e).into_response();
+            }
+            if !existing.is_owner {
+                if let Err(e) = state.db.set_user_owner(existing.id, true).await {
+                    return map_err_internal(e).into_response();
+                }
+            }
+            if let Err(e) = state.db.delete_user_sessions(existing.id).await {
+                return map_err_internal(e).into_response();
+            }
+            existing
+        }
+        Ok(None) => match state
+            .db
+            .create_user(NewUser {
+                username: username.to_string(),
+                password_hash: hash,
+                is_owner: true,
+            })
+            .await
+        {
+            Ok(user) => user,
+            Err(e) => return map_err_internal(e).into_response(),
+        },
+        Err(e) => return map_err_internal(e).into_response(),
+    };
+
+    let session = match state.db.create_session(user.id, 30, None, None).await {
+        Ok(session) => session,
+        Err(e) => return map_err_internal(e).into_response(),
+    };
+    remove_owner_recovery_file(&state.config);
+    let cookie = crate::auth::set_cookie(&session.token, state.config.secure_cookie);
+    let _ = state
+        .db
+        .audit(
+            Some(user.id),
+            "setup.owner_recovered",
+            &serde_json::json!({"username": username}),
+            None,
+        )
+        .await;
+    (
+        [(axum::http::header::SET_COOKIE, cookie)],
+        Json(CreateOwnerResponse {
+            ok: true,
+            username: username.to_string(),
+            token: session.token,
+        }),
+    )
+        .into_response()
+}
+
 #[derive(Debug, Deserialize)]
 pub struct CompleteSetupRequest {
     #[serde(default)]
@@ -203,6 +375,7 @@ async fn complete(
     if let Err(e) = state.db.set_server_setting(SETUP_COMPLETE_KEY, "1").await {
         return map_err_internal(e).into_response();
     }
+    remove_owner_recovery_file(&state.config);
     let _ = state
         .db
         .audit(

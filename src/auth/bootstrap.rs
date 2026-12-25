@@ -6,6 +6,7 @@
 
 use tracing::info;
 
+pub(crate) use crate::db::users::LOCAL_PASSWORD_SENTINEL;
 use crate::db::NewUser;
 
 use super::password;
@@ -14,16 +15,10 @@ use super::password;
 /// local mode (`DEVINORIUM_LOCAL_TOKEN`).
 pub const LOCAL_USERNAME: &str = "local";
 
-/// Password hash stored for the local-mode account. It is deliberately not a
-/// valid argon2 encoding, so `password::verify` always fails on it and
-/// interactive login is impossible. Also used to recognize accounts this
-/// code created.
-pub(crate) const LOCAL_PASSWORD_SENTINEL: &str = "!local-mode";
-
-/// If no users exist and a bootstrap password is configured, create the
-/// bootstrap user and mark them as owner. Idempotent.
+/// If no interactive users exist and a bootstrap password is configured,
+/// create the bootstrap user and mark them as owner. Idempotent.
 pub async fn run(db: &crate::db::Db, username: &str, password_str: &str) -> anyhow::Result<()> {
-    let count = db.count_users().await?;
+    let count = db.count_interactive_users().await?;
     if count > 0 {
         return Ok(());
     }

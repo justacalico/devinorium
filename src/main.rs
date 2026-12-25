@@ -88,6 +88,7 @@ async fn main() -> Result<()> {
         if cfg.is_local_mode() {
             auth::bootstrap::run_local(&database).await?;
         }
+        devinorium::api::setup::sync_owner_recovery_file(&database, &cfg).await?;
         if cfg.is_local_mode() {
             let (tx, rx) = tokio::sync::oneshot::channel();
             spawn_stdin_watchdog(tx);

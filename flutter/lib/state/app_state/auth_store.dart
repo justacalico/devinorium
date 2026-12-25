@@ -192,17 +192,24 @@ mixin AuthStore on AppStateBase {
     required String username,
     required String password,
     String? totp,
+    String? recoveryCode,
   }) async {
     _globalError = '';
     notifyListeners();
     try {
       // Login always targets the hub, never a selected satellite — the
       // proxied satellite has no user accounts to authenticate against.
-      final res = await hubApi.login(
-        username: username,
-        password: password,
-        totp: totp,
-      );
+      final res = recoveryCode == null
+          ? await hubApi.login(
+              username: username,
+              password: password,
+              totp: totp,
+            )
+          : await hubApi.recoverSetupOwner(
+              username: username,
+              password: password,
+              recoveryCode: recoveryCode,
+            );
       if (res.totpRequired) {
         final prompt = appL10n.totpPrompt;
         notifyListeners();

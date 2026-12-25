@@ -5,6 +5,7 @@ class SetupStatus {
   final bool legacyEnvDetected;
   final bool legacyDatabaseCopied;
   final String? legacyDatabasePath;
+  final bool ownerRecoveryAvailable;
 
   const SetupStatus({
     this.setupRequired = false,
@@ -13,6 +14,7 @@ class SetupStatus {
     this.legacyEnvDetected = false,
     this.legacyDatabaseCopied = false,
     this.legacyDatabasePath,
+    this.ownerRecoveryAvailable = false,
   });
 
   factory SetupStatus.fromJson(Map<String, dynamic> j) {
@@ -23,6 +25,7 @@ class SetupStatus {
       legacyEnvDetected: j['legacy_env_detected'] as bool? ?? false,
       legacyDatabaseCopied: j['legacy_database_copied'] as bool? ?? false,
       legacyDatabasePath: j['legacy_database_path'] as String?,
+      ownerRecoveryAvailable: j['owner_recovery_available'] as bool? ?? false,
     );
   }
 }

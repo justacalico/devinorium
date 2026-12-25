@@ -338,6 +338,36 @@ abstract class AppLocalizations {
   /// **'Optional — only if your account has 2FA enabled'**
   String get totpOptional;
 
+  /// No description provided for @recoverOwnerAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Recover owner access'**
+  String get recoverOwnerAccess;
+
+  /// No description provided for @ownerRecoveryCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner recovery code'**
+  String get ownerRecoveryCode;
+
+  /// No description provided for @ownerRecoveryCodeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the owner-recovery-code file in the server data directory.'**
+  String get ownerRecoveryCodeHelp;
+
+  /// No description provided for @resetPasswordAndSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset password and sign in'**
+  String get resetPasswordAndSignIn;
+
+  /// No description provided for @backToSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to sign in'**
+  String get backToSignIn;
+
   /// No description provided for @atLeast12Characters.
   ///
   /// In en, this message translates to:

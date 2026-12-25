@@ -1169,6 +1169,7 @@ dependencies = [
  "cipher 0.4.4",
  "constant_time_eq",
  "des 0.8.1",
+ "dotenvy",
  "futures",
  "futures-util",
  "hex",

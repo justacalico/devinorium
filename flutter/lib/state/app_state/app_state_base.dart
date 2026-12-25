@@ -891,6 +891,7 @@ abstract class AppStateBase extends ChangeNotifier {
     required String username,
     required String password,
     String? totp,
+    String? recoveryCode,
   });
   Future<void> switchServer(String serverId);
   Future<void> removeServer(String serverId);

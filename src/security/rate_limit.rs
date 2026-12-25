@@ -229,7 +229,7 @@ pub fn classify(req: &Request) -> EndpointClass {
     let has_auth = has_cookie || has_bearer;
 
     // Auth endpoints (public, no session required).
-    if path == "/api/auth/login" {
+    if path == "/api/auth/login" || path == "/api/setup/recover-owner" {
         return EndpointClass::AuthSensitive;
     }
     if path == "/api/auth/totp/verify" {
@@ -557,6 +557,16 @@ mod tests {
         let req = Request::builder()
             .method(Method::POST)
             .uri("/api/auth/login")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert!(matches!(classify(&req), EndpointClass::AuthSensitive));
+    }
+
+    #[test]
+    fn classify_owner_recovery_is_sensitive() {
+        let req = Request::builder()
+            .method(Method::POST)
+            .uri("/api/setup/recover-owner")
             .body(axum::body::Body::empty())
             .unwrap();
         assert!(matches!(classify(&req), EndpointClass::AuthSensitive));

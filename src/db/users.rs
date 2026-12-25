@@ -4,6 +4,10 @@ use sqlx::SqlitePool;
 
 use super::UserRow;
 
+/// Password hash stored for the bundled local-mode account. It is not a valid
+/// argon2 encoding, so interactive login against that row always fails.
+pub(crate) const LOCAL_PASSWORD_SENTINEL: &str = "!local-mode";
+
 pub struct NewUser {
     pub username: String,
     pub password_hash: String,
@@ -112,6 +116,19 @@ impl super::Db {
         let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
             .fetch_one(self.pool())
             .await?;
+        Ok(n)
+    }
+
+    /// Count accounts that can sign in interactively. The passwordless
+    /// bundled-local row is technical infrastructure, not an owner account.
+    pub async fn count_interactive_users(&self) -> anyhow::Result<i64> {
+        let (n,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM users
+             WHERE NOT (username = 'local' AND password_hash = ?)",
+        )
+        .bind(LOCAL_PASSWORD_SENTINEL)
+        .fetch_one(self.pool())
+        .await?;
         Ok(n)
     }
 
