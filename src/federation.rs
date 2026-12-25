@@ -4,6 +4,7 @@
 //! their `/api/node/*` surface through [`crate::node_client`]; a satellite
 //! is a stateless runner serving that surface (see [`crate::satellite`]).
 
+use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::Duration;
 
 /// A node counts as online while its last successful probe is this fresh.
@@ -91,6 +92,136 @@ fn plaintext_node_host(host: Option<&str>) -> bool {
             || !host.contains('.'))
 }
 
+/// One verified machine answer to an active LAN discovery probe.
+#[derive(Debug, Clone)]
+pub struct DiscoveredNode {
+    pub node_id: String,
+    pub name: String,
+    pub version: String,
+    pub port: u16,
+    pub identity_key: String,
+    pub address: std::net::IpAddr,
+    pub base_url: String,
+}
+
+fn discovery_answer(
+    answer: crate::node::DiscoveryResponse,
+    nonce: &str,
+    address: std::net::IpAddr,
+) -> Option<DiscoveredNode> {
+    if answer.protocol != crate::node::DISCOVERY_PROTOCOL || !answer.satellite {
+        return None;
+    }
+    if answer.node_id.is_empty()
+        || answer.node_id.len() > 128
+        || answer.name.len() > 128
+        || answer.port == 0
+    {
+        return None;
+    }
+    let message = crate::node::discovery_signature_message(nonce, &answer.node_id, answer.port);
+    if !crate::node::verify_identity_signature(&answer.identity_key, &message, &answer.signature) {
+        return None;
+    }
+    let host = match address {
+        std::net::IpAddr::V4(ip) => ip.to_string(),
+        std::net::IpAddr::V6(ip) => format!("[{ip}]"),
+    };
+    let base_url = clean_node_base_url(&format!("http://{host}:{}", answer.port))?;
+    Some(DiscoveredNode {
+        node_id: answer.node_id,
+        name: answer.name,
+        version: answer.version,
+        port: answer.port,
+        identity_key: answer.identity_key,
+        address,
+        base_url,
+    })
+}
+
+/// Choose the discovery answer that may replace a paired machine's address.
+/// The node id and identity key must both match, and a same-address answer
+/// is not a readdressing event.
+pub fn readdress_answer<'a>(
+    node_id: &str,
+    identity_key: &str,
+    base_url: &str,
+    answers: &'a [DiscoveredNode],
+) -> Option<&'a DiscoveredNode> {
+    if identity_key.is_empty() {
+        return None;
+    }
+    answers
+        .iter()
+        .find(|n| n.node_id == node_id && n.identity_key == identity_key && n.base_url != base_url)
+}
+
+/// Probe the LAN for satellites. This uses a small signed UDP exchange
+/// rather than mDNS so it works in the same binary on every desktop and
+/// server platform without a system service. Invalid signatures and
+/// non-satellite answers are ignored.
+pub async fn discover_nodes(timeout: Duration) -> Vec<DiscoveredNode> {
+    use tokio::net::UdpSocket;
+
+    let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await else {
+        return Vec::new();
+    };
+    if socket.set_broadcast(true).is_err() {
+        return Vec::new();
+    }
+    let nonce = uuid::Uuid::new_v4().simple().to_string();
+    let probe = crate::node::DiscoveryProbe {
+        protocol: crate::node::DISCOVERY_PROTOCOL.to_string(),
+        nonce: nonce.clone(),
+    };
+    let Ok(probe_bytes) = serde_json::to_vec(&probe) else {
+        return Vec::new();
+    };
+    let mut sent = false;
+    for target in [
+        SocketAddrV4::new(Ipv4Addr::BROADCAST, crate::node::DISCOVERY_PORT),
+        SocketAddrV4::new(Ipv4Addr::LOCALHOST, crate::node::DISCOVERY_PORT),
+    ] {
+        sent |= socket.send_to(&probe_bytes, target).await.is_ok();
+    }
+    if !sent {
+        return Vec::new();
+    }
+
+    let mut out: Vec<DiscoveredNode> = Vec::new();
+    let mut buf = vec![0u8; 4096];
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        let now = std::time::Instant::now();
+        if now >= deadline {
+            break;
+        }
+        let wait = deadline.saturating_duration_since(now);
+        let received = match tokio::time::timeout(wait, socket.recv_from(&mut buf)).await {
+            Ok(Ok(v)) => v,
+            _ => break,
+        };
+        let (len, peer) = received;
+        let Ok(answer) = serde_json::from_slice::<crate::node::DiscoveryResponse>(&buf[..len])
+        else {
+            continue;
+        };
+        if out.iter().any(|n| n.node_id == answer.node_id) {
+            continue;
+        }
+        if let Some(node) = discovery_answer(answer, &nonce, peer.ip()) {
+            out.push(node);
+        }
+    }
+    out
+}
+
+/// Scan for machines on the LAN. Kept as one call site so a cache or
+/// background listener can replace the active probe without changing the API.
+pub async fn discovered_nodes_or_scan() -> Vec<DiscoveredNode> {
+    discover_nodes(Duration::from_millis(900)).await
+}
+
 /// Build the HTTP client used for node calls. There is deliberately no
 /// overall timeout: run streams proxied through the hub stay open
 /// indefinitely. The connect timeout is enough to fail dead nodes quickly.
@@ -127,7 +258,76 @@ pub fn short_http_client() -> reqwest::Client {
 
 #[cfg(test)]
 mod tests {
-    use super::clean_node_base_url;
+    use super::{clean_node_base_url, discovery_answer};
+
+    #[test]
+    fn discovery_answer_requires_a_valid_identity_signature() {
+        let nonce = "nonce";
+        let (private, public) = crate::node::generate_identity_keypair().unwrap();
+        let signature = crate::node::sign_identity_message(
+            &private,
+            &crate::node::discovery_signature_message(nonce, "node-1", 7878),
+        )
+        .unwrap();
+        let answer = crate::node::DiscoveryResponse {
+            protocol: crate::node::DISCOVERY_PROTOCOL.into(),
+            satellite: true,
+            node_id: "node-1".into(),
+            name: "workstation".into(),
+            version: "1.0.0".into(),
+            port: 7878,
+            identity_key: public,
+            signature,
+        };
+        let peer = std::net::IpAddr::V4(std::net::Ipv4Addr::new(192, 168, 1, 20));
+        let node = discovery_answer(answer.clone(), nonce, peer).unwrap();
+        assert_eq!(node.base_url, "http://192.168.1.20:7878");
+        assert!(discovery_answer(answer.clone(), "other-nonce", peer).is_none());
+        let mut tampered = answer.clone();
+        tampered.port = 7879;
+        assert!(discovery_answer(tampered, nonce, peer).is_none());
+        let mut tampered = answer;
+        tampered.node_id = "node-2".into();
+        assert!(discovery_answer(tampered, nonce, peer).is_none());
+    }
+
+    #[test]
+    fn readdress_answer_requires_matching_identity_and_a_new_address() {
+        let answer = super::DiscoveredNode {
+            node_id: "node-1".into(),
+            name: "workstation".into(),
+            version: "1.0.0".into(),
+            port: 7878,
+            identity_key: "identity".into(),
+            address: std::net::IpAddr::V4(std::net::Ipv4Addr::new(192, 168, 1, 20)),
+            base_url: "http://192.168.1.20:7878".into(),
+        };
+        let answers = [answer];
+        assert!(super::readdress_answer(
+            "node-1",
+            "identity",
+            "http://192.168.1.10:7878",
+            &answers,
+        )
+        .is_some());
+        assert!(super::readdress_answer(
+            "node-1",
+            "other-identity",
+            "http://192.168.1.10:7878",
+            &answers,
+        )
+        .is_none());
+        assert!(super::readdress_answer(
+            "node-1",
+            "identity",
+            "http://192.168.1.20:7878",
+            &answers,
+        )
+        .is_none());
+        assert!(
+            super::readdress_answer("node-1", "", "http://192.168.1.10:7878", &answers,).is_none()
+        );
+    }
 
     #[test]
     fn clean_node_base_url_accepts_plain_origins() {

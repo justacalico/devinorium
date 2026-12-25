@@ -1,15 +1,16 @@
 //! Satellite mode: a stateless agent runner.
 //!
 //! Started with `--satellite`, the process has no database, no
-//! accounts and no UI. It prints a pairing code at startup; the owner types
-//! the satellite's URL and that code into a hub's node settings, and the
-//! hub receives a bearer token that owns the `/api/node/*` surface — agent
-//! runs, files, git, terminals and clones on this machine.
+//! accounts and no UI. It prints a six digit pairing code at startup, answers
+//! signed LAN discovery probes, and the hub receives a bearer token that owns
+//! the `/api/node/*` surface: agent runs, files, git, terminals and clones on
+//! this machine.
 //!
 //! The only state the satellite keeps is a small JSON file in
-//! `~/.devinorium/satellite-state.json` holding its node id and the hashes
-//! of issued tokens, so a restart does not break existing pairings. The
-//! pairing code itself rotates on every boot and is never persisted.
+//! `~/.devinorium/satellite-state.json` holding its node id, machine identity
+//! key and the hashes of issued tokens, so a restart does not break existing
+//! pairings. The pairing codes rotate while the machine stays unpaired and
+//! are never persisted.
 
 mod browser_feed;
 mod clone;
@@ -25,7 +26,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use axum::extract::{ConnectInfo, State};
+use axum::extract::{ConnectInfo, Query, State};
 use axum::http::StatusCode;
 use axum::middleware::{from_fn_with_state, Next};
 use axum::response::{IntoResponse, Response};
@@ -37,8 +38,10 @@ use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::node::{
-    generate_node_token, generate_pairing_code, hash_node_token, pairing_code_matches, NodeError,
-    NodeInfo, PairRequest, PairResponse,
+    generate_identity_keypair, generate_node_token, generate_numeric_pairing_code,
+    generate_pairing_code, hash_node_token, pairing_code_matches, sign_identity_message,
+    DiscoveryProbe, DiscoveryResponse, NodeError, NodeInfo, PairRequest, PairResponse,
+    DISCOVERY_PORT, DISCOVERY_PROTOCOL,
 };
 use crate::providers::{AskOutcome, PermissionOutcome};
 
@@ -53,6 +56,12 @@ pub enum PendingCallback {
     Ask(oneshot::Sender<AskOutcome>),
 }
 
+pub struct PairingState {
+    pub long_code: String,
+    pub short_code: String,
+    numeric_failures: u32,
+}
+
 /// Satellite-side shared state. Everything is in memory except the identity
 /// file; losing it only means re-pairing.
 pub struct SatelliteState {
@@ -65,9 +74,11 @@ pub struct SatelliteState {
     bind_host: String,
     bind_port: u16,
     bound_addr: std::sync::OnceLock<std::net::SocketAddr>,
-    /// This boot's pairing code, shown in the startup banner. Consumed by
-    /// the first successful pair; a new code needs a restart.
-    pub pairing_code: RwLock<String>,
+    /// Current pairing codes, shown in the startup banner and rotated while
+    /// the machine stays unpaired. Consumed by the first successful pair.
+    pub pairing: RwLock<PairingState>,
+    identity_private: String,
+    identity_public: String,
     pub node_id: String,
     /// SHA-256 hashes of issued node tokens.
     tokens: RwLock<std::collections::HashSet<String>>,
@@ -92,10 +103,12 @@ struct PairAttempts {
     locked_until: Option<Instant>,
 }
 
-/// Maximum failed pair attempts before a short lockout. The code space is
-/// huge (~60 bits); this exists so an exposed satellite cannot be sprayed
-/// at meaningful speed.
+/// Maximum failed pair attempts before a short lockout. The fallback code
+/// space is large and numeric wrong attempts also share a global budget;
+/// this exists so an exposed satellite cannot be sprayed at meaningful speed.
 const PAIR_MAX_FAILS: u32 = 10;
+const NUMERIC_PAIR_MAX_FAILS: u32 = 20;
+const PAIRING_CODE_TTL: Duration = Duration::from_secs(600);
 const PAIR_LOCKOUT: Duration = Duration::from_secs(60);
 const PAIR_ATTEMPTS_CAP: usize = 1024;
 
@@ -114,6 +127,10 @@ struct StateFile {
     node_id: String,
     #[serde(default)]
     tokens: Vec<String>,
+    #[serde(default)]
+    identity_pkcs8: String,
+    #[serde(default)]
+    identity_public: String,
 }
 
 impl SatelliteState {
@@ -134,11 +151,26 @@ impl SatelliteState {
                 std::collections::HashSet::new(),
             ),
         };
+        let saved_identity = saved.as_ref().and_then(|s| {
+            (!s.identity_pkcs8.is_empty() && !s.identity_public.is_empty())
+                .then(|| (s.identity_pkcs8.clone(), s.identity_public.clone()))
+        });
+        let mut identity_created = false;
+        let (identity_private, identity_public) = saved_identity.unwrap_or_else(|| {
+            identity_created = true;
+            generate_identity_keypair().expect("machine identity key generation")
+        });
         let state = Arc::new(Self {
             home_dir: cfg.home_dir.clone(),
             node_name: cfg.display_node_name(),
             max_body_bytes: cfg.max_body_bytes,
-            pairing_code: RwLock::new(generate_pairing_code()),
+            pairing: RwLock::new(PairingState {
+                long_code: generate_pairing_code(),
+                short_code: generate_numeric_pairing_code(),
+                numeric_failures: 0,
+            }),
+            identity_private,
+            identity_public,
             node_id,
             tokens: RwLock::new(tokens),
             bind_host: cfg.host.clone(),
@@ -155,7 +187,7 @@ impl SatelliteState {
             state_file,
             pair_attempts: Mutex::new(HashMap::new()),
         });
-        if saved.is_none() {
+        if saved.is_none() || identity_created {
             state.persist().await;
         }
         state
@@ -175,10 +207,18 @@ impl SatelliteState {
         let body = serde_json::json!({
             "node_id": self.node_id,
             "tokens": tokens,
+            "identity_pkcs8": self.identity_private,
+            "identity_public": self.identity_public,
         });
         let tmp = self.state_file.with_extension("json.tmp");
-        match tokio::fs::write(&tmp, body.to_string()).await {
-            Ok(()) => {
+        let mut options = tokio::fs::OpenOptions::new();
+        options.create(true).write(true).truncate(true);
+        #[cfg(unix)]
+        {
+            options.mode(0o600);
+        }
+        match options.open(&tmp).await {
+            Ok(mut file) => {
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;
@@ -186,7 +226,14 @@ impl SatelliteState {
                         tokio::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))
                             .await;
                 }
-                let _ = tokio::fs::rename(&tmp, &self.state_file).await;
+                use tokio::io::AsyncWriteExt;
+                match file.write_all(body.to_string().as_bytes()).await {
+                    Ok(()) => {
+                        drop(file);
+                        let _ = tokio::fs::rename(&tmp, &self.state_file).await;
+                    }
+                    Err(e) => tracing::warn!(error = %e, "failed to write satellite state file"),
+                }
             }
             Err(e) => tracing::warn!(error = %e, "failed to write satellite state file"),
         }
@@ -203,6 +250,47 @@ impl SatelliteState {
         self.tokens.write().await.insert(hash_node_token(&token));
         self.persist().await;
         token
+    }
+
+    /// Remove one issued hub credential and persist the smaller token set.
+    /// Revoking the final hub makes the machine unpaired again, so print a
+    /// fresh pairing code instead of requiring a satellite restart.
+    pub async fn revoke_token(&self, token: &str) {
+        let unpaired = {
+            let mut tokens = self.tokens.write().await;
+            tokens.remove(&hash_node_token(token));
+            tokens.is_empty()
+        };
+        self.persist().await;
+        if unpaired && self.reissue_pairing_codes().await {
+            let pairing = self.pairing.read().await;
+            print_new_pairing_codes(&pairing.short_code, &pairing.long_code);
+        }
+    }
+
+    async fn reissue_pairing_codes(&self) -> bool {
+        let mut pairing = self.pairing.write().await;
+        if !pairing.long_code.is_empty() || !pairing.short_code.is_empty() {
+            return false;
+        }
+        pairing.long_code = generate_pairing_code();
+        pairing.short_code = generate_numeric_pairing_code();
+        pairing.numeric_failures = 0;
+        true
+    }
+
+    async fn rotate_pairing_codes(&self) -> bool {
+        let mut pairing = self.pairing.write().await;
+        if pairing.long_code.is_empty() && pairing.short_code.is_empty() {
+            return false;
+        }
+        pairing.long_code = generate_pairing_code();
+        if pairing.numeric_failures < NUMERIC_PAIR_MAX_FAILS {
+            pairing.short_code = generate_numeric_pairing_code();
+        } else {
+            pairing.short_code.clear();
+        }
+        true
     }
 
     /// Record the address the listener actually bound.
@@ -343,6 +431,7 @@ pub fn build_app(state: Arc<SatelliteState>) -> Router {
         .merge(terminal::router())
         .merge(clone::router())
         .merge(browser_feed::router())
+        .route("/api/node/revoke", post(revoke))
         .route_layer(from_fn_with_state(state.clone(), node_auth))
         .route_layer(RequestBodyLimitLayer::new(state.max_body_bytes));
 
@@ -361,12 +450,32 @@ pub fn build_app(state: Arc<SatelliteState>) -> Router {
         .with_state(state)
 }
 
-async fn info(State(state): State<Arc<SatelliteState>>) -> impl IntoResponse {
+#[derive(Deserialize)]
+struct InfoQuery {
+    #[serde(default)]
+    nonce: String,
+}
+
+async fn info(
+    State(state): State<Arc<SatelliteState>>,
+    Query(query): Query<InfoQuery>,
+) -> impl IntoResponse {
+    let signature = if query.nonce.is_empty() || query.nonce.len() > 128 {
+        String::new()
+    } else {
+        sign_identity_message(
+            &state.identity_private,
+            &crate::node::info_signature_message(&query.nonce),
+        )
+        .unwrap_or_default()
+    };
     Json(NodeInfo {
         satellite: true,
         node_id: state.node_id.clone(),
         name: state.node_name.clone(),
         version: env!("CARGO_PKG_VERSION").to_string(),
+        identity_key: state.identity_public.clone(),
+        signature,
     })
 }
 
@@ -392,11 +501,22 @@ async fn pair(
             }
         }
     }
-
     // Verify and consume under one write lock: two concurrent pair calls
-    // must not both pass the check before either clears the code.
-    let mut issued_code = state.pairing_code.write().await;
-    if !pairing_code_matches(&issued_code, &req.code) {
+    // must not both pass the check before either clears the codes.
+    let mut pairing = state.pairing.write().await;
+    let normalized = crate::node::normalize_pairing_code(&req.code);
+    let numeric_shape = normalized.len() == 6 && normalized.chars().all(|c| c.is_ascii_digit());
+    let matches_short =
+        !pairing.short_code.is_empty() && pairing_code_matches(&pairing.short_code, &req.code);
+    let matches_long =
+        !pairing.long_code.is_empty() && pairing_code_matches(&pairing.long_code, &req.code);
+    if !matches_short && !matches_long && numeric_shape {
+        pairing.numeric_failures += 1;
+        if pairing.numeric_failures >= NUMERIC_PAIR_MAX_FAILS {
+            pairing.short_code.clear();
+        }
+    }
+    if !matches_short && !matches_long {
         let mut attempts = state.pair_attempts.lock().await;
         // Bound the map: a scanner could otherwise grow it one entry per
         // spoofed source address.
@@ -431,7 +551,7 @@ async fn pair(
             entry.locked_until = Some(Instant::now() + PAIR_LOCKOUT);
         }
         tracing::warn!(%ip, "rejected pairing attempt with wrong code");
-        if issued_code.is_empty() {
+        if pairing.long_code.is_empty() {
             return node_error(
                 StatusCode::GONE,
                 "consumed",
@@ -445,12 +565,22 @@ async fn pair(
         );
     }
 
-    // The printed code pairs exactly one hub; a second hub needs a fresh
-    // boot (and a fresh code).
-    issued_code.clear();
-    drop(issued_code);
+    // The printed codes pair exactly one hub. While the machine remains
+    // unpaired, the rotation task replaces them when they expire.
+    pairing.long_code.clear();
+    pairing.short_code.clear();
+    drop(pairing);
 
     let token = state.issue_token().await;
+    let signature = if req.nonce.is_empty() || req.nonce.len() > 128 {
+        String::new()
+    } else {
+        sign_identity_message(
+            &state.identity_private,
+            &crate::node::pairing_signature_message(&req.nonce),
+        )
+        .unwrap_or_default()
+    };
     tracing::info!(%ip, "hub paired with this satellite");
 
     Json(PairResponse {
@@ -458,8 +588,97 @@ async fn pair(
         name: state.node_name.clone(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         token,
+        identity_key: state.identity_public.clone(),
+        signature,
     })
     .into_response()
+}
+
+/// Revoke the calling hub's credential. The middleware has already verified
+/// it; extracting it again only identifies which hash to remove.
+async fn revoke(State(state): State<Arc<SatelliteState>>, req: axum::extract::Request) -> Response {
+    let Some(token) = crate::auth::session::extract_bearer_token(&req) else {
+        return node_error(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "invalid node token",
+        );
+    };
+    state.revoke_token(&token).await;
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// Answer active LAN discovery probes. Responses carry a signature over the
+/// probe nonce so hubs can safely readdress known machines after DHCP moves.
+fn spawn_discovery_responder(state: Arc<SatelliteState>) {
+    tokio::spawn(async move {
+        let bind = format!("0.0.0.0:{DISCOVERY_PORT}");
+        let socket = match tokio::net::UdpSocket::bind(&bind).await {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!(error = %e, "satellite LAN discovery unavailable");
+                return;
+            }
+        };
+        let mut buf = vec![0u8; 2048];
+        loop {
+            let Ok((len, peer)) = socket.recv_from(&mut buf).await else {
+                continue;
+            };
+            let Ok(probe) = serde_json::from_slice::<DiscoveryProbe>(&buf[..len]) else {
+                continue;
+            };
+            if probe.protocol != DISCOVERY_PROTOCOL
+                || probe.nonce.is_empty()
+                || probe.nonce.len() > 128
+            {
+                continue;
+            }
+            let port = state
+                .bound_addr
+                .get()
+                .map(|a| a.port())
+                .unwrap_or(state.bind_port);
+            let signature = sign_identity_message(
+                &state.identity_private,
+                &crate::node::discovery_signature_message(&probe.nonce, &state.node_id, port),
+            )
+            .unwrap_or_default();
+            let response = DiscoveryResponse {
+                protocol: DISCOVERY_PROTOCOL.to_string(),
+                satellite: true,
+                node_id: state.node_id.clone(),
+                name: state.node_name.clone(),
+                version: env!("CARGO_PKG_VERSION").to_string(),
+                port,
+                identity_key: state.identity_public.clone(),
+                signature,
+            };
+            if let Ok(body) = serde_json::to_vec(&response) {
+                let _ = socket.send_to(&body, peer).await;
+            }
+        }
+    });
+}
+
+fn print_new_pairing_codes(code: &str, fallback_code: &str) {
+    eprintln!();
+    eprintln!("New pairing code: {code}");
+    eprintln!("New fallback pairing code: {fallback_code}");
+    eprintln!();
+}
+
+fn spawn_pairing_rotation(state: Arc<SatelliteState>) {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(PAIRING_CODE_TTL).await;
+            if !state.rotate_pairing_codes().await {
+                continue;
+            }
+            let pairing = state.pairing.read().await;
+            print_new_pairing_codes(&pairing.short_code, &pairing.long_code);
+        }
+    });
 }
 
 /// Satellite entry point called from `main` in satellite mode.
@@ -471,16 +690,23 @@ pub async fn run(cfg: crate::config::Config) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     let addr = listener.local_addr()?;
     state.set_bound_addr(addr);
+    spawn_discovery_responder(state.clone());
+    spawn_pairing_rotation(state.clone());
 
-    let code = state.pairing_code.read().await.clone();
+    let pairing = state.pairing.read().await;
+    let code = pairing.short_code.clone();
+    let fallback_code = pairing.long_code.clone();
+    drop(pairing);
     let name = &state.node_name;
     eprintln!();
     eprintln!("Devinorium satellite ({name}) listening on {addr}");
     eprintln!();
-    eprintln!("  Pairing code: {code}");
+    eprintln!("  Pairing code: {code} (valid for 10 minutes)");
+    eprintln!("  Fallback pairing code: {fallback_code}");
     eprintln!();
-    eprintln!("  In your main instance go to Settings -> Nodes, enter");
-    eprintln!("  this server's URL and the code above, then pair.");
+    eprintln!(
+        "  In your main instance go to Settings -> Servers -> Machines and pair this computer."
+    );
     eprintln!();
     tracing::info!(%addr, "satellite ready; pair it from a hub");
 
@@ -511,7 +737,13 @@ mod tests {
             home_dir: dir.path().to_path_buf(),
             node_name: "test".into(),
             max_body_bytes: 1024,
-            pairing_code: RwLock::new(code.into()),
+            pairing: RwLock::new(PairingState {
+                long_code: code.into(),
+                short_code: "123456".into(),
+                numeric_failures: 0,
+            }),
+            identity_private: String::new(),
+            identity_public: String::new(),
             node_id: "node".into(),
             tokens: RwLock::new(std::collections::HashSet::new()),
             runs: Mutex::new(HashMap::new()),
@@ -534,8 +766,18 @@ mod tests {
         ConnectInfo(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 12345))
     }
 
+    fn addr_octet(octet: u8) -> ConnectInfo<SocketAddr> {
+        ConnectInfo(SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::new(127, 0, 0, octet)),
+            12345,
+        ))
+    }
+
     fn req(code: &str) -> Json<PairRequest> {
-        Json(PairRequest { code: code.into() })
+        Json(PairRequest {
+            code: code.into(),
+            nonce: String::new(),
+        })
     }
 
     #[tokio::test]
@@ -551,7 +793,8 @@ mod tests {
         let mut statuses = [a.status(), b.status()];
         statuses.sort();
         assert_eq!(statuses, [StatusCode::OK, StatusCode::GONE]);
-        assert!(state.pairing_code.read().await.is_empty());
+        assert!(state.pairing.read().await.long_code.is_empty());
+        assert!(state.pairing.read().await.short_code.is_empty());
     }
 
     #[tokio::test]
@@ -575,11 +818,82 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn revoking_the_last_token_reissues_pairing_codes() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state("AAAA-BBBB-CCCC", &dir);
+        let token = state.issue_token().await;
+        state.pairing.write().await.long_code.clear();
+        state.pairing.write().await.short_code.clear();
+        state.pairing.write().await.numeric_failures = NUMERIC_PAIR_MAX_FAILS;
+
+        state.revoke_token(&token).await;
+
+        assert!(!state.has_token(&token).await);
+        assert!(!state.pairing.read().await.long_code.is_empty());
+        assert!(!state.pairing.read().await.short_code.is_empty());
+        assert_eq!(state.pairing.read().await.numeric_failures, 0);
+    }
+
+    #[tokio::test]
+    async fn revoking_one_of_several_tokens_does_not_reissue_pairing_codes() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state("AAAA-BBBB-CCCC", &dir);
+        let first = state.issue_token().await;
+        let second = state.issue_token().await;
+        state.pairing.write().await.long_code.clear();
+        state.pairing.write().await.short_code.clear();
+
+        state.revoke_token(&first).await;
+
+        assert!(state.has_token(&second).await);
+        assert!(state.pairing.read().await.long_code.is_empty());
+        assert!(state.pairing.read().await.short_code.is_empty());
+    }
+
+    #[tokio::test]
+    async fn pairing_rotation_replaces_unconsumed_codes() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state("AAAA-BBBB-CCCC", &dir);
+        let old_long = state.pairing.read().await.long_code.clone();
+        let old_short = state.pairing.read().await.short_code.clone();
+
+        state.pairing.write().await.numeric_failures = 3;
+        assert!(state.rotate_pairing_codes().await);
+        assert_ne!(state.pairing.read().await.long_code, old_long);
+        assert_ne!(state.pairing.read().await.short_code, old_short);
+        assert_eq!(state.pairing.read().await.numeric_failures, 3);
+
+        state.pairing.write().await.numeric_failures = NUMERIC_PAIR_MAX_FAILS;
+        assert!(state.rotate_pairing_codes().await);
+        assert!(state.pairing.read().await.short_code.is_empty());
+
+        state.pairing.write().await.numeric_failures = 0;
+        state.pairing.write().await.long_code.clear();
+        state.pairing.write().await.short_code.clear();
+        assert!(!state.rotate_pairing_codes().await);
+    }
+
+    #[tokio::test]
+    async fn numeric_pairing_code_has_a_global_failure_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state("AAAA-BBBB-CCCC", &dir);
+        for octet in 1..=20 {
+            let res = pair(State(state.clone()), addr_octet(octet), req("000000")).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        }
+        assert!(state.pairing.read().await.short_code.is_empty());
+
+        let res = pair(State(state.clone()), addr_octet(21), req("123456")).await;
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(state.pairing.read().await.long_code, "AAAA-BBBB-CCCC");
+    }
+
+    #[tokio::test]
     async fn pair_with_wrong_code_returns_unauthorized() {
         let dir = tempfile::tempdir().unwrap();
         let state = state("AAAA-BBBB-CCCC", &dir);
         let res = pair(State(state.clone()), addr(), req("XXXX-YYYY-ZZZZ")).await;
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
-        assert_eq!(*state.pairing_code.read().await, "AAAA-BBBB-CCCC");
+        assert_eq!(state.pairing.read().await.long_code, "AAAA-BBBB-CCCC");
     }
 }

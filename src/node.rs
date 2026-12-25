@@ -20,6 +20,73 @@ use crate::providers::{AskRequest, MessagePart, PermissionRequest, UsageSnapshot
 /// Prefix every node endpoint lives under.
 pub const NODE_API_PREFIX: &str = "/api/node";
 
+/// UDP port satellites answer active LAN discovery probes on.
+pub const DISCOVERY_PORT: u16 = 47878;
+
+/// Active LAN discovery probe. The nonce is signed by the satellite so a
+/// hub can readdress a machine only when it proves possession of the
+/// private identity key paired earlier.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoveryProbe {
+    pub protocol: String,
+    pub nonce: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoveryResponse {
+    pub protocol: String,
+    pub satellite: bool,
+    pub node_id: String,
+    pub name: String,
+    pub version: String,
+    pub port: u16,
+    pub identity_key: String,
+    pub signature: String,
+}
+
+pub const DISCOVERY_PROTOCOL: &str = "devinorium-discovery-v1";
+
+pub fn discovery_signature_message(nonce: &str, node_id: &str, port: u16) -> String {
+    format!("devinorium-discovery-v1:{nonce}:{node_id}:{port}")
+}
+
+pub fn pairing_signature_message(nonce: &str) -> String {
+    format!("devinorium-pair-v1:{nonce}")
+}
+
+pub fn info_signature_message(nonce: &str) -> String {
+    format!("devinorium-info-v1:{nonce}")
+}
+
+fn version_parts(version: &str) -> Option<(u64, u64)> {
+    let core = version
+        .trim()
+        .trim_start_matches('v')
+        .split(['-', '+'])
+        .next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    Some((major, minor))
+}
+
+/// Whether two application versions are expected to share the node wire
+/// protocol. During 0.x releases minor versions may change the protocol;
+/// after 1.0 the major version is the compatibility boundary.
+pub fn versions_compatible(hub: &str, node: &str) -> bool {
+    let Some((hub_major, hub_minor)) = version_parts(hub) else {
+        return false;
+    };
+    let Some((node_major, node_minor)) = version_parts(node) else {
+        return false;
+    };
+    if hub_major == 0 || node_major == 0 {
+        hub_major == node_major && hub_minor == node_minor
+    } else {
+        hub_major == node_major
+    }
+}
+
 /// `GET /api/node/info` response. Unauthenticated: it only exposes the
 /// node's display name, id and version, which a hub needs anyway to decide
 /// it is talking to a satellite before sending the pairing code.
@@ -29,6 +96,10 @@ pub struct NodeInfo {
     pub node_id: String,
     pub name: String,
     pub version: String,
+    #[serde(default)]
+    pub identity_key: String,
+    #[serde(default)]
+    pub signature: String,
 }
 
 /// `POST /api/node/pair` request. `code` is the code the satellite printed
@@ -37,6 +108,8 @@ pub struct NodeInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PairRequest {
     pub code: String,
+    #[serde(default)]
+    pub nonce: String,
 }
 
 /// `POST /api/node/pair` response. `token` is the bearer credential the hub
@@ -48,6 +121,10 @@ pub struct PairResponse {
     pub name: String,
     pub version: String,
     pub token: String,
+    #[serde(default)]
+    pub identity_key: String,
+    #[serde(default)]
+    pub signature: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -317,6 +394,46 @@ pub struct SkillListRequest {
     pub working_dir: PathBuf,
 }
 
+/// Generate the primary six digit pairing code. It is a convenience
+/// credential for people and computer-use agents; satellites cap numeric
+/// wrong attempts globally so the small code space cannot be sprayed.
+pub fn generate_numeric_pairing_code() -> String {
+    use rand::Rng;
+    format!("{:06}", rand::thread_rng().gen_range(0..1_000_000))
+}
+
+/// Generate a persistent Ed25519 machine identity keypair. Returns the
+/// PKCS#8 private key and public key, both lowercase hex.
+pub fn generate_identity_keypair() -> Option<(String, String)> {
+    let rng = ring::rand::SystemRandom::new();
+    let pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).ok()?;
+    let key = ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).ok()?;
+    Some((
+        hex::encode(pkcs8.as_ref()),
+        hex::encode(ring::signature::KeyPair::public_key(&key).as_ref()),
+    ))
+}
+
+/// Sign a pairing or discovery message with a hex-encoded PKCS#8 private key.
+pub fn sign_identity_message(pkcs8_hex: &str, message: &str) -> Option<String> {
+    let bytes = hex::decode(pkcs8_hex).ok()?;
+    let key = ring::signature::Ed25519KeyPair::from_pkcs8(&bytes).ok()?;
+    Some(hex::encode(key.sign(message.as_bytes()).as_ref()))
+}
+
+/// Verify an identity signature against a hex-encoded Ed25519 public key.
+pub fn verify_identity_signature(public_key_hex: &str, message: &str, signature_hex: &str) -> bool {
+    let Ok(public) = hex::decode(public_key_hex) else {
+        return false;
+    };
+    let Ok(signature) = hex::decode(signature_hex) else {
+        return false;
+    };
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, public)
+        .verify(message.as_bytes(), &signature)
+        .is_ok()
+}
+
 /// Pairing code alphabet: unambiguous characters only (no 0/O, 1/I/L).
 const CODE_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
@@ -381,6 +498,34 @@ mod tests {
         assert!(pairing_code_matches(&code, &typed));
         assert!(!pairing_code_matches(&code, "AAAA-AAAA-AAAA"));
         assert!(!pairing_code_matches(&code, ""));
+    }
+
+    #[test]
+    fn numeric_pairing_code_format() {
+        let code = generate_numeric_pairing_code();
+        assert_eq!(code.len(), 6);
+        assert!(code.chars().all(|c| c.is_ascii_digit()));
+        assert!(pairing_code_matches(&code, &code));
+    }
+
+    #[test]
+    fn identity_signatures_verify() {
+        let (private, public) = generate_identity_keypair().unwrap();
+        let message = pairing_signature_message("nonce");
+        let signature = sign_identity_message(&private, &message).unwrap();
+        assert!(verify_identity_signature(&public, &message, &signature));
+        assert!(!verify_identity_signature(&public, "other", &signature));
+        assert!(!verify_identity_signature(&public, &message, "00"));
+    }
+
+    #[test]
+    fn versions_compatible_follows_the_protocol_boundary() {
+        assert!(versions_compatible("0.136.0", "0.136.1"));
+        assert!(versions_compatible("0.136.0+dirty", "v0.136.2"));
+        assert!(!versions_compatible("0.136.0", "0.135.9"));
+        assert!(versions_compatible("1.2.0", "1.9.0"));
+        assert!(!versions_compatible("1.2.0", "2.0.0"));
+        assert!(!versions_compatible("dev", "1.2.0"));
     }
 
     #[test]
