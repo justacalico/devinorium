@@ -37,12 +37,17 @@ Map<String, dynamic> _nodesJson(List<Map<String, dynamic>> nodes) => {
   'nodes': nodes,
 };
 
-Map<String, dynamic> _node(String id, {bool online = true}) => {
+Map<String, dynamic> _node(
+  String id, {
+  bool online = true,
+  bool compatible = true,
+}) => {
   'id': id,
   'name': 'node-$id',
   'base_url': 'http://10.0.0.$id:7878',
   'version': '1.0.0',
   'online': online,
+  'compatible': compatible,
   'last_seen_at': DateTime.now().toUtc().toIso8601String(),
 };
 
@@ -54,6 +59,7 @@ class _HubMock {
   int? nodesStatus;
   bool ownerUser = true;
   Map<String, dynamic>? pairResponse;
+  List<Map<String, dynamic>> discovered = [];
   int pairStatus = 201;
   String? pairBody;
 
@@ -65,6 +71,9 @@ class _HubMock {
     final path = req.url.path;
     if (path.endsWith('/api/auth/me')) {
       return _json(200, {..._userJson, 'is_owner': ownerUser});
+    }
+    if (path == '/api/federation/discovered') {
+      return _json(200, discovered);
     }
     if (path == '/api/federation/nodes') {
       final status = nodesStatus;
@@ -203,7 +212,7 @@ void main() {
 
       final error = await state.pairFederationNode(
         url: 'http://10.0.0.9:7878',
-        code: 'ABCD-EFGH-IJKL-MNOP',
+        code: 'ABCD-EFGH-IJKL',
         name: 'workstation',
       );
 
@@ -300,6 +309,22 @@ void main() {
         'name': 'x',
       });
     });
+
+    test('discoveredMachines parses the scan response', () async {
+      client.listResponses['/api/federation/discovered'] = [
+        {
+          'node_id': 'n1',
+          'name': 'workstation',
+          'version': '1.0.0',
+          'url': 'http://192.168.1.20:7878',
+          'paired': false,
+        },
+      ];
+      final machines = await api.discoveredMachines();
+      expect(machines.single.nodeId, 'n1');
+      expect(machines.single.name, 'workstation');
+      expect(machines.single.url, 'http://192.168.1.20:7878');
+    });
   });
 
   group('nodes settings card', () {
@@ -345,7 +370,52 @@ void main() {
       expect(find.text('node-b'), findsOneWidget);
       expect(find.text('online'), findsWidgets);
       expect(find.text('offline'), findsWidgets);
-      expect(find.text('Pair a machine'), findsWidgets);
+      expect(find.text('Pair machine'), findsWidgets);
+    });
+
+    testWidgets('nodes settings card warns when a machine version differs', (
+      tester,
+    ) async {
+      final mock = _HubMock()..nodes = [_node('old', compatible: false)];
+      await pumpSection(tester, mock);
+
+      expect(
+        find.text('Update recommended: this machine runs a different version.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('pair dialog pairs a discovered machine with a short code', (
+      tester,
+    ) async {
+      final mock = _HubMock()
+        ..pairResponse = _node('paired')
+        ..discovered = [
+          {
+            'node_id': 'n1',
+            'name': 'workstation',
+            'version': '1.0.0',
+            'url': 'http://192.168.1.20:7878',
+            'paired': false,
+          },
+        ];
+      await pumpSection(tester, mock);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('node_pair_button')).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('node_pair_button')).first);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('discovered_machine_n1')), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('pair_code')), '123456');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('pair_submit')));
+      await tester.pumpAndSettle();
+
+      expect(mock.pairBody, contains('http://192.168.1.20:7878'));
+      expect(mock.pairBody, contains('123456'));
     });
 
     testWidgets('pair dialog calls the pair endpoint', (tester) async {
@@ -365,7 +435,7 @@ void main() {
       );
       await tester.enterText(
         find.byKey(const Key('pair_code')),
-        'ABCD-EFGH-IJKL-MNOP',
+        'ABCD-EFGH-IJKL',
       );
       await tester.pump();
       await tester.tap(find.byKey(const Key('pair_submit')));
@@ -394,7 +464,7 @@ void main() {
       );
       await tester.enterText(
         find.byKey(const Key('pair_code')),
-        'ABCD-EFGH-IJKL-MNOP',
+        'ABCD-EFGH-IJKL',
       );
       await tester.pump();
       await tester.tap(find.byKey(const Key('pair_submit')));
@@ -430,7 +500,7 @@ void main() {
       final mock = _HubMock();
       await pumpSection(tester, mock, owner: false);
 
-      expect(find.text('Pair a machine'), findsNothing);
+      expect(find.text('Pair machine'), findsNothing);
       expect(find.byKey(const Key('node_pair_button')), findsNothing);
     });
   });
@@ -440,6 +510,7 @@ void main() {
 class _RecordedClient implements BaseApiClient {
   final calls = <String>[];
   final bodies = <Map<String, dynamic>>[];
+  final listResponses = <String, List<Map<String, dynamic>>>{};
 
   @override
   void close() {}
@@ -500,7 +571,7 @@ class _RecordedClient implements BaseApiClient {
   @override
   Future<List<Map<String, dynamic>>> getList(String path) async {
     calls.add(path);
-    return [];
+    return listResponses[path] ?? [];
   }
 
   @override

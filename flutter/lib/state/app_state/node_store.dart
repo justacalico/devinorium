@@ -80,6 +80,16 @@ mixin NodeStore on AppStateBase {
     }
   }
 
+  /// Scan the LAN around the active hub for machines available to pair.
+  @override
+  Future<List<DiscoveredMachine>> discoverFederationMachines() async {
+    try {
+      return await hubApi.discoveredMachines();
+    } on ApiException catch (e) {
+      throw StateError(e.message);
+    }
+  }
+
   /// Pair a satellite against the active hub with its printed pairing
   /// code, then refresh the list. Returns an error string on failure.
   @override

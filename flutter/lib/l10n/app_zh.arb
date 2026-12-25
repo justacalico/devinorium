@@ -1032,11 +1032,11 @@
       }
     }
   },
-  "federationNodes": "节点",
+  "federationNodes": "机器",
   "@federationNodes": {
     "description": "Federation satellites section title in settings"
   },
-  "federationNodesHint": "与此服务器配对的卫星机器。在节点上创建的项目会在该机器上运行代理、文件、Git 和终端。",
+  "federationNodesHint": "与此服务器配对的机器。在机器上创建的项目会在该机器上运行代理、文件、Git 和终端。",
   "@federationNodesHint": {
     "description": "与此服务器配对的卫星机器。在节点上创建的项目会在该机器上运行代理、文件、Git 和终端。"
   },
@@ -1052,11 +1052,19 @@
   "@nodeOffline": {
     "description": "Badge for a federation node whose heartbeat has lapsed"
   },
-  "removeNode": "移除节点",
+  "nodeOfflineHint": "请检查机器是否处于唤醒状态，以及 Devinorium 是否正在运行。",
+  "@nodeOfflineHint": {
+    "description": "Actionable hint shown for an offline paired machine"
+  },
+  "nodeUpdateRecommended": "建议更新：这台机器运行的是不同版本。",
+  "@nodeUpdateRecommended": {
+    "description": "Actionable hint shown when a paired machine has an incompatible version"
+  },
+  "removeNode": "移除机器",
   "@removeNode": {
     "description": "Button to deregister a federation satellite"
   },
-  "removeNodeConfirm": "移除“{name}”？该节点上的项目将停止工作，直到重新配对。",
+  "removeNodeConfirm": "移除“{name}”？该机器上的项目将停止工作，直到重新配对。",
   "@removeNodeConfirm": {
     "description": "Confirmation before deregistering a federation satellite",
     "placeholders": {
@@ -1105,7 +1113,7 @@
   "@tailscaleUnreachable": {
     "description": "端点无响应时显示的标记"
   },
-  "machines": "机器",
+  "machines": "受控机器",
   "@machines": {
     "description": "Machines section title under server settings"
   },
@@ -1851,11 +1859,11 @@
   "@pairNodeTitle": {
     "description": "配对机器"
   },
-  "pairNodeHint": "以 --satellite 启动的 Devinorium 服务器会在启动时打印配对码。在此输入它的地址和配对码。",
+  "pairNodeHint": "选择附近发现的机器，然后输入机器上显示的 6 位配对码。较长的备用配对码也可以使用。网络外的机器可以使用手动配对。",
   "@pairNodeHint": {
     "description": "说明配对码来自哪里"
   },
-  "nodeUrl": "服务器地址",
+  "nodeUrl": "机器地址",
   "@nodeUrl": {
     "description": "服务器地址"
   },
@@ -1871,9 +1879,33 @@
   "@pair": {
     "description": "配对"
   },
-  "nodePairFieldsRequired": "需要填写地址和配对码",
+  "nodePairFieldsRequired": "请选择机器并输入配对码",
   "@nodePairFieldsRequired": {
     "description": "需要填写地址和配对码"
+  },
+  "machinesNearby": "附近的机器",
+  "@machinesNearby": {
+    "description": "Label for machines found by local network discovery"
+  },
+  "scanningMachines": "正在查找机器...",
+  "@scanningMachines": {
+    "description": "Shown while scanning the local network for machines"
+  },
+  "noMachinesFound": "附近没有找到未配对的机器。",
+  "@noMachinesFound": {
+    "description": "Shown when local machine discovery finds nothing new"
+  },
+  "machineAlreadyPaired": "已配对",
+  "@machineAlreadyPaired": {
+    "description": "Label for a discovered machine that is already paired"
+  },
+  "advancedPairing": "高级手动配对",
+  "@advancedPairing": {
+    "description": "Disclosure control for entering a machine address manually"
+  },
+  "machineDiscoveryFailed": "机器发现失败。",
+  "@machineDiscoveryFailed": {
+    "description": "Shown when local machine discovery cannot complete"
   },
   "projectTargetMachine": "机器",
   "@projectTargetMachine": {

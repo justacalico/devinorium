@@ -1737,11 +1737,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get federationNodes => '节点';
+  String get federationNodes => '机器';
 
   @override
   String get federationNodesHint =>
-      '与此服务器配对的卫星机器。在节点上创建的项目会在该机器上运行代理、文件、Git 和终端。';
+      '与此服务器配对的机器。在机器上创建的项目会在该机器上运行代理、文件、Git 和终端。';
 
   @override
   String get noNodesRegistered => '尚未配对任何机器';
@@ -1753,11 +1753,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nodeOffline => '离线';
 
   @override
-  String get removeNode => '移除节点';
+  String get nodeOfflineHint => '请检查机器是否处于唤醒状态，以及 Devinorium 是否正在运行。';
+
+  @override
+  String get nodeUpdateRecommended => '建议更新：这台机器运行的是不同版本。';
+
+  @override
+  String get removeNode => '移除机器';
 
   @override
   String removeNodeConfirm(String name) {
-    return '移除“$name”？该节点上的项目将停止工作，直到重新配对。';
+    return '移除“$name”？该机器上的项目将停止工作，直到重新配对。';
   }
 
   @override
@@ -1794,7 +1800,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tailscaleUnreachable => '不可达';
 
   @override
-  String get machines => '机器';
+  String get machines => '受控机器';
 
   @override
   String get machinesHint =>
@@ -2354,10 +2360,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pairNodeHint =>
-      '以 --satellite 启动的 Devinorium 服务器会在启动时打印配对码。在此输入它的地址和配对码。';
+      '选择附近发现的机器，然后输入机器上显示的 6 位配对码。较长的备用配对码也可以使用。网络外的机器可以使用手动配对。';
 
   @override
-  String get nodeUrl => '服务器地址';
+  String get nodeUrl => '机器地址';
 
   @override
   String get pairingCode => '配对码';
@@ -2369,7 +2375,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pair => '配对';
 
   @override
-  String get nodePairFieldsRequired => '需要填写地址和配对码';
+  String get nodePairFieldsRequired => '请选择机器并输入配对码';
+
+  @override
+  String get machinesNearby => '附近的机器';
+
+  @override
+  String get scanningMachines => '正在查找机器...';
+
+  @override
+  String get noMachinesFound => '附近没有找到未配对的机器。';
+
+  @override
+  String get machineAlreadyPaired => '已配对';
+
+  @override
+  String get advancedPairing => '高级手动配对';
+
+  @override
+  String get machineDiscoveryFailed => '机器发现失败。';
 
   @override
   String get projectTargetMachine => '机器';

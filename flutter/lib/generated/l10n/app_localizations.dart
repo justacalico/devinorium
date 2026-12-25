@@ -3263,13 +3263,13 @@ abstract class AppLocalizations {
   /// Federation satellites section title in settings
   ///
   /// In en, this message translates to:
-  /// **'Nodes'**
+  /// **'Machines'**
   String get federationNodes;
 
   /// Hint text under the nodes section title
   ///
   /// In en, this message translates to:
-  /// **'Satellite machines paired with this server. Projects created on a node run their agents, files, git and terminals on that machine.'**
+  /// **'Machines paired with this server. Projects created on a machine run their agents, files, git and terminals there.'**
   String get federationNodesHint;
 
   /// No machines paired yet.
@@ -3290,16 +3290,28 @@ abstract class AppLocalizations {
   /// **'offline'**
   String get nodeOffline;
 
+  /// Actionable hint shown for an offline paired machine
+  ///
+  /// In en, this message translates to:
+  /// **'Check that the machine is awake and Devinorium is running.'**
+  String get nodeOfflineHint;
+
+  /// Actionable hint shown when a paired machine has an incompatible version
+  ///
+  /// In en, this message translates to:
+  /// **'Update recommended: this machine runs a different version.'**
+  String get nodeUpdateRecommended;
+
   /// Button to deregister a federation satellite
   ///
   /// In en, this message translates to:
-  /// **'Remove node'**
+  /// **'Remove machine'**
   String get removeNode;
 
   /// Confirmation before deregistering a federation satellite
   ///
   /// In en, this message translates to:
-  /// **'Remove \"{name}\"? Projects on this node will stop working until it is paired again.'**
+  /// **'Remove \"{name}\"? Projects on this machine will stop working until it is paired again.'**
   String removeNodeConfirm(String name);
 
   /// Help text in the Tailscale settings card
@@ -3365,7 +3377,7 @@ abstract class AppLocalizations {
   /// Machines section title under server settings
   ///
   /// In en, this message translates to:
-  /// **'Machines'**
+  /// **'Controlled machines'**
   String get machines;
 
   /// Description under the Machines settings title
@@ -4325,25 +4337,25 @@ abstract class AppLocalizations {
   /// Pair a machine
   ///
   /// In en, this message translates to:
-  /// **'Pair a machine'**
+  /// **'Pair machine'**
   String get pairNode;
 
   /// Pair a machine
   ///
   /// In en, this message translates to:
-  /// **'Pair a machine'**
+  /// **'Pair machine'**
   String get pairNodeTitle;
 
   /// Explains where the pairing code comes from
   ///
   /// In en, this message translates to:
-  /// **'A Devinorium server started with --satellite prints a pairing code on startup. Enter its address and code here.'**
+  /// **'Select a nearby machine and enter the 6 digit code shown on it. The longer fallback code also works. Manual pairing is available for machines outside this network.'**
   String get pairNodeHint;
 
   /// Server URL
   ///
   /// In en, this message translates to:
-  /// **'Server URL'**
+  /// **'Machine URL'**
   String get nodeUrl;
 
   /// Pairing code
@@ -4367,8 +4379,44 @@ abstract class AppLocalizations {
   /// URL and pairing code are required.
   ///
   /// In en, this message translates to:
-  /// **'URL and pairing code are required.'**
+  /// **'Choose a machine and enter its pairing code.'**
   String get nodePairFieldsRequired;
+
+  /// Label for machines found by local network discovery
+  ///
+  /// In en, this message translates to:
+  /// **'Machines nearby'**
+  String get machinesNearby;
+
+  /// Shown while scanning the local network for machines
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for machines...'**
+  String get scanningMachines;
+
+  /// Shown when local machine discovery finds nothing new
+  ///
+  /// In en, this message translates to:
+  /// **'No unpaired machines found nearby.'**
+  String get noMachinesFound;
+
+  /// Label for a discovered machine that is already paired
+  ///
+  /// In en, this message translates to:
+  /// **'Already paired'**
+  String get machineAlreadyPaired;
+
+  /// Disclosure control for entering a machine address manually
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced manual pairing'**
+  String get advancedPairing;
+
+  /// Shown when local machine discovery cannot complete
+  ///
+  /// In en, this message translates to:
+  /// **'Machine discovery failed.'**
+  String get machineDiscoveryFailed;
 
   /// Label for the dropdown choosing which machine a project lives on
   ///

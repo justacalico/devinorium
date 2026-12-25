@@ -9,6 +9,7 @@ class FederationNode {
   final String baseUrl;
   final String version;
   final bool online;
+  final bool compatible;
   final String lastSeenAt;
 
   FederationNode({
@@ -17,6 +18,7 @@ class FederationNode {
     this.baseUrl = '',
     this.version = '',
     this.online = false,
+    this.compatible = true,
     this.lastSeenAt = '',
   });
 
@@ -26,6 +28,7 @@ class FederationNode {
     baseUrl: j['base_url'] as String? ?? '',
     version: j['version'] as String? ?? '',
     online: j['online'] as bool? ?? false,
+    compatible: j['compatible'] as bool? ?? true,
     lastSeenAt: j['last_seen_at'] as String? ?? '',
   );
 
@@ -38,11 +41,12 @@ class FederationNode {
           baseUrl == other.baseUrl &&
           version == other.version &&
           online == other.online &&
+          compatible == other.compatible &&
           lastSeenAt == other.lastSeenAt);
 
   @override
   int get hashCode =>
-      Object.hash(id, name, baseUrl, version, online, lastSeenAt);
+      Object.hash(id, name, baseUrl, version, online, compatible, lastSeenAt);
 }
 
 /// Response of `GET /api/federation/nodes`: the hub itself plus the
@@ -73,4 +77,31 @@ class FederationNodesResponse {
       ],
     );
   }
+}
+
+/// A machine found by the hub's active LAN scan. Discovery only exposes
+/// pairing-neutral identity and connection hints; no credentials cross it.
+class DiscoveredMachine {
+  final String nodeId;
+  final String name;
+  final String version;
+  final String url;
+  final bool paired;
+
+  DiscoveredMachine({
+    required this.nodeId,
+    required this.name,
+    required this.version,
+    required this.url,
+    this.paired = false,
+  });
+
+  factory DiscoveredMachine.fromJson(Map<String, dynamic> j) =>
+      DiscoveredMachine(
+        nodeId: j['node_id'] as String? ?? '',
+        name: j['name'] as String? ?? '',
+        version: j['version'] as String? ?? '',
+        url: j['url'] as String? ?? '',
+        paired: j['paired'] as bool? ?? false,
+      );
 }

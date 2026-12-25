@@ -1101,11 +1101,11 @@
       }
     }
   },
-  "federationNodes": "Nodes",
+  "federationNodes": "Machines",
   "@federationNodes": {
     "description": "Federation satellites section title in settings"
   },
-  "federationNodesHint": "Satellite machines paired with this server. Projects created on a node run their agents, files, git and terminals on that machine.",
+  "federationNodesHint": "Machines paired with this server. Projects created on a machine run their agents, files, git and terminals there.",
   "@federationNodesHint": {
     "description": "Hint text under the nodes section title"
   },
@@ -1121,11 +1121,19 @@
   "@nodeOffline": {
     "description": "Badge for a federation node whose heartbeat has lapsed"
   },
-  "removeNode": "Remove node",
+  "nodeOfflineHint": "Check that the machine is awake and Devinorium is running.",
+  "@nodeOfflineHint": {
+    "description": "Actionable hint shown for an offline paired machine"
+  },
+  "nodeUpdateRecommended": "Update recommended: this machine runs a different version.",
+  "@nodeUpdateRecommended": {
+    "description": "Actionable hint shown when a paired machine has an incompatible version"
+  },
+  "removeNode": "Remove machine",
   "@removeNode": {
     "description": "Button to deregister a federation satellite"
   },
-  "removeNodeConfirm": "Remove \"{name}\"? Projects on this node will stop working until it is paired again.",
+  "removeNodeConfirm": "Remove \"{name}\"? Projects on this machine will stop working until it is paired again.",
   "@removeNodeConfirm": {
     "description": "Confirmation before deregistering a federation satellite",
     "placeholders": {
@@ -1174,7 +1182,7 @@
   "@tailscaleUnreachable": {
     "description": "Badge shown next to an endpoint that did not answer"
   },
-  "machines": "Machines",
+  "machines": "Controlled machines",
   "@machines": {
     "description": "Machines section title under server settings"
   },
@@ -1912,19 +1920,19 @@
   "@skillPickerEmpty": {
     "description": "Shown in the / picker when nothing matches the query"
   },
-  "pairNode": "Pair a machine",
+  "pairNode": "Pair machine",
   "@pairNode": {
     "description": "Pair a machine"
   },
-  "pairNodeTitle": "Pair a machine",
+  "pairNodeTitle": "Pair machine",
   "@pairNodeTitle": {
     "description": "Pair a machine"
   },
-  "pairNodeHint": "A Devinorium server started with --satellite prints a pairing code on startup. Enter its address and code here.",
+  "pairNodeHint": "Select a nearby machine and enter the 6 digit code shown on it. The longer fallback code also works. Manual pairing is available for machines outside this network.",
   "@pairNodeHint": {
     "description": "Explains where the pairing code comes from"
   },
-  "nodeUrl": "Server URL",
+  "nodeUrl": "Machine URL",
   "@nodeUrl": {
     "description": "Server URL"
   },
@@ -1940,9 +1948,33 @@
   "@pair": {
     "description": "Pair"
   },
-  "nodePairFieldsRequired": "URL and pairing code are required.",
+  "nodePairFieldsRequired": "Choose a machine and enter its pairing code.",
   "@nodePairFieldsRequired": {
     "description": "URL and pairing code are required."
+  },
+  "machinesNearby": "Machines nearby",
+  "@machinesNearby": {
+    "description": "Label for machines found by local network discovery"
+  },
+  "scanningMachines": "Looking for machines...",
+  "@scanningMachines": {
+    "description": "Shown while scanning the local network for machines"
+  },
+  "noMachinesFound": "No unpaired machines found nearby.",
+  "@noMachinesFound": {
+    "description": "Shown when local machine discovery finds nothing new"
+  },
+  "machineAlreadyPaired": "Already paired",
+  "@machineAlreadyPaired": {
+    "description": "Label for a discovered machine that is already paired"
+  },
+  "advancedPairing": "Advanced manual pairing",
+  "@advancedPairing": {
+    "description": "Disclosure control for entering a machine address manually"
+  },
+  "machineDiscoveryFailed": "Machine discovery failed.",
+  "@machineDiscoveryFailed": {
+    "description": "Shown when local machine discovery cannot complete"
   },
   "projectTargetMachine": "Machine",
   "@projectTargetMachine": {

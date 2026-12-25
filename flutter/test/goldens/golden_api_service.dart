@@ -488,6 +488,23 @@ dev_dependencies:
       );
 
   @override
+  Future<List<DiscoveredMachine>> discoveredMachines() async => [
+    DiscoveredMachine(
+      nodeId: 'node-office',
+      name: 'Office PC',
+      version: '0.122.0',
+      url: 'http://192.168.1.20:7878',
+    ),
+    DiscoveredMachine(
+      nodeId: 'node-workstation',
+      name: 'Workstation',
+      version: '0.122.0',
+      url: 'http://192.168.1.21:7878',
+      paired: true,
+    ),
+  ];
+
+  @override
   Future<UsageSummary> usageSummary({int days = 30}) async {
     if (failUsage) throw Exception('usage backend unavailable');
     if (emptyUsage) {
