@@ -492,8 +492,7 @@ class LocalServerManager implements LocalServerController {
     env['DEVINORIUM_PORT'] = '$port';
     env['DEVINORIUM_DB_URL'] = _sqliteUrl(dbPath, Platform.operatingSystem);
     env['DEVINORIUM_LOCAL_TOKEN'] = token;
-    // An ephemeral session key silences the startup warning; local mode
-    // never issues session cookies anyway.
+    // An ephemeral session key silences the startup warning.
     env['DEVINORIUM_SESSION_KEY'] = generateToken();
     if (preserveActiveRunsOnExit) {
       env['DEVINORIUM_STDIN_EOF_WAIT_FOR_RUNS'] = '1';

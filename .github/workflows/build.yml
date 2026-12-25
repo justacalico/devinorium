@@ -339,8 +339,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # frontend/dist ships a placeholder page; the desktop app is the UI,
-          # so the bundled server does not need the real web build embedded.
+          ./scripts/build-flutter.sh
           cargo build --release
 
       - name: Build Apple packages

@@ -235,6 +235,7 @@ async fn main() -> Result<()> {
         http_client: devinorium::federation::http_client(),
         remote_terminals: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
+        local_webui: devinorium::local_webui::LocalWebuiControl::default(),
         speech: devinorium::speech::SpeechService::production(
             cfg.as_ref(),
             database,
@@ -250,6 +251,7 @@ async fn main() -> Result<()> {
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     let addr = listener.local_addr()?;
     let _ = state.bound_addr.set(addr);
+    devinorium::local_webui::restore(&state).await;
     if dev_mode {
         if local_only {
             tracing::info!("--dev --local: serving http://{addr} (loopback only) with no authentication and a throwaway in-memory database");
@@ -271,6 +273,7 @@ async fn main() -> Result<()> {
 
     // Drain active runs so provider children are reaped instead of orphaned,
     // then kill any PTY sessions still open.
+    state.local_webui.stop().await;
     state
         .thread_runner
         .stop_all(std::time::Duration::from_secs(12))

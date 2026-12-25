@@ -43,6 +43,7 @@ pub struct SetupStatus {
     pub legacy_database_copied: bool,
     pub legacy_database_path: Option<String>,
     pub owner_recovery_available: bool,
+    pub username_required: bool,
 }
 
 async fn setup_status(state: &AppState) -> anyhow::Result<SetupStatus> {
@@ -80,6 +81,7 @@ async fn setup_status(state: &AppState) -> anyhow::Result<SetupStatus> {
             .map(|p| p.display().to_string()),
         owner_recovery_available: setup_required
             && owner_recovery_path(&state.config).is_some_and(|p| p.is_file()),
+        username_required: !state.config.is_local_mode(),
     })
 }
 

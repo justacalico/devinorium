@@ -10,6 +10,7 @@ pub mod files;
 pub mod git;
 pub mod git_connections;
 pub mod link_metadata;
+pub mod local_webui;
 pub mod machine_control;
 pub mod machines;
 pub mod models;

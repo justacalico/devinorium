@@ -2235,5 +2235,27 @@
   "setupMaxBodyBytes": "Maximum request body bytes",
   "@setupMaxBodyBytes": {},
   "setupInvalidMaxBodyBytes": "Enter a size from 1048576 to 1073741824 bytes.",
-  "@setupInvalidMaxBodyBytes": {}
+  "@setupInvalidMaxBodyBytes": {},
+  "localWebuiTitle": "Web UI",
+  "@localWebuiTitle": {},
+  "localWebuiHint": "Let browsers on your network use this device's bundled server while the app is running. Traffic is not encrypted, so enable it only on trusted networks. It does not replace a standalone server.",
+  "@localWebuiHint": {},
+  "localWebuiEnable": "Enable web UI",
+  "@localWebuiEnable": {},
+  "localWebuiPort": "Web UI port",
+  "@localWebuiPort": {},
+  "localWebuiPasswordNeeded": "Set a password and enable two-factor authentication before enabling the web UI.",
+  "@localWebuiPasswordNeeded": {},
+  "localWebuiRunningAt": "Browsers can sign in at http://<this-device-ip>:{port} while this app is running.",
+  "@localWebuiRunningAt": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "setPassword": "Set password",
+  "@setPassword": {},
+  "apply": "Apply",
+  "@apply": {}
 }

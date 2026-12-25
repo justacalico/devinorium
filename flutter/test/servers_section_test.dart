@@ -40,6 +40,17 @@ class _FakeApiService extends ApiService {
   );
   Map<String, dynamic>? savedServerConfig;
   bool serverConfigRestart = true;
+  int localWebuiStatusCalls = 0;
+  LocalWebuiStatus localWebuiResult = const LocalWebuiStatus(
+    enabled: false,
+    running: false,
+    port: 7879,
+    passwordSet: true,
+    totpEnabled: true,
+  );
+  Map<String, dynamic>? savedLocalWebui;
+  String? changedCurrentPassword;
+  String? changedNewPassword;
   int updateCheckCalls = 0;
   int applyCalls = 0;
 
@@ -130,6 +141,43 @@ class _FakeApiService extends ApiService {
   Future<bool> saveServerConfig(Map<String, dynamic> body) async {
     savedServerConfig = body;
     return serverConfigRestart;
+  }
+
+  @override
+  Future<LocalWebuiStatus> localWebuiStatus() async {
+    localWebuiStatusCalls++;
+    return localWebuiResult;
+  }
+
+  @override
+  Future<LocalWebuiStatus> saveLocalWebui({
+    required bool enabled,
+    int? port,
+  }) async {
+    savedLocalWebui = {'enabled': enabled, 'port': port};
+    return localWebuiResult = LocalWebuiStatus(
+      enabled: enabled,
+      running: enabled,
+      port: port ?? localWebuiResult.port,
+      passwordSet: localWebuiResult.passwordSet,
+      totpEnabled: localWebuiResult.totpEnabled,
+    );
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    changedCurrentPassword = currentPassword;
+    changedNewPassword = newPassword;
+    localWebuiResult = LocalWebuiStatus(
+      enabled: localWebuiResult.enabled,
+      running: localWebuiResult.running,
+      port: localWebuiResult.port,
+      passwordSet: true,
+      totpEnabled: localWebuiResult.totpEnabled,
+    );
   }
 
   @override
@@ -589,6 +637,160 @@ void main() {
         find.ancestor(of: urlFinder, matching: find.byType(Tooltip)),
       );
       expect(tooltip.message, longUrl);
+    });
+
+    group('Local web UI card', () {
+      AppState buildLocalState(_FakeApiService api, {bool totpEnabled = true}) {
+        final multi = MultiServerState();
+        multi.addTestConnection(
+          ServerProfile(
+            id: MultiServerState.localProfileId,
+            label: 'local',
+            baseUrl: 'http://127.0.0.1:41234',
+            token: 'token',
+            username: 'local',
+            createdAt: DateTime(2024, 1, 1).toUtc(),
+            isPrimary: true,
+            isLocal: true,
+          ),
+          api,
+        );
+        return AppState.test(
+          multiServerState: multi,
+          user: User(
+            id: 1,
+            username: 'local',
+            role: 'user',
+            totpEnabled: totpEnabled,
+            isOwner: true,
+            providerId: 'devin-cli',
+            providerCommand: 'devin',
+          ),
+          settingsTopicIndex: _serversIndex(true),
+        );
+      }
+
+      testWidgets('is hidden and inactive for a remote server', (tester) async {
+        final api = _FakeApiService();
+        final state = _ownerState(api);
+        addTearDown(state.dispose);
+        await pumpSettings(tester, state);
+
+        expect(find.text('Web UI'), findsNothing);
+        expect(api.localWebuiStatusCalls, 0);
+      });
+
+      testWidgets('keeps the enable switch off until password and 2FA exist', (
+        tester,
+      ) async {
+        final api = _FakeApiService()
+          ..localWebuiResult = const LocalWebuiStatus(
+            enabled: false,
+            running: false,
+            port: 7879,
+            passwordSet: true,
+            totpEnabled: false,
+          );
+        final state = buildLocalState(api, totpEnabled: false);
+        addTearDown(state.dispose);
+        await pumpSettings(tester, state);
+
+        expect(find.text('Web UI'), findsOneWidget);
+        expect(
+          find.text(
+            'Set a password and enable two-factor authentication before enabling the web UI.',
+          ),
+          findsOneWidget,
+        );
+        final toggle = tester.widget<SwitchListTile>(
+          find.byKey(const Key('local_webui_enabled')),
+        );
+        expect(toggle.onChanged, isNull);
+        expect(api.localWebuiStatusCalls, 1);
+      });
+
+      testWidgets('enables the listener with the configured port', (
+        tester,
+      ) async {
+        final api = _FakeApiService();
+        final state = buildLocalState(api);
+        addTearDown(state.dispose);
+        await pumpSettings(tester, state);
+
+        await tester.enterText(
+          find.byKey(const Key('local_webui_port')),
+          '9001',
+        );
+        final toggle = tester.widget<SwitchListTile>(
+          find.byKey(const Key('local_webui_enabled')),
+        );
+        expect(toggle.onChanged, isNotNull);
+        await tester.tap(find.byKey(const Key('local_webui_enabled')));
+        await tester.pumpAndSettle();
+
+        expect(api.savedLocalWebui, {'enabled': true, 'port': 9001});
+        expect(
+          find.textContaining('http://<this-device-ip>:9001'),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('rejects an invalid web UI port without saving', (
+        tester,
+      ) async {
+        final api = _FakeApiService();
+        final state = buildLocalState(api);
+        addTearDown(state.dispose);
+        await pumpSettings(tester, state);
+
+        await tester.enterText(
+          find.byKey(const Key('local_webui_port')),
+          '70000',
+        );
+        await tester.tap(find.byKey(const Key('local_webui_apply_port')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Enter a port from 1 to 65535.'), findsOneWidget);
+        expect(api.savedLocalWebui, isNull);
+      });
+
+      testWidgets('sets the first password without asking for a current one', (
+        tester,
+      ) async {
+        final api = _FakeApiService()
+          ..localWebuiResult = const LocalWebuiStatus(
+            enabled: false,
+            running: false,
+            port: 7879,
+            passwordSet: false,
+            totpEnabled: false,
+          );
+        final state = buildLocalState(api, totpEnabled: false);
+        addTearDown(state.dispose);
+        await pumpSettings(tester, state);
+
+        await tester.tap(find.byKey(const Key('local_webui_password')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.widgetWithText(TextFormField, 'Current password'),
+          findsNothing,
+        );
+        await tester.enterText(
+          find.byKey(const Key('local_webui_new_password')),
+          'webui-password-123',
+        );
+        await tester.enterText(
+          find.byKey(const Key('local_webui_confirm_password')),
+          'webui-password-123',
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await tester.pumpAndSettle();
+
+        expect(api.changedCurrentPassword, '');
+        expect(api.changedNewPassword, 'webui-password-123');
+        expect(api.localWebuiStatusCalls, greaterThanOrEqualTo(2));
+      });
     });
 
     group('Server configuration card', () {

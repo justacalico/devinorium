@@ -99,6 +99,7 @@ async fn make_app(bootstrap_user: &str, bootstrap_pw: &str) -> (AppState, db::Db
             reqwest::Client::new(),
         ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
+        local_webui: devinorium::local_webui::LocalWebuiControl::default(),
     };
     (state, database)
 }

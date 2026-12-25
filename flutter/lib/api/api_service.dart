@@ -1439,6 +1439,22 @@ class ApiService {
     return j['restart_required'] as bool? ?? false;
   }
 
+  Future<LocalWebuiStatus> localWebuiStatus() async {
+    final j = await _client.get('/api/local-webui');
+    return LocalWebuiStatus.fromJson(j);
+  }
+
+  Future<LocalWebuiStatus> saveLocalWebui({
+    required bool enabled,
+    int? port,
+  }) async {
+    final j = await _client.put('/api/local-webui', {
+      'enabled': enabled,
+      'port': ?port,
+    });
+    return LocalWebuiStatus.fromJson(j);
+  }
+
   Future<bool> completeSetup(Map<String, dynamic>? config) async {
     final body = <String, dynamic>{};
     if (config != null) body['config'] = config;

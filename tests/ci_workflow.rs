@@ -80,6 +80,41 @@ fn desktop_packages_include_the_tui_executable() {
 }
 
 #[test]
+fn desktop_bundled_servers_embed_the_web_frontend() {
+    let workflow =
+        fs::read_to_string(".github/workflows/build.yml").expect("failed to read workflow");
+    let bundled_step = workflow
+        .split("name: Build bundled server binary")
+        .nth(1)
+        .expect("missing bundled server build step");
+    let web_build = bundled_step
+        .find("./scripts/build-flutter.sh")
+        .expect("bundled build does not build the web frontend");
+    let cargo_build = bundled_step
+        .find("cargo build --release")
+        .expect("bundled build does not compile the server");
+    assert!(web_build < cargo_build);
+
+    for path in [
+        "packaging/aur/devinorium/PKGBUILD",
+        "packaging/aur/devinorium-git/PKGBUILD",
+    ] {
+        let contents = fs::read_to_string(path).expect("failed to read desktop PKGBUILD");
+        let web_build = contents
+            .find("./scripts/build-flutter.sh")
+            .expect("AUR desktop build does not build the web frontend");
+        let cargo_build = contents
+            .find("cargo build --release --locked")
+            .expect("AUR desktop build does not compile the server");
+        assert!(web_build < cargo_build, "wrong build order in {path}");
+    }
+
+    let apple =
+        fs::read_to_string("scripts/build-apple-ci.sh").expect("failed to read Apple build script");
+    assert!(!apple.contains("git checkout -- frontend/dist"));
+}
+
+#[test]
 fn backend_ci_allows_chromium_user_namespaces() {
     let workflow = ci_contents();
     assert!(workflow.contains("name: Allow Chromium user namespaces"));
@@ -309,16 +344,6 @@ case "${1:-}" in
 esac
 "#,
     );
-    write_tool(
-        "git",
-        r#"#!/usr/bin/env bash
-set -euo pipefail
-if [ "${1:-}" = "checkout" ]; then
-  mkdir -p frontend/dist
-  echo '<html>placeholder</html>' > frontend/dist/index.html
-fi
-"#,
-    );
     write_tool("codesign", "#!/usr/bin/env bash\nexit 0\n");
     write_tool(
         "hdiutil",
@@ -360,7 +385,7 @@ fi
         project.join(".apple-ci/macos/build/macos/Build/Products/Release/Devinorium.app/Contents/MacOS/server/devinorium"),
     )
     .unwrap();
-    assert!(bundled.contains("<html>placeholder</html>"));
+    assert!(bundled.contains("<html>web</html>"));
     assert!(project
         .join(".apple-ci/macos/build/macos/Build/Products/Release/Devinorium.app/Contents/MacOS/devinorium-tui")
         .exists());

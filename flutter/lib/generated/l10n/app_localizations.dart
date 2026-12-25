@@ -5017,6 +5017,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter a size from 1048576 to 1073741824 bytes.'**
   String get setupInvalidMaxBodyBytes;
+
+  /// No description provided for @localWebuiTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Web UI'**
+  String get localWebuiTitle;
+
+  /// No description provided for @localWebuiHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Let browsers on your network use this device\'s bundled server while the app is running. Traffic is not encrypted, so enable it only on trusted networks. It does not replace a standalone server.'**
+  String get localWebuiHint;
+
+  /// No description provided for @localWebuiEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable web UI'**
+  String get localWebuiEnable;
+
+  /// No description provided for @localWebuiPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Web UI port'**
+  String get localWebuiPort;
+
+  /// No description provided for @localWebuiPasswordNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a password and enable two-factor authentication before enabling the web UI.'**
+  String get localWebuiPasswordNeeded;
+
+  /// No description provided for @localWebuiRunningAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Browsers can sign in at http://<this-device-ip>:{port} while this app is running.'**
+  String localWebuiRunningAt(int port);
+
+  /// No description provided for @setPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Set password'**
+  String get setPassword;
+
+  /// No description provided for @apply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get apply;
 }
 
 class _AppLocalizationsDelegate

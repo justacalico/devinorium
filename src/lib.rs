@@ -15,6 +15,7 @@ pub mod federation;
 pub mod git;
 pub mod link_metadata;
 pub mod live_emit;
+pub mod local_webui;
 pub mod lock;
 pub mod machine_grants;
 pub mod mcp;
@@ -112,6 +113,7 @@ pub struct AppState {
     /// Live browser feeds keyed by thread id; entries carry the minted
     /// token browser-mcp posts back with plus the viewer broadcast.
     pub browser_feeds: browser_feed::Feeds,
+    pub local_webui: local_webui::LocalWebuiControl,
     pub speech: speech::SpeechService,
 }
 
@@ -244,6 +246,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(api::machines::router())
         .merge(api::federation::router())
         .merge(api::tailscale::router())
+        .merge(api::local_webui::router())
         .merge(api::models::router())
         .merge(api::plugins::router())
         .merge(api::providers::router())

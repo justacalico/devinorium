@@ -254,6 +254,38 @@ void main() {
       expect(userRequests, 0);
     });
 
+    test(
+      'bootstrap keeps setup status when authentication is required',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final client = ApiClient.withClient(
+          MockClient((req) async {
+            if (req.url.path == '/healthz') return _json(200, {'status': 'ok'});
+            if (req.url.path == '/api/setup') {
+              return _json(200, {
+                'setup_required': false,
+                'setup_completed': true,
+                'needs_owner_account': false,
+                'username_required': false,
+              });
+            }
+            if (req.url.path == '/api/auth/me') {
+              return _json(401, {'error': 'unauthorized'});
+            }
+            return _json(404, {
+              'error': 'unexpected ${req.method} ${req.url.path}',
+            });
+          }),
+        );
+        final state = AppState(api: ApiService(client: client));
+
+        await state.bootstrap();
+
+        expect(state.setupStatus?.usernameRequired, isFalse);
+        state.stopHealthChecks();
+      },
+    );
+
     test('bootstrap sets user and loads projects', () async {
       final state = AppState(
         api: ApiService(

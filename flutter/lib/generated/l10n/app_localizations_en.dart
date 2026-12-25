@@ -2840,4 +2840,32 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get setupInvalidMaxBodyBytes =>
       'Enter a size from 1048576 to 1073741824 bytes.';
+
+  @override
+  String get localWebuiTitle => 'Web UI';
+
+  @override
+  String get localWebuiHint =>
+      'Let browsers on your network use this device\'s bundled server while the app is running. Traffic is not encrypted, so enable it only on trusted networks. It does not replace a standalone server.';
+
+  @override
+  String get localWebuiEnable => 'Enable web UI';
+
+  @override
+  String get localWebuiPort => 'Web UI port';
+
+  @override
+  String get localWebuiPasswordNeeded =>
+      'Set a password and enable two-factor authentication before enabling the web UI.';
+
+  @override
+  String localWebuiRunningAt(int port) {
+    return 'Browsers can sign in at http://<this-device-ip>:$port while this app is running.';
+  }
+
+  @override
+  String get setPassword => 'Set password';
+
+  @override
+  String get apply => 'Apply';
 }
