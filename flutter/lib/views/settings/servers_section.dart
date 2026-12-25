@@ -340,17 +340,17 @@ class _AddServerDialogState extends State<_AddServerDialog> {
                 validator: validatePassword,
                 enabled: !_loading,
               ),
-              TextFormField(
-                controller: _totp,
-                decoration: InputDecoration(
-                  labelText: l.totpCode,
-                  hintText: l.totpHint,
-                  helperText: _showTotp ? null : l.totpOptional,
+              if (_showTotp)
+                TextFormField(
+                  controller: _totp,
+                  decoration: InputDecoration(
+                    labelText: l.totpCode,
+                    hintText: l.totpHint,
+                  ),
+                  validator: validateRequired,
+                  keyboardType: TextInputType.number,
+                  enabled: !_loading,
                 ),
-                validator: _showTotp ? validateRequired : null,
-                keyboardType: TextInputType.number,
-                enabled: !_loading,
-              ),
               if (_error.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(

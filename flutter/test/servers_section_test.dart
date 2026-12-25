@@ -320,7 +320,7 @@ void main() {
       expect(find.text('other:7878'), findsOneWidget);
     });
 
-    testWidgets('add-server dialog shows an optional TOTP field', (
+    testWidgets('add-server dialog hides TOTP until the account requires it', (
       tester,
     ) async {
       await tester.pumpWidget(_buildWithState(buildState()));
@@ -329,14 +329,8 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Add server'));
       await tester.pumpAndSettle();
 
-      final field = find.widgetWithText(TextFormField, 'TOTP code');
-      expect(field, findsOneWidget);
-      expect(
-        find.text('Optional — only if your account has 2FA enabled'),
-        findsOneWidget,
-      );
+      expect(find.widgetWithText(TextFormField, 'TOTP code'), findsNothing);
 
-      // An empty TOTP field does not block the form.
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Server URL'),
         'other:7878',

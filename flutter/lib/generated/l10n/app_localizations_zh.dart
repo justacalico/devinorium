@@ -139,9 +139,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get totpHint => '000000';
 
   @override
-  String get totpOptional => '可选 — 仅在账户启用 2FA 时填写';
-
-  @override
   String get recoverOwnerAccess => '恢复所有者访问权限';
 
   @override

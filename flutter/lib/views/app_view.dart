@@ -11,6 +11,7 @@ import '../layout/thread_dock_workspace.dart';
 import '../layout/workspace_dock.dart';
 import '../state/app_state.dart';
 import '../terminal/terminal_panel.dart';
+import 'auth_panel.dart';
 import 'drop_zone.dart';
 import 'editor/editor_page.dart';
 import 'settings_page.dart';
@@ -50,7 +51,7 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<ThreadDockStore>.value(
       value: _threadDockStore,
-      child: Selector<AppState, ({bool sidePanelOpen, bool sidebarOpen, bool editor})>(
+      child: Selector<AppState, ({bool sidePanelOpen, bool sidebarOpen, bool editor, bool authRequired})>(
         selector: (_, state) => (
           sidePanelOpen:
               state.filesPanelOpen ||
@@ -58,8 +59,12 @@ class _AppShellState extends State<AppShell> {
               state.reviewPanelOpen,
           sidebarOpen: state.sidebarOpen,
           editor: state.appMode == AppMode.editor,
+          authRequired: state.authRequired,
         ),
         builder: (context, model, _) {
+          if (model.authRequired) {
+            return const Scaffold(body: AuthPanel());
+          }
           final isNarrow = MediaQuery.of(context).size.width < 768;
           final state = context.read<AppState>();
 

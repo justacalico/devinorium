@@ -226,12 +226,12 @@ List<GoldenScenario> buildGoldenReviewDialogScenarios() {
       ),
     ),
     GoldenScenario(
-      id: 'dialog-web-login',
+      id: 'auth-panel',
       build: (api, locale) => goldenBaseState(
         api,
         locale,
         detail: goldenThreadDetail(),
-        dialog: DialogKind.webLogin,
+        authRequired: true,
       ),
     ),
     GoldenScenario(

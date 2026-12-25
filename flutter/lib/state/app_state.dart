@@ -93,7 +93,6 @@ enum DialogKind {
   manageProjectGroups,
   mergeRequest,
   issue,
-  webLogin,
   setup,
 }
 
@@ -251,6 +250,7 @@ class AppState extends AppStateBase
     RateLimitWait? rateLimit,
     bool threadLoading = false,
     ThreadContextUsage? threadContextUsage,
+    bool authRequired = false,
     ConnectionStatus connectionStatus = ConnectionStatus.connected,
     String? serverVersion,
     LocalServerController? localServerManager,
@@ -281,6 +281,7 @@ class AppState extends AppStateBase
     }
 
     _setupStatus = setupStatus;
+    _authRequired = authRequired;
     _locale = locale ?? const Locale('en');
     _language = locale?.toLanguageTag() ?? 'system';
     _settingsTopicIndex = settingsTopicIndex ?? 0;

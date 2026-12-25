@@ -35,6 +35,7 @@ mixin ProjectStore on AppStateBase {
 
   @override
   Future<void> loadProjects() async {
+    if (_authRequired) return;
     _projectsOffset = 0;
     _projectsHasMore = true;
     final listSeq = ++_projectsListSeq;
@@ -61,7 +62,7 @@ mixin ProjectStore on AppStateBase {
 
   @override
   Future<void> loadMoreProjects() async {
-    if (!_projectsHasMore || _loadingMoreProjects) return;
+    if (_authRequired || !_projectsHasMore || _loadingMoreProjects) return;
     _loadingMoreProjects = true;
     notifyListeners();
     final listSeq = _projectsListSeq;

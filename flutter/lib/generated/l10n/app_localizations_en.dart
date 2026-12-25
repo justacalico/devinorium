@@ -141,9 +141,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get totpHint => '000000';
 
   @override
-  String get totpOptional => 'Optional — only if your account has 2FA enabled';
-
-  @override
   String get recoverOwnerAccess => 'Recover owner access';
 
   @override

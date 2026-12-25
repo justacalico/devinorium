@@ -19,7 +19,7 @@ mixin GitRefreshStore on AppStateBase {
   }
   @override
   Future<void> _refreshGitState() async {
-    if (_refreshingGit) return;
+    if (_authRequired || _refreshingGit) return;
     _refreshingGit = true;
     try {
       final projectId = _activeProjectId;

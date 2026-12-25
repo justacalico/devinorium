@@ -10,10 +10,12 @@ import 'package:devinorium_frontend/servers/server_profile.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/terminal/terminal_panel.dart';
 import 'package:devinorium_frontend/views/app_view.dart';
+import 'package:devinorium_frontend/views/auth_panel.dart';
 import 'package:devinorium_frontend/views/files_panel.dart';
 import 'package:devinorium_frontend/views/git_panel.dart';
 import 'package:devinorium_frontend/views/review_panel.dart';
 import 'package:devinorium_frontend/views/sidebar.dart';
+import 'package:devinorium_frontend/layout/thread_dock_workspace.dart';
 import 'package:devinorium_frontend/views/window_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,6 +90,36 @@ AppState _baseState({ApiClient? api}) => AppState.test(
 );
 
 void main() {
+  testWidgets('authentication replaces the workspace instead of mounting it', (
+    tester,
+  ) async {
+    final paths = <String>[];
+    final client = ApiClient.withClient(
+      MockClient((req) async {
+        paths.add(req.url.path);
+        return _json(200, const []);
+      }),
+    );
+    final state = AppState.test(
+      api: ApiService(client: client),
+      authRequired: true,
+      activeThreadId: 'restored-thread',
+    );
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(
+      _buildWithState(state, size: const Size(1200, 800)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AuthPanel), findsOneWidget);
+    expect(find.byType(ThreadDockWorkspace), findsNothing);
+    expect(find.byType(Sidebar), findsNothing);
+    expect(find.byType(TerminalPanel), findsNothing);
+    expect(paths.where((path) => path.startsWith('/api/threads')), isEmpty);
+    expect(paths.where((path) => path.startsWith('/api/projects')), isEmpty);
+  });
+
   setUpAll(() {
     PackageInfo.setMockInitialValues(
       appName: 'Devinorium',

@@ -32,6 +32,8 @@ abstract class AppStateBase extends ChangeNotifier {
   set _page(MainPage value);
   User? get _user;
   set _user(User? value);
+  bool get _authRequired;
+  set _authRequired(bool value);
   List<Project> get _projects;
   set _projects(List<Project> value);
   List<Thread> get _threads;
@@ -425,6 +427,7 @@ abstract class AppStateBase extends ChangeNotifier {
   String filesScopedPath(String path);
   List<FileTreeRow> get filesTreeRows;
   String get filesError;
+  bool get authRequired;
   DialogKind get dialog;
   String? get mergeRequestUrl;
   String? get issueUrl;

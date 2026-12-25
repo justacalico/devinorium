@@ -128,7 +128,6 @@
   "signInToYourAccount": "登录您的账户",
   "totpCode": "TOTP 验证码",
   "totpHint": "000000",
-  "totpOptional": "可选 — 仅在账户启用 2FA 时填写",
   "recoverOwnerAccess": "恢复所有者访问权限",
   "ownerRecoveryCode": "所有者恢复代码",
   "ownerRecoveryCodeHelp": "读取服务器数据目录中的 owner-recovery-code 文件。",
