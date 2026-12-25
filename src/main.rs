@@ -16,6 +16,10 @@ async fn main() -> Result<()> {
         devinorium::browser::run_stdio().await?;
         return Ok(());
     }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("orchestrator-mcp")) {
+        devinorium::orchestrator_mcp::run_stdio().await?;
+        return Ok(());
+    }
 
     // `--dev` runs a throwaway instance: random port, no login, and an
     // in-memory database that disappears when the process exits. It binds
@@ -229,6 +233,7 @@ async fn main() -> Result<()> {
         git_remote: Arc::new(git::GitRemoteService::new(cfg.home_dir.clone())),
         tailscale: tailscale.clone(),
         machine_grants: devinorium::machine_grants::MachineGrants::new(),
+        orchestration_grants: devinorium::orchestration_grants::OrchestrationGrants::new(),
         push,
         bound_addr: Arc::new(std::sync::OnceLock::new()),
         rate_limiter: devinorium::security::RateLimiter::new(500, 2.0),
@@ -242,6 +247,12 @@ async fn main() -> Result<()> {
             devinorium::speech::download_http_client(),
         ),
     };
+
+    let recovered =
+        devinorium::orchestration::delivery::reconcile_undelivered_results(&state).await;
+    if recovered > 0 {
+        tracing::info!(count = recovered, "delivered recovered delegated results");
+    }
 
     // Turn run lifecycle transitions into pushes for closed clients.
     devinorium::push::spawn_dispatch(&state);

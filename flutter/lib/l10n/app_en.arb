@@ -2264,6 +2264,8 @@
   "@serverConfigSaved": {},
   "serverConfigSavedRestart": "Server settings saved. Restart the server for network changes to take effect.",
   "@serverConfigSavedRestart": {},
+  "delegatedThread": "Delegated task",
+  "@delegatedThread": {},
   "setupMaxBodyBytes": "Maximum request body bytes",
   "@setupMaxBodyBytes": {},
   "setupInvalidMaxBodyBytes": "Enter a size from 1048576 to 1073741824 bytes.",

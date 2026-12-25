@@ -1,4 +1,5 @@
 import '../client/equality.dart';
+
 import 'package:path/path.dart' as p;
 
 import 'git.dart';
@@ -128,6 +129,46 @@ LinkedMergeRequestRef? _parseLinkedMr(Object? raw) {
   }
 }
 
+class ThreadOrchestration {
+  final String parentThreadId;
+  final String relationshipType;
+  final String status;
+  final String resultDeliveryState;
+
+  const ThreadOrchestration({
+    required this.parentThreadId,
+    required this.relationshipType,
+    required this.status,
+    required this.resultDeliveryState,
+  });
+
+  factory ThreadOrchestration.fromJson(Map<String, dynamic> j) =>
+      ThreadOrchestration(
+        parentThreadId: j['parent_thread_id'] as String? ?? '',
+        relationshipType: j['relationship_type'] as String? ?? '',
+        status: j['status'] as String? ?? '',
+        resultDeliveryState: j['result_delivery_state'] as String? ?? '',
+      );
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! ThreadOrchestration) return false;
+    return parentThreadId == other.parentThreadId &&
+        relationshipType == other.relationshipType &&
+        status == other.status &&
+        resultDeliveryState == other.resultDeliveryState;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    parentThreadId,
+    relationshipType,
+    status,
+    resultDeliveryState,
+  );
+}
+
 class Thread {
   final String id;
   final String title;
@@ -165,6 +206,10 @@ class Thread {
   /// server; null when the transcript is private.
   final String? shareId;
 
+  /// Delegation metadata when another thread created this thread through the
+  /// orchestration server.
+  final ThreadOrchestration? orchestration;
+
   Thread({
     required this.id,
     required this.title,
@@ -187,6 +232,7 @@ class Thread {
     this.lastMessageRole,
     this.unread = true,
     this.shareId,
+    this.orchestration,
   });
 
   factory Thread.fromJson(Map<String, dynamic> j) => Thread(
@@ -211,6 +257,11 @@ class Thread {
     lastMessageRole: j['last_message_role'] as String?,
     unread: j['unread'] as bool? ?? true,
     shareId: j['share_id'] as String?,
+    orchestration: j['orchestration'] is Map<String, dynamic>
+        ? ThreadOrchestration.fromJson(
+            j['orchestration'] as Map<String, dynamic>,
+          )
+        : null,
   );
 
   /// A short display name for the thread's active worktree.
@@ -269,6 +320,7 @@ class Thread {
     lastMessageRole: lastMessageRole,
     unread: unread ?? this.unread,
     shareId: shareId is _Unset ? this.shareId : (shareId as String?),
+    orchestration: orchestration,
   );
 
   @override
@@ -295,7 +347,8 @@ class Thread {
         maxOutputTokens == other.maxOutputTokens &&
         lastMessageRole == other.lastMessageRole &&
         unread == other.unread &&
-        shareId == other.shareId;
+        shareId == other.shareId &&
+        orchestration == other.orchestration;
   }
 
   @override
@@ -321,6 +374,7 @@ class Thread {
     lastMessageRole,
     unread,
     shareId,
+    orchestration,
   ]);
 }
 

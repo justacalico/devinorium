@@ -184,6 +184,7 @@ pub(super) async fn stop(
 
     match state.thread_runner.stop(&id).await {
         Some(snapshot) => {
+            crate::orchestration::cancellation::stop_running_children(&state, user.id, &id).await;
             // The run task normally closes the turn itself (partial reply or
             // the stopped marker), but a provider that ignores cancellation
             // is hard-aborted about ten seconds from now and never reaches
@@ -299,6 +300,19 @@ pub(crate) async fn events_stream(
     .keep_alive(axum::response::sse::KeepAlive::new().interval(std::time::Duration::from_secs(15)))
 }
 
+struct RevokeOrchestrationGrants {
+    state: AppState,
+    thread_id: String,
+}
+
+impl Drop for RevokeOrchestrationGrants {
+    fn drop(&mut self) {
+        self.state
+            .orchestration_grants
+            .revoke_thread(&self.thread_id);
+    }
+}
+
 pub(crate) async fn run_thread(
     state: AppState,
     run: Arc<RunState>,
@@ -313,6 +327,10 @@ pub(crate) async fn run_thread(
     if state.db.get_thread(&thread.id, user.id).await?.is_none() {
         return Ok(());
     }
+    let _revoke_orchestration_grants = RevokeOrchestrationGrants {
+        state: state.clone(),
+        thread_id: thread.id.clone(),
+    };
 
     // Referenced machines get a control token that stays valid for the
     // life of the server, so later turns can keep driving them.
@@ -484,8 +502,9 @@ pub(crate) async fn run_thread(
                 tracing::warn!(error = %e, "failed to persist session id on stopped run");
             }
         }
+        let partial_reply = collect_text(&parts);
         if !parts.is_empty() {
-            let reply = collect_text(&parts);
+            let reply = partial_reply.clone();
             let thinking = collect_thinking(&parts);
             let thinking = (!thinking.is_empty()).then_some(thinking);
             let parts_json = serde_json::to_string(&parts).unwrap_or_else(|_| "[]".into());
@@ -518,6 +537,19 @@ pub(crate) async fn run_thread(
         }
         sync_agent_worktree_and_emit(&state, &user, &mut thread, worktree_before.as_ref(), &run)
             .await;
+        crate::orchestration::cancellation::stop_running_children(&state, user.id, &thread.id)
+            .await;
+        crate::orchestration::delivery::deliver_delegation_result(
+            &state,
+            &thread,
+            "stopped",
+            if partial_reply.is_empty() {
+                "stopped by user"
+            } else {
+                &partial_reply
+            },
+        )
+        .await;
         return Err(anyhow::anyhow!("stopped by user"));
     }
 
@@ -561,6 +593,13 @@ pub(crate) async fn run_thread(
                 &run,
             )
             .await;
+            crate::orchestration::delivery::deliver_delegation_result(
+                &state,
+                &thread,
+                "failed",
+                &format!("provider error: {e}"),
+            )
+            .await;
             return Err(e);
         }
     };
@@ -583,6 +622,15 @@ pub(crate) async fn run_thread(
         if let Some(usage) = usage {
             record_run_usage(&state, user.id, &thread, new_session_id.clone(), usage).await;
         }
+        crate::orchestration::cancellation::stop_running_children(&state, user.id, &thread.id)
+            .await;
+        crate::orchestration::delivery::deliver_delegation_result(
+            &state,
+            &thread,
+            "stopped",
+            "stopped by user",
+        )
+        .await;
         return Err(anyhow::anyhow!("stopped by user"));
     }
 
@@ -634,12 +682,28 @@ pub(crate) async fn run_thread(
     if run.cancelled.load(Ordering::SeqCst) {
         sync_agent_worktree_and_emit(&state, &user, &mut thread, worktree_before.as_ref(), &run)
             .await;
+        crate::orchestration::cancellation::stop_running_children(&state, user.id, &thread.id)
+            .await;
+        crate::orchestration::delivery::deliver_delegation_result(
+            &state,
+            &thread,
+            "stopped",
+            "stopped by user",
+        )
+        .await;
         return Err(anyhow::anyhow!("stopped by user"));
     }
 
     sync_agent_worktree_and_emit(&state, &user, &mut thread, worktree_before.as_ref(), &run).await;
 
     let _ = run.set_status(RunStatus::Completed).await;
+    crate::orchestration::delivery::deliver_delegation_result(
+        &state,
+        &thread,
+        "completed",
+        &assistant_msg.content,
+    )
+    .await;
     run.emit(
         "done",
         &serde_json::to_string(&MessageOut::from(assistant_msg)).unwrap_or_else(|_| "{}".into()),

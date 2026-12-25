@@ -198,6 +198,16 @@ impl ProviderStatusCache {
         status
     }
 
+    pub fn cached_status_for_instance(
+        &self,
+        instance: &super::instances::ProviderInstance,
+    ) -> Option<ProviderStatus> {
+        if instance.command_path.trim().is_empty() {
+            return Some(ProviderStatus::ready());
+        }
+        self.cache.get(&instance_status_key(instance))
+    }
+
     pub async fn status_for_instance(
         &self,
         instance: &super::instances::ProviderInstance,

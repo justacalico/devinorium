@@ -250,7 +250,12 @@ impl AcpProvider {
         let cancel_signal = options.cancel_signal.clone();
         let replaying = Arc::new(AtomicBool::new(maybe_session.is_some()));
 
-        let (env_args, config_root) = self.agent_config_env(options).await?;
+        let (mut env_args, config_root) = self.agent_config_env(options).await?;
+        env_args.extend(
+            crate::mcp::orchestration_process_env(&options.mcp_servers)
+                .into_iter()
+                .map(|(name, value)| format!("{name}={value}")),
+        );
         let agent = self.acp_agent(&env_args, self.kind.extra_spawn_args(&options.model));
 
         let result = Client

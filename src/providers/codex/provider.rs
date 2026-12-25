@@ -281,6 +281,7 @@ impl CodexProvider {
     ) -> anyhow::Result<PromptResult> {
         let (mcp_env, mcp_home) = super::mcp::codex_home_env(&options.mcp_servers).await?;
         let mut process_env = self.env.clone();
+        process_env.extend(crate::mcp::orchestration_process_env(&options.mcp_servers));
         process_env.extend(mcp_env);
         let result = self.run_turn(options, session, prompt, process_env).await;
         // The temp CODEX_HOME only exists for the run; entries the child

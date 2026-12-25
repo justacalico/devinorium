@@ -53,6 +53,7 @@ pub(crate) async fn call_provider_with_retry(
             ask_callback.clone(),
             part_callback.clone(),
             run.cancelled.clone(),
+            &run.run_id,
         )
         .await;
 

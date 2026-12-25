@@ -20,8 +20,8 @@ use crate::db::federation_nodes::FederationNodeRow;
 use crate::git::{Branch, ChangeList, CommitPage, CommitResult, GitError, RepoStatus, Worktree};
 use crate::node::{
     CallbackOutcome, CallbackRequest, CloneNodeRequest, CloneNodeResponse, CreateNodeTerminal,
-    NodeError, NodeInfo, PairRequest, PairResponse, ProviderOpRequest, RunRequest, StatOut,
-    StatRequest, StatResponse,
+    NodeError, NodeInfo, OrchestrationNodeCallback, PairRequest, PairResponse, ProviderOpRequest,
+    RunRequest, StatOut, StatRequest, StatResponse,
 };
 
 /// A paired node's connection details.
@@ -265,6 +265,25 @@ impl NodeClient {
                         request_id: request_id.to_string(),
                         outcome: outcome.clone(),
                     }),
+            )
+            .send()
+            .await
+            .map_err(NodeCallError::transport)?;
+        if !resp.status().is_success() {
+            return Err(NodeCallError::from_response(resp).await);
+        }
+        Ok(())
+    }
+
+    pub async fn orchestration_callback(
+        &self,
+        answer: &OrchestrationNodeCallback,
+    ) -> Result<(), NodeCallError> {
+        let resp = self
+            .authed(
+                self.client
+                    .post(self.url("orchestration/callback"))
+                    .json(answer),
             )
             .send()
             .await

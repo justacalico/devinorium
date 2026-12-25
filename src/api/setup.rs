@@ -478,6 +478,7 @@ fn valid_origin(value: &str) -> bool {
         && url.fragment().is_none()
 }
 
+#[allow(clippy::result_large_err)]
 async fn persist_config(
     state: &AppState,
     user: &crate::db::UserRow,

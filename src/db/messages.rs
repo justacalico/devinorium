@@ -404,6 +404,28 @@ impl super::Db {
         .map_err(Into::into)
     }
 
+    pub async fn has_message_before(&self, thread_id: &str, id: i64) -> anyhow::Result<bool> {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM messages WHERE thread_id = ? AND id < ?)",
+        )
+        .bind(thread_id)
+        .bind(id)
+        .fetch_one(self.pool())
+        .await
+        .map_err(Into::into)
+    }
+
+    pub async fn has_message_after(&self, thread_id: &str, id: i64) -> anyhow::Result<bool> {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM messages WHERE thread_id = ? AND id > ?)",
+        )
+        .bind(thread_id)
+        .bind(id)
+        .fetch_one(self.pool())
+        .await
+        .map_err(Into::into)
+    }
+
     /// Paginate by user-anchored turns.
     ///
     /// A turn is one user message plus all non-user messages that follow until

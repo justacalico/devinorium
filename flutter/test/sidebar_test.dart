@@ -5288,4 +5288,59 @@ void main() {
     final iconRect = tester.getRect(icon);
     expect(iconRect.right, lessThan(titleRect.left));
   });
+
+  testWidgets('Delegated threads show an orchestration indicator', (
+    tester,
+  ) async {
+    final api = _FakeApiService();
+    api.listThreadsResult = [
+      Thread(
+        id: 'child',
+        title: 'delegated investigation',
+        projectId: 1,
+        model: '',
+        permissionMode: 'normal',
+        createdAt: '',
+        updatedAt: '',
+        orchestration: const ThreadOrchestration(
+          parentThreadId: 'parent',
+          relationshipType: 'delegation',
+          status: 'running',
+          resultDeliveryState: 'pending',
+        ),
+      ),
+    ];
+
+    final state = AppState.test(
+      api: api,
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(id: 1, name: 'p1', path: '/x', createdAt: '', updatedAt: ''),
+      ],
+      threads: [...api.listThreadsResult],
+      activeProjectId: 1,
+      activeThreadId: 'child',
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+
+    final title = find.text('delegated investigation');
+    final tile = find.ancestor(of: title, matching: find.byType(ListTile));
+    expect(
+      find.descendant(
+        of: tile,
+        matching: find.byIcon(Icons.account_tree_outlined),
+      ),
+      findsOneWidget,
+    );
+  });
 }

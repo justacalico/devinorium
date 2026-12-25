@@ -20,6 +20,15 @@ use crate::AppState;
 
 use super::{MessageOut, ThreadOut};
 
+fn redact_tokens(text: &str) -> String {
+    crate::orchestration_grants::redact_tokens(&crate::machine_grants::redact_tokens(text))
+}
+
+fn redact_value(value: &mut serde_json::Value) {
+    crate::machine_grants::redact_value(value);
+    crate::orchestration_grants::redact_value(value);
+}
+
 /// Build the frozen transcript stored with a share. Machine-grant tokens
 /// are scrubbed: the public page must never publish a live credential,
 /// even one that expires.
@@ -29,10 +38,8 @@ fn snapshot_messages(rows: Vec<crate::db::MessageRow>) -> Vec<SharedMessage> {
             let out = MessageOut::with_thinking(row);
             SharedMessage {
                 role: out.role,
-                content: crate::machine_grants::redact_tokens(&out.content),
-                thinking: out
-                    .thinking
-                    .map(|t| crate::machine_grants::redact_tokens(&t)),
+                content: redact_tokens(&out.content),
+                thinking: out.thinking.map(|t| redact_tokens(&t)),
                 parts: out
                     .parts
                     .into_iter()
@@ -40,7 +47,7 @@ fn snapshot_messages(rows: Vec<crate::db::MessageRow>) -> Vec<SharedMessage> {
                     .collect::<Vec<_>>(),
                 attachments: {
                     let mut a = out.attachments;
-                    crate::machine_grants::redact_value(&mut a);
+                    redact_value(&mut a);
                     a
                 },
                 model: out.model,
@@ -57,7 +64,7 @@ fn snapshot_messages(rows: Vec<crate::db::MessageRow>) -> Vec<SharedMessage> {
 /// live token.
 fn redact_part(part: crate::providers::MessagePart) -> Option<crate::providers::MessagePart> {
     let mut v = serde_json::to_value(&part).ok()?;
-    crate::machine_grants::redact_value(&mut v);
+    redact_value(&mut v);
     match serde_json::from_value(v) {
         Ok(p) => Some(p),
         Err(e) => {
@@ -118,7 +125,7 @@ pub(super) async fn share(
             &share_id,
             &id,
             user.id,
-            &crate::machine_grants::redact_tokens(&thread.title),
+            &redact_tokens(&thread.title),
             &thread.provider_id,
             &snapshot,
         )

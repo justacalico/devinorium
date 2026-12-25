@@ -287,6 +287,16 @@ pub enum NodeEvent {
         request_id: String,
         request: AskRequest,
     },
+    /// The agent's orchestration MCP adapter asks the hub to invoke one
+    /// scoped tool. The hub answers through the orchestration callback
+    /// endpoint; carrying this on the run stream avoids requiring the
+    /// satellite to reach the hub's HTTP listener directly.
+    Orchestration {
+        request_id: String,
+        token: String,
+        tool: String,
+        arguments: serde_json::Value,
+    },
     /// The turn finished successfully.
     Done { outcome: Box<RunOutcome> },
     /// The turn failed; the stream ends after this event.
@@ -312,6 +322,18 @@ pub enum CallbackOutcome {
 pub struct CallbackRequest {
     pub request_id: String,
     pub outcome: CallbackOutcome,
+}
+
+/// Hub answer to one orchestration request emitted on the run stream.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OrchestrationNodeCallback {
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<u16>,
 }
 
 /// `POST /api/node/provider/models` / `health` request.

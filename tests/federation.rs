@@ -4,6 +4,7 @@
 
 #![cfg(test)]
 
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use axum::body::{to_bytes, Body};
@@ -11,7 +12,7 @@ use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use tower::ServiceExt;
 
-use devinorium::satellite::SatelliteState;
+use devinorium::satellite::{NodeRun, SatelliteState};
 use devinorium::{
     auth,
     config::Config,
@@ -79,6 +80,7 @@ async fn make_state() -> (AppState, db::Db) {
         git_remote: Arc::new(GitRemoteService::new(cfg.home_dir.clone())),
         tailscale: devinorium::tailscale::Tailscale::new("tailscale"),
         machine_grants: devinorium::machine_grants::MachineGrants::new(),
+        orchestration_grants: devinorium::orchestration_grants::OrchestrationGrants::new(),
         push: devinorium::push::PushService::disabled(),
         bound_addr: std::sync::Arc::new(std::sync::OnceLock::new()),
         http_client: devinorium::federation::http_client(),
@@ -504,6 +506,103 @@ async fn satellite_run_rejects_bad_requests() {
         .await
         .unwrap();
     assert_eq!(resp.status(), 404);
+}
+
+#[tokio::test]
+async fn satellite_orchestration_round_trips_over_run_channel() {
+    let sat = start_satellite().await;
+    let client = reqwest::Client::new();
+    let resp = client
+        .post(format!("{}/api/node/pair", sat.url))
+        .json(&serde_json::json!({"code": sat.code}))
+        .send()
+        .await
+        .unwrap();
+    let node_token = resp.json::<serde_json::Value>().await.unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
+    sat.state.runs.lock().await.insert(
+        "run-1".into(),
+        NodeRun {
+            cancel: Arc::new(AtomicBool::new(false)),
+            events: events_tx,
+        },
+    );
+
+    let url = format!("{}/api/node/orchestration/call", sat.url);
+    let grant = format!("dorc_{}", "a".repeat(64));
+    let call = tokio::spawn({
+        let client = client.clone();
+        let grant = grant.clone();
+        async move {
+            client
+                .post(url)
+                .bearer_auth(grant)
+                .header("x-devinorium-orchestration-channel", "run-1")
+                .json(&serde_json::json!({
+                    "tool": "devinorium_project_list",
+                    "arguments": {"limit": 2}
+                }))
+                .send()
+                .await
+                .unwrap()
+        }
+    });
+
+    let event = tokio::time::timeout(std::time::Duration::from_secs(2), events_rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let devinorium::node::NodeEvent::Orchestration {
+        request_id,
+        token,
+        tool,
+        arguments,
+    } = event
+    else {
+        panic!("expected orchestration event");
+    };
+    assert_eq!(token, grant);
+    assert_eq!(tool, "devinorium_project_list");
+    assert_eq!(arguments["limit"], 2);
+
+    let resp = client
+        .post(format!("{}/api/node/orchestration/callback", sat.url))
+        .bearer_auth(&node_token)
+        .json(&serde_json::json!({
+            "request_id": request_id,
+            "result": {"projects": [], "next_cursor": null}
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+
+    let resp = tokio::time::timeout(std::time::Duration::from_secs(2), call)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let value: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(value["projects"], serde_json::json!([]));
+
+    let resp = client
+        .post(format!("{}/api/node/orchestration/call", sat.url))
+        .bearer_auth(&grant)
+        .header("x-devinorium-orchestration-channel", "missing")
+        .json(&serde_json::json!({"tool":"devinorium_project_list","arguments":{}}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 409);
+    let value: serde_json::Value = resp.json().await.unwrap();
+    assert!(value["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("no longer active"));
 }
 
 // ---------------------------------------------------------------------

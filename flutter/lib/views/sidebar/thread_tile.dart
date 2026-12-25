@@ -485,6 +485,17 @@ class _ThreadTitle extends StatelessWidget {
           semanticLabel: providerDisplayName(providers, thread.providerId),
         ),
         const SizedBox(width: 5),
+        if (thread.orchestration != null) ...[
+          Tooltip(
+            message: l10n(context).delegatedThread,
+            child: Icon(
+              Icons.account_tree_outlined,
+              size: 14,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
         if (status != null) ...[
           Text(
             status!.label,

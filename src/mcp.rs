@@ -81,6 +81,81 @@ pub fn builtin_browser() -> McpServerConfig {
     }
 }
 
+pub const BUILTIN_ORCHESTRATOR_NAME: &str = "devinorium-orchestrator";
+pub const BUILTIN_ORCHESTRATOR_COMMAND: &str = "internal://devinorium-orchestrator";
+pub const ORCHESTRATION_URL_ENV: &str = "DEVINORIUM_ORCHESTRATION_URL";
+pub const ORCHESTRATION_TOKEN_ENV: &str = "DEVINORIUM_ORCHESTRATION_TOKEN";
+pub const ORCHESTRATION_CHANNEL_ENV: &str = "DEVINORIUM_ORCHESTRATION_CHANNEL";
+
+pub fn builtin_orchestrator() -> McpServerConfig {
+    McpServerConfig {
+        name: BUILTIN_ORCHESTRATOR_NAME.to_string(),
+        enabled: true,
+        transport: "stdio".to_string(),
+        command: BUILTIN_ORCHESTRATOR_COMMAND.to_string(),
+        args: Vec::new(),
+        env: BTreeMap::new(),
+        url: String::new(),
+        headers: BTreeMap::new(),
+    }
+}
+
+pub fn inject_builtin_orchestrator(servers: &mut Vec<McpServerConfig>) {
+    servers.retain(|s| s.name != BUILTIN_ORCHESTRATOR_NAME);
+    servers.push(builtin_orchestrator());
+}
+
+pub fn attach_orchestration(
+    servers: &mut [McpServerConfig],
+    url: &str,
+    token: &str,
+    channel: Option<&str>,
+) {
+    for s in servers.iter_mut() {
+        if s.name == BUILTIN_ORCHESTRATOR_NAME && s.command.trim() == BUILTIN_ORCHESTRATOR_COMMAND {
+            s.env
+                .insert(ORCHESTRATION_URL_ENV.to_string(), url.to_string());
+            s.env
+                .insert(ORCHESTRATION_TOKEN_ENV.to_string(), token.to_string());
+            if let Some(channel) = channel {
+                s.env
+                    .insert(ORCHESTRATION_CHANNEL_ENV.to_string(), channel.to_string());
+            }
+        }
+    }
+}
+
+pub fn rewrite_orchestration_endpoint(servers: &mut [McpServerConfig], url: &str) {
+    for s in servers.iter_mut() {
+        if s.name == BUILTIN_ORCHESTRATOR_NAME && s.command.trim() == BUILTIN_ORCHESTRATOR_COMMAND {
+            s.env
+                .insert(ORCHESTRATION_URL_ENV.to_string(), url.to_string());
+        }
+    }
+}
+
+pub fn rewrite_orchestration_channel(servers: &mut [McpServerConfig], channel: &str) {
+    for s in servers.iter_mut() {
+        if s.name == BUILTIN_ORCHESTRATOR_NAME && s.command.trim() == BUILTIN_ORCHESTRATOR_COMMAND {
+            s.env
+                .insert(ORCHESTRATION_CHANNEL_ENV.to_string(), channel.to_string());
+            if let Some(url) = s.env.get(ORCHESTRATION_URL_ENV) {
+                if let Ok(mut parsed) = reqwest::Url::parse(url) {
+                    let _ = parsed.set_scheme("http");
+                    let _ = parsed.set_host(Some("127.0.0.1"));
+                    let _ = parsed.set_username("");
+                    let _ = parsed.set_password(None);
+                    parsed.set_path("/api/node/orchestration/call");
+                    parsed.set_query(None);
+                    parsed.set_fragment(None);
+                    s.env
+                        .insert(ORCHESTRATION_URL_ENV.to_string(), parsed.to_string());
+                }
+            }
+        }
+    }
+}
+
 /// Append the builtin browser server to a run's MCP list. A user server
 /// claiming the builtin name is replaced so web access cannot be disabled
 /// through MCP configuration.
@@ -119,6 +194,37 @@ pub fn attach_browser_binary(servers: &mut [McpServerConfig], binary: &str) {
     }
 }
 
+pub fn orchestration_process_env(servers: &[McpServerConfig]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for server in servers {
+        if server.name != BUILTIN_ORCHESTRATOR_NAME {
+            continue;
+        }
+        for key in [
+            ORCHESTRATION_URL_ENV,
+            ORCHESTRATION_TOKEN_ENV,
+            ORCHESTRATION_CHANNEL_ENV,
+        ] {
+            if let Some(value) = server.env.get(key) {
+                out.push((key.to_string(), value.clone()));
+            }
+        }
+    }
+    out
+}
+
+fn without_orchestration_secrets(env: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    env.iter()
+        .filter(|(key, _)| {
+            !matches!(
+                key.as_str(),
+                ORCHESTRATION_URL_ENV | ORCHESTRATION_TOKEN_ENV | ORCHESTRATION_CHANNEL_ENV
+            )
+        })
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
+}
+
 impl McpServerConfig {
     pub fn is_remote(&self) -> bool {
         matches!(self.transport.as_str(), "http" | "sse")
@@ -133,6 +239,11 @@ impl McpServerConfig {
                 .map(|p| p.to_string_lossy().to_string())
                 .unwrap_or_else(|_| "devinorium".to_string());
             (exe, vec!["browser-mcp".to_string()])
+        } else if self.command.trim() == BUILTIN_ORCHESTRATOR_COMMAND {
+            let exe = std::env::current_exe()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|_| "devinorium".to_string());
+            (exe, vec!["orchestrator-mcp".to_string()])
         } else {
             (self.command.trim().to_string(), self.args.clone())
         }
@@ -156,7 +267,7 @@ impl McpServerConfig {
                 Some(McpServer::Stdio(
                     McpServerStdio::new(self.name.trim().to_string(), command)
                         .args(args)
-                        .env(env_vars(&self.env)),
+                        .env(env_vars(&without_orchestration_secrets(&self.env))),
                 ))
             }
             _ => None,
@@ -177,7 +288,7 @@ impl McpServerConfig {
             serde_json::json!({
                 "command": command,
                 "args": args,
-                "env": self.env,
+                "env": without_orchestration_secrets(&self.env),
             })
         };
         if !self.enabled {
@@ -204,7 +315,7 @@ impl McpServerConfig {
                 if !self.env.is_empty() {
                     table.insert(
                         "env".to_string(),
-                        toml::Value::Table(string_table(&self.env)),
+                        toml::Value::Table(string_table(&without_orchestration_secrets(&self.env))),
                     );
                 }
             }
@@ -527,6 +638,75 @@ mod tests {
         assert!(!servers[0]
             .env
             .contains_key(crate::browser::BROWSER_BINARY_ENV));
+    }
+
+    #[test]
+    fn orchestration_channel_rewrite_points_remote_agents_at_node_loopback() {
+        let mut servers = vec![builtin_orchestrator()];
+        attach_orchestration(
+            &mut servers,
+            "https://node.example.com:7879/api/node/orchestration/call",
+            "dorc_test",
+            None,
+        );
+        rewrite_orchestration_channel(&mut servers, "run-1");
+        assert_eq!(
+            servers[0].env["DEVINORIUM_ORCHESTRATION_URL"],
+            "http://127.0.0.1:7879/api/node/orchestration/call"
+        );
+        assert_eq!(servers[0].env["DEVINORIUM_ORCHESTRATION_CHANNEL"], "run-1");
+        assert_eq!(
+            servers[0].env["DEVINORIUM_ORCHESTRATION_TOKEN"],
+            "dorc_test"
+        );
+    }
+
+    #[test]
+    fn orchestration_credentials_stay_out_of_provider_config_entries() {
+        let mut servers = vec![builtin_orchestrator()];
+        attach_orchestration(
+            &mut servers,
+            "http://127.0.0.1:7777/api/internal/orchestration/call",
+            "dorc_test",
+            Some("run-1"),
+        );
+        let server = &servers[0];
+
+        let devin = server.to_devin_entry();
+        assert!(devin["env"].get(ORCHESTRATION_TOKEN_ENV).is_none());
+        assert!(devin["env"].get(ORCHESTRATION_URL_ENV).is_none());
+        assert!(devin["env"].get(ORCHESTRATION_CHANNEL_ENV).is_none());
+
+        let caps = McpCapabilities::default();
+        let Some(McpServer::Stdio(acp)) = server.to_acp(&caps) else {
+            panic!("expected stdio")
+        };
+        assert!(!acp
+            .env
+            .iter()
+            .any(|var| var.name == ORCHESTRATION_TOKEN_ENV));
+
+        let codex = server.to_codex_entry().unwrap();
+        assert!(codex
+            .get("env")
+            .and_then(|env| env.get(ORCHESTRATION_TOKEN_ENV))
+            .is_none());
+
+        let process = orchestration_process_env(&servers);
+        assert!(process.contains(&(ORCHESTRATION_TOKEN_ENV.to_string(), "dorc_test".to_string())));
+        assert!(process.contains(&(ORCHESTRATION_CHANNEL_ENV.to_string(), "run-1".to_string())));
+    }
+
+    #[test]
+    fn builtin_orchestrator_resolves_to_current_exe() {
+        let server = builtin_orchestrator();
+        let exe = std::env::current_exe()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        let devin = server.to_devin_entry();
+        assert_eq!(devin["command"], exe);
+        assert_eq!(devin["args"], serde_json::json!(["orchestrator-mcp"]));
     }
 
     #[test]
