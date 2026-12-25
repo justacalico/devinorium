@@ -1671,9 +1671,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get threadStatusInput => '输入';
 
   @override
-  String get threadSectionNow => '现在';
-
-  @override
   String get threadSectionNeedsReview => '待审阅';
 
   @override
