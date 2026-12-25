@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.136.0 - 2026-12-25
+#### Features
+- 为桌面版添加可选 Web UI 服务器 - (1436840) - HttpAnimations
+
+- - -
+
 ## v0.135.0 - 2026-12-25
 #### Features
 - 重构侧栏智能分区 - (6cf4c05) - HttpAnimations
