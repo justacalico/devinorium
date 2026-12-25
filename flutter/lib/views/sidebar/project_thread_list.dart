@@ -4,7 +4,6 @@ part of '../sidebar.dart';
 class _ProjectThreadList extends StatefulWidget {
   final String searchQuery;
   final _ThreadStatusFilter statusFilter;
-  final ValueChanged<_ThreadStatusFilter> onStatusFilterChanged;
   final int? openProjectId;
   final ValueChanged<int> onOpenProject;
   final VoidCallback onBack;
@@ -12,7 +11,6 @@ class _ProjectThreadList extends StatefulWidget {
   const _ProjectThreadList({
     this.searchQuery = '',
     this.statusFilter = _ThreadStatusFilter.all,
-    required this.onStatusFilterChanged,
     this.openProjectId,
     required this.onOpenProject,
     required this.onBack,
@@ -127,14 +125,11 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
         isLoadingMoreProjects: s.isLoadingMoreProjects,
         selectedGroupId: s.selectedProjectGroupId,
         groups: s.projectGroups,
-        // The thread list keeps the same identity across run-status
-        // events; the digest forces a rebuild when a tile's status flips
-        // so an active filter drops or picks up the thread.
-        statusDigest: widget.statusFilter == _ThreadStatusFilter.all
-            ? ''
-            : s.threads
-                  .map((t) => '${t.id}:${_threadTag(s, t) ?? ''}')
-                  .join('|'),
+        // The list identity stays stable across run events; the digest rebuilds
+        // it when review state or status moves a thread across filters or sections.
+        statusDigest: s.threads
+            .map((t) => '${t.id}:${_threadTag(s, t) ?? ''}:${t.unread}')
+            .join('|'),
       ),
       builder: (context, model, _) {
         final selectedGroupId = model.selectedGroupId;
@@ -326,8 +321,11 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _threadsToolbar(),
-          _ThreadsHeader(projectId: project.id, projectName: project.name),
+          _ThreadsHeader(
+            projectId: project.id,
+            projectName: project.name,
+            leading: _ProjectBackButton(onPressed: widget.onBack),
+          ),
           Expanded(
             child: _OpenProjectThreads(
               project: project,
@@ -344,45 +342,15 @@ class _ProjectThreadListState extends State<_ProjectThreadList> {
   }
 
   Widget _projectsToolbar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      child: Selector<AppState, bool>(
-        selector: (_, s) => s.projectGroupsUnsupported,
-        builder: (context, unsupported, _) {
-          return Row(
-            children: [
-              if (!unsupported) ...[
-                const Expanded(child: _GroupFilter()),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: _StatusFilter(
-                  value: widget.statusFilter,
-                  onChanged: widget.onStatusFilterChanged,
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _threadsToolbar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      child: Row(
-        children: [
-          _ProjectBackButton(onPressed: widget.onBack),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _StatusFilter(
-              value: widget.statusFilter,
-              onChanged: widget.onStatusFilterChanged,
-            ),
-          ),
-        ],
-      ),
+    return Selector<AppState, bool>(
+      selector: (_, s) => s.projectGroupsUnsupported,
+      builder: (context, unsupported, _) {
+        if (unsupported) return const SizedBox.shrink();
+        return const Padding(
+          padding: EdgeInsets.fromLTRB(12, 0, 12, 6),
+          child: _GroupFilter(),
+        );
+      },
     );
   }
 

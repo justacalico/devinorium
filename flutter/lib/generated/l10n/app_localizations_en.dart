@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1733,7 +1732,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noSearchResults => 'No threads found.';
 
   @override
-  String get statusFilterAll => 'All statuses';
+  String get statusFilterAll => 'All';
 
   @override
   String get threadStatusWorking => 'Working';
@@ -1749,6 +1748,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get threadStatusInput => 'Input';
+
+  @override
+  String get threadSectionNow => 'Now';
+
+  @override
+  String get threadSectionNeedsReview => 'Needs review';
+
+  @override
+  String get threadSectionRecent => 'Recent';
+
+  @override
+  String get threadBranchUnassigned => 'Unassigned';
 
   @override
   String showMoreThreads(int count) {

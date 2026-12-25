@@ -24,6 +24,8 @@ class _ThreadTileState extends State<_ThreadTile>
   late final Animation<Offset> _slide;
   bool _deleting = false;
   bool _pendingDelete = false;
+  bool _hovered = false;
+  bool _focused = false;
 
   @override
   void initState() {
@@ -63,6 +65,7 @@ class _ThreadTileState extends State<_ThreadTile>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final l = l10n(context);
     final time = _timeAgo(widget.thread.updatedAt, l);
     final dockStore = context.read<ThreadDockStore?>();
@@ -84,68 +87,169 @@ class _ThreadTileState extends State<_ThreadTile>
             final status = model.dotColor != null && model.dotLabel != null
                 ? (color: model.dotColor!, label: model.dotLabel!)
                 : null;
+            final showActions = _hovered || _focused || widget.isActive;
+            final borderColor = widget.isActive
+                ? scheme.primary
+                : scheme.outlineVariant.withValues(alpha: 0.55);
 
             return SlideTransition(
               position: _slide,
               transformHitTests: false,
-              child: Container(
-                margin: const EdgeInsets.symmetric(vertical: 1),
-                decoration: BoxDecoration(
-                  color: widget.isActive
-                      ? theme.colorScheme.primaryContainer.withValues(
-                          alpha: 0.15,
-                        )
-                      : theme.colorScheme.surfaceContainer.withValues(
-                          alpha: 0.5,
-                        ),
-                  border: widget.isActive
-                      ? Border.all(color: theme.colorScheme.primary, width: 1.5)
-                      : (widget.thread.pinned
-                            ? Border(
-                                left: BorderSide(
-                                  color: theme.colorScheme.primary,
-                                  width: 3,
-                                ),
-                              )
-                            : null),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+              child: MouseRegion(
+                onEnter: (_) => setState(() => _hovered = true),
+                onExit: (_) => setState(() => _hovered = false),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 4),
+                  decoration: BoxDecoration(
+                    color: widget.isActive
+                        ? scheme.primaryContainer.withValues(alpha: 0.14)
+                        : scheme.surfaceContainer.withValues(alpha: 0.48),
+                    border: Border.all(
+                      color: borderColor,
+                      width: widget.isActive ? 1.2 : 1,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: ListTile(
-                    leading: _StatusDot(status: status),
-                    title: _ThreadTitle(
-                      thread: widget.thread,
-                      status: status,
-                      isActive: widget.isActive,
+                  child: Material(
+                    color: Colors.transparent,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    trailing: _ThreadActions(
-                      time: time,
-                      isDeleting: _deleting,
-                      thread: widget.thread,
-                      isRunning: model.isRunning,
-                      onDelete: _delete,
-                    ),
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 2,
-                    ),
-                    horizontalTitleGap: 8,
-                    minLeadingWidth: 0,
-                    minVerticalPadding: 0,
-                    onTap: _deleting
-                        ? null
-                        : () {
-                            context.read<AppState>().closeSidebar();
-                            widget.onTap();
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      children: [
+                        if (widget.isActive || widget.thread.pinned)
+                          Positioned(
+                            key: Key('thread_accent_rail_${widget.thread.id}'),
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: 3,
+                            child: ColoredBox(color: scheme.primary),
+                          ),
+                        Focus(
+                          canRequestFocus: false,
+                          onFocusChange: (focused) {
+                            if (mounted) setState(() => _focused = focused);
                           },
+                          child: ListTile(
+                            onTap: _deleting
+                                ? null
+                                : () {
+                                    context.read<AppState>().closeSidebar();
+                                    widget.onTap();
+                                  },
+                            dense: true,
+                            visualDensity: VisualDensity.compact,
+                            minTileHeight: 0,
+                            minVerticalPadding: 0,
+                            contentPadding: const EdgeInsets.fromLTRB(
+                              9,
+                              3,
+                              7,
+                              2,
+                            ),
+                            horizontalTitleGap: 0,
+                            minLeadingWidth: 0,
+                            title: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 5),
+                                  child: _StatusDot(status: status),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: _ThreadTitle(
+                                              thread: widget.thread,
+                                              status: status,
+                                              isActive: widget.isActive,
+                                            ),
+                                          ),
+                                          if (model.isRunning)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                left: 6,
+                                              ),
+                                              child: SizedBox(
+                                                width: 12,
+                                                height: 12,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                      color: scheme.primary,
+                                                    ),
+                                              ),
+                                            ),
+                                          if (time.isNotEmpty)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                left: 8,
+                                              ),
+                                              child: Text(
+                                                time,
+                                                maxLines: 1,
+                                                style: theme
+                                                    .textTheme
+                                                    .labelSmall
+                                                    ?.copyWith(
+                                                      color: scheme
+                                                          .onSurfaceVariant,
+                                                      height: 1.15,
+                                                    ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: _ThreadBranchLabel(
+                                              thread: widget.thread,
+                                            ),
+                                          ),
+                                          _ThreadMrBadge(
+                                            thread: widget.thread,
+                                            isActive: widget.isActive,
+                                          ),
+                                          ExcludeFocus(
+                                            excluding: !showActions,
+                                            child: IgnorePointer(
+                                              ignoring: !showActions,
+                                              child: AnimatedOpacity(
+                                                opacity: showActions ? 1 : 0,
+                                                duration: const Duration(
+                                                  milliseconds: 120,
+                                                ),
+                                                child: _ThreadOptionsMenu(
+                                                  thread: widget.thread,
+                                                  isDeleting: _deleting,
+                                                  onDelete: _delete,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -200,14 +304,16 @@ class _StatusDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (status == null) {
-      return const SizedBox(width: 8, height: 8);
-    }
-    return Container(
+    final color =
+        status?.color ??
+        Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.35);
+    final dot = Container(
       width: 8,
       height: 8,
-      decoration: BoxDecoration(color: status!.color, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
+    if (status == null) return dot;
+    return Tooltip(message: status!.label, child: dot);
   }
 }
 
@@ -365,71 +471,69 @@ class _ThreadTitle extends StatelessWidget {
     final providers = context.select<AppState, List<ProviderInfo>>(
       (state) => state.providers,
     );
-    final worktreeName = thread.worktreeName;
     final threadProvider = providerInfoFor(providers, thread.providerId);
-    final children = <Widget>[
-      ProviderIcon(
-        providerId: thread.providerId,
-        driver: threadProvider?.driver,
-        icon: threadProvider?.icon,
-        accentColor: threadProvider?.accentColor,
-        size: 16,
-        semanticLabel: providerDisplayName(providers, thread.providerId),
-      ),
-      const SizedBox(width: 6),
-      if (status != null) ...[
-        Text(
-          status!.label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: status!.color,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(width: 6),
-      ],
-      Expanded(
-        child: Text(
-          thread.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: (isActive || thread.pinned)
-                ? FontWeight.w600
-                : FontWeight.w400,
-          ),
-        ),
-      ),
-      const SizedBox(width: 6),
-      _ThreadMrBadge(thread: thread, isActive: isActive),
-    ];
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
+      mainAxisSize: MainAxisSize.max,
       children: [
-        Row(mainAxisSize: MainAxisSize.max, children: children),
-        if (worktreeName != null) ...[
-          const SizedBox(height: 2),
-          _ThreadWorktreeLabel(
-            name: worktreeName,
-            tooltip: _worktreeTooltip(thread, worktreeName),
+        ProviderIcon(
+          providerId: thread.providerId,
+          driver: threadProvider?.driver,
+          icon: threadProvider?.icon,
+          accentColor: threadProvider?.accentColor,
+          size: 14,
+          semanticLabel: providerDisplayName(providers, thread.providerId),
+        ),
+        const SizedBox(width: 5),
+        if (status != null) ...[
+          Text(
+            status!.label,
+            maxLines: 1,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: status!.color,
+              fontWeight: FontWeight.w600,
+            ),
           ),
+          const SizedBox(width: 5),
         ],
+        Expanded(
+          child: Text(
+            thread.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: (isActive || thread.pinned)
+                  ? FontWeight.w600
+                  : FontWeight.w500,
+              height: 1.15,
+            ),
+          ),
+        ),
       ],
     );
   }
 }
 
-class _ThreadWorktreeLabel extends StatelessWidget {
-  final String name;
-  final String tooltip;
+class _ThreadBranchLabel extends StatelessWidget {
+  final Thread thread;
 
-  const _ThreadWorktreeLabel({required this.name, required this.tooltip});
+  const _ThreadBranchLabel({required this.thread});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = theme.colorScheme.onSurfaceVariant;
+    final worktreeName = thread.worktreeName;
+    final branch = thread.branch;
+    final name =
+        worktreeName ??
+        (branch?.isNotEmpty == true ? branch! : null) ??
+        l10n(context).threadBranchUnassigned;
+    final tooltip = worktreeName != null
+        ? _worktreeTooltip(thread, worktreeName)
+        : branch?.isNotEmpty == true
+        ? branch!
+        : name;
 
     return Tooltip(
       message: tooltip,
@@ -446,6 +550,7 @@ class _ThreadWorktreeLabel extends StatelessWidget {
               style: theme.textTheme.labelSmall?.copyWith(
                 color: color,
                 fontWeight: FontWeight.w500,
+                height: 1.15,
               ),
             ),
           ),
@@ -484,60 +589,6 @@ String _worktreeTooltip(Thread thread, String worktreeName) {
   if (thread.worktreePath?.isNotEmpty == true) return thread.worktreePath!;
   if (thread.branch?.isNotEmpty == true) return thread.branch!;
   return worktreeName;
-}
-
-class _ThreadActions extends StatelessWidget {
-  final String time;
-  final bool isDeleting;
-  final Thread thread;
-  final bool isRunning;
-  final VoidCallback onDelete;
-
-  const _ThreadActions({
-    required this.time,
-    required this.isDeleting,
-    required this.thread,
-    required this.isRunning,
-    required this.onDelete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (isRunning)
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
-        if (time.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Text(
-              time,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        _ThreadOptionsMenu(
-          thread: thread,
-          isDeleting: isDeleting,
-          onDelete: onDelete,
-        ),
-      ],
-    );
-  }
 }
 
 class _ThreadOptionsMenu extends StatelessWidget {
@@ -690,24 +741,32 @@ class _ThreadOptionsMenu extends StatelessWidget {
         ),
       ],
       builder: (context, controller, child) {
-        return IconButton(
-          tooltip: l.options,
-          icon: Icon(
-            Icons.more_vert,
-            size: 18,
-            color: theme.colorScheme.onSurfaceVariant,
+        return SizedBox(
+          width: 24,
+          height: 20,
+          child: IconButton(
+            tooltip: l.options,
+            style: IconButton.styleFrom(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: Icon(
+              Icons.more_vert,
+              size: 18,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            onPressed: isDeleting
+                ? null
+                : () {
+                    if (controller.isOpen) {
+                      controller.close();
+                    } else {
+                      controller.open();
+                    }
+                  },
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 24, height: 20),
           ),
-          onPressed: isDeleting
-              ? null
-              : () {
-                  if (controller.isOpen) {
-                    controller.close();
-                  } else {
-                    controller.open();
-                  }
-                },
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.all(4),
         );
       },
     );

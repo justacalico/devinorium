@@ -246,6 +246,34 @@ Future<void> _openDrawer(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Finder _statusInThread(String threadTitle, String status) {
+  final tile = find.ancestor(
+    of: find.text(threadTitle),
+    matching: find.byType(ListTile),
+  );
+  return find.descendant(of: tile, matching: find.text(status));
+}
+
+Future<TestGesture> _hoverWidget(WidgetTester tester, Finder target) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(tester.getCenter(target));
+  await tester.pump();
+  return mouse;
+}
+
+T _nearestAncestor<T extends Widget>(WidgetTester tester, Finder child) {
+  T? result;
+  tester.element(child).visitAncestorElements((element) {
+    if (element.widget is T) {
+      result = element.widget as T;
+      return false;
+    }
+    return true;
+  });
+  return result!;
+}
+
 // The states carried by the tile's own ink well: hovered, focused, pressed.
 Set<WidgetState> _tileInkStates(WidgetTester tester, Finder tile) {
   // The tile's own InkWell is visited first in depth-first order, before
@@ -964,39 +992,40 @@ void main() {
     expect(find.byIcon(Icons.build), findsNothing);
   });
 
-  testWidgets('Project without an app icon keeps the type icon', (
-    tester,
-  ) async {
-    final state = AppState.test(
-      api: _FakeApiService(),
-      user: User(
-        id: 1,
-        username: 'owner',
-        role: 'user',
-        totpEnabled: false,
-        isOwner: true,
-        providerId: 'devin-cli',
-        providerCommand: 'devin',
-      ),
-      projects: [
-        Project(
+  testWidgets(
+    'Project without an app icon keeps the type icon',
+    (tester) async {
+      final state = AppState.test(
+        api: _FakeApiService(),
+        user: User(
           id: 1,
-          name: 'p',
-          path: '/x',
-          projectType: 'rust',
-          createdAt: '',
-          updatedAt: '',
+          username: 'owner',
+          role: 'user',
+          totpEnabled: false,
+          isOwner: true,
+          providerId: 'devin-cli',
+          providerCommand: 'devin',
         ),
-      ],
-    );
+        projects: [
+          Project(
+            id: 1,
+            name: 'p',
+            path: '/x',
+            projectType: 'rust',
+            createdAt: '',
+            updatedAt: '',
+          ),
+        ],
+      );
 
-    await tester.pumpWidget(_buildWithState(state));
-    await _openDrawer(tester);
-    await tester.pump();
+      await tester.pumpWidget(_buildWithState(state));
+      await _openDrawer(tester);
+      await tester.pump();
 
-    expect(find.byType(ProjectIconImage), findsNothing);
-    expect(find.byIcon(Icons.build), findsOneWidget);
-  });
+      expect(find.byType(ProjectIconImage), findsNothing);
+      expect(find.byIcon(Icons.build), findsOneWidget);
+    },
+  );
 
   testWidgets('Active thread is highlighted instead of project card', (
     tester,
@@ -1325,14 +1354,23 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('sidebar_back')),
-        matching: find.text('Back'),
+        matching: find.byIcon(Icons.arrow_back),
       ),
       findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('sidebar_back')),
+        matching: find.text('Back'),
+      ),
+      findsNothing,
     );
     expect(find.byIcon(Icons.chevron_right), findsNothing);
   });
 
-  testWidgets('Project back button always says Back', (tester) async {
+  testWidgets('Project back button uses a compact labeled icon', (
+    tester,
+  ) async {
     final state = AppState.test(
       user: User(
         id: 1,
@@ -1370,18 +1408,28 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await _openDrawer(tester);
 
+    final button = find.byKey(const Key('sidebar_back'));
     expect(
-      find.descendant(
-        of: find.byKey(const Key('sidebar_back')),
-        matching: find.text('Back'),
-      ),
+      find.descendant(of: button, matching: find.byIcon(Icons.arrow_back)),
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: find.byKey(const Key('sidebar_back')),
-        matching: find.text('alpha-project'),
-      ),
+      find.descendant(of: button, matching: find.text('Back')),
+      findsNothing,
+    );
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(
+              of: button,
+              matching: find.byIcon(Icons.arrow_back),
+            ),
+          )
+          .semanticLabel,
+      'Back',
+    );
+    expect(
+      find.descendant(of: button, matching: find.text('alpha-project')),
       findsNothing,
     );
   });
@@ -2020,9 +2068,9 @@ void main() {
 
     expect(find.text('Pin'), findsOneWidget);
     final pinIcon = tester.widget<Icon>(find.byIcon(Icons.push_pin).first);
-    final primary = Theme.of(tester.element(find.byType(Scaffold)))
-        .colorScheme
-        .primary;
+    final primary = Theme.of(
+      tester.element(find.byType(Scaffold)),
+    ).colorScheme.primary;
     expect(pinIcon.color, primary);
 
     await tester.tap(find.text('Pin'));
@@ -2239,9 +2287,9 @@ void main() {
 
     expect(find.text('Pin'), findsOneWidget);
     final pinIcon = tester.widget<Icon>(find.byIcon(Icons.push_pin).first);
-    final primary = Theme.of(tester.element(find.byType(Scaffold)))
-        .colorScheme
-        .primary;
+    final primary = Theme.of(
+      tester.element(find.byType(Scaffold)),
+    ).colorScheme.primary;
     expect(pinIcon.color, primary);
 
     await tester.tap(find.text('Pin'));
@@ -2316,9 +2364,9 @@ void main() {
 
     expect(find.text('Pin'), findsOneWidget);
     final pinIcon = tester.widget<Icon>(find.byIcon(Icons.push_pin).first);
-    final primary = Theme.of(tester.element(find.byType(Scaffold)))
-        .colorScheme
-        .primary;
+    final primary = Theme.of(
+      tester.element(find.byType(Scaffold)),
+    ).colorScheme.primary;
     expect(pinIcon.color, primary);
 
     await tester.tap(find.text('Pin'));
@@ -3006,8 +3054,69 @@ void main() {
     final decoration = container.decoration as BoxDecoration;
     final border = decoration.border as Border?;
     expect(border, isNotNull);
-    expect(border!.left, isNot(BorderSide.none));
-    expect(border.left.width, 3);
+    expect(find.byKey(const Key('thread_accent_rail_a')), findsOneWidget);
+    final rail = tester.widget<Positioned>(
+      find.byKey(const Key('thread_accent_rail_a')),
+    );
+    expect(rail.width, 3);
+  });
+
+  testWidgets('Inactive thread actions appear on hover', (tester) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+      ],
+      threads: [
+        Thread(
+          id: 'a',
+          title: 'Quiet thread',
+          projectId: 1,
+          model: '',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ],
+      activeProjectId: 1,
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+    await tester.tap(find.text('p'));
+    await tester.pumpAndSettle();
+
+    final threadTile = find
+        .ancestor(
+          of: find.text('Quiet thread'),
+          matching: find.byType(ListTile),
+        )
+        .first;
+    final more = find.descendant(
+      of: threadTile,
+      matching: find.byIcon(Icons.more_vert),
+    );
+
+    expect(_nearestAncestor<IgnorePointer>(tester, more).ignoring, isTrue);
+    expect(_nearestAncestor<AnimatedOpacity>(tester, more).opacity, 0);
+
+    final mouse = await _hoverWidget(tester, threadTile);
+    await tester.pumpAndSettle();
+
+    try {
+      expect(_nearestAncestor<IgnorePointer>(tester, more).ignoring, isFalse);
+      expect(_nearestAncestor<AnimatedOpacity>(tester, more).opacity, 1);
+    } finally {
+      await mouse.removePointer();
+    }
   });
 
   testWidgets('Deleting a thread slides the tile out before removing it', (
@@ -3251,7 +3360,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await _openDrawer(tester);
 
-    expect(find.text('Working'), findsOneWidget);
+    expect(_statusInThread('My thread', 'Working'), findsOneWidget);
   });
 
   testWidgets('Active thread shows done status after assistant reply', (
@@ -3303,7 +3412,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await _openDrawer(tester);
 
-    expect(find.text('Done'), findsOneWidget);
+    expect(_statusInThread('My thread', 'Done'), findsOneWidget);
   });
 
   testWidgets('Inactive thread shows done from its last message role', (
@@ -3352,7 +3461,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await _openDrawer(tester);
 
-    expect(find.text('Done'), findsOneWidget);
+    expect(_statusInThread('My thread', 'Done'), findsOneWidget);
   });
 
   testWidgets('Inactive thread follows run events without being active', (
@@ -3399,8 +3508,8 @@ void main() {
 
     await tester.pumpWidget(_buildWithState(state));
     await _openDrawer(tester);
-    expect(find.text('Working'), findsNothing);
-    expect(find.text('Done'), findsNothing);
+    expect(_statusInThread('Background', 'Working'), findsNothing);
+    expect(_statusInThread('Background', 'Done'), findsNothing);
 
     // The global stream reports the background thread started running.
     state.handleRunEventForTest(
@@ -3410,7 +3519,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Working'), findsOneWidget);
+    expect(_statusInThread('Background', 'Working'), findsOneWidget);
 
     // Waiting on a permission decision swaps the tag.
     state.handleRunEventForTest(
@@ -3420,7 +3529,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Approval'), findsOneWidget);
+    expect(_statusInThread('Background', 'Approval'), findsOneWidget);
 
     // Completion lands immediately too, and outlives the run record.
     state.handleRunEventForTest(
@@ -3430,8 +3539,8 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Approval'), findsNothing);
-    expect(find.text('Done'), findsOneWidget);
+    expect(_statusInThread('Background', 'Approval'), findsNothing);
+    expect(_statusInThread('Background', 'Done'), findsOneWidget);
   });
 
   testWidgets('Inactive thread shows failed from run events', (tester) async {
@@ -3484,7 +3593,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Failed'), findsOneWidget);
+    expect(_statusInThread('Background', 'Failed'), findsOneWidget);
   });
 
   testWidgets(
@@ -3556,8 +3665,10 @@ void main() {
         matching: find.byIcon(Icons.more_vert),
       );
       expect(more, findsOneWidget);
+      final mouse = await _hoverWidget(tester, trashTile);
       await tester.tap(more);
       await tester.pumpAndSettle();
+      await mouse.removePointer();
 
       await tester.tap(find.text('Delete thread'));
       await tester.pump(const Duration(milliseconds: 50));
@@ -4744,9 +4855,7 @@ void main() {
     expect(find.byIcon(Icons.fork_right), findsOneWidget);
   });
 
-  testWidgets('Thread tile hides worktree label when no worktree', (
-    tester,
-  ) async {
+  testWidgets('Thread tile shows unassigned branch fallback', (tester) async {
     final state = AppState.test(
       user: User(
         id: 1,
@@ -4769,7 +4878,6 @@ void main() {
           permissionMode: 'normal',
           createdAt: '',
           updatedAt: '',
-          branch: 'main',
         ),
       ],
       activeProjectId: 1,
@@ -4780,7 +4888,8 @@ void main() {
     await _openDrawer(tester);
 
     expect(find.text('Local thread'), findsOneWidget);
-    expect(find.byIcon(Icons.fork_right), findsNothing);
+    expect(find.text('Unassigned'), findsOneWidget);
+    expect(find.byIcon(Icons.fork_right), findsOneWidget);
   });
 
   testWidgets('Thread tile shows branch fallback for worktree mode', (

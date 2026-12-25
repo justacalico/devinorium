@@ -944,7 +944,7 @@
   "searchKeyboardShortcut": "⌘K",
   "searchKeyboardShortcutNonMac": "Ctrl+H",
   "noSearchResults": "未找到会话",
-  "statusFilterAll": "全部状态",
+  "statusFilterAll": "全部",
   "@statusFilterAll": {
     "description": "Default sidebar status filter showing every thread"
   },
@@ -953,6 +953,10 @@
   "threadStatusFailed": "失败",
   "threadStatusApproval": "审批",
   "threadStatusInput": "输入",
+  "threadSectionNow": "现在",
+  "threadSectionNeedsReview": "待审阅",
+  "threadSectionRecent": "最近",
+  "threadBranchUnassigned": "未分配",
   "showMoreThreads": "显示另外 {count} 个",
   "@showMoreThreads": {
     "placeholders": {
