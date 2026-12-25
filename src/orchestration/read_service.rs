@@ -4,7 +4,7 @@ use crate::orchestration::service::{
     cursor_offset, deep_link, limit, message_json, next_cursor, redacted_json, run_snapshot_json,
     thread_json, thread_status, OrchestrationContext, OrchestrationError, ToolResult,
 };
-use crate::orchestration::store::OrchestrationTaskRow;
+use crate::orchestration::store::{OrchestrationTaskRow, OrchestrationThreadPage};
 use crate::orchestration::types::{
     CapabilitiesArgs, ProjectGetArgs, ProjectListArgs, TaskArgs, TaskListArgs, ThreadListArgs,
     ThreadReadArgs, ThreadSearchArgs, UsageSummaryArgs, UsageThreadArgs,
@@ -16,7 +16,7 @@ pub async fn capabilities(ctx: &OrchestrationContext, args: CapabilitiesArgs) ->
         .db
         .list_provider_instances()
         .await
-        .map_err(|e| internal(e))?;
+        .map_err(internal)?;
     let mut providers = Vec::new();
     for row in rows {
         if (!args.include_disabled || !ctx.user.is_owner) && !row.enabled {
@@ -77,7 +77,7 @@ pub async fn project_list(ctx: &OrchestrationContext, args: ProjectListArgs) -> 
         .db
         .orchestration_project_page(ctx.user.id, args.query.as_deref(), limit, offset)
         .await
-        .map_err(|e| internal(e))?;
+        .map_err(internal)?;
     let mut projects = Vec::with_capacity(rows.len());
     for project in rows {
         projects.push(project_json(ctx, &project).await);
@@ -103,7 +103,7 @@ pub async fn project_get(ctx: &OrchestrationContext, args: ProjectGetArgs) -> To
             "project_id or name is required",
         ));
     }
-    .map_err(|e| internal(e))?
+    .map_err(internal)?
     .ok_or_else(|| OrchestrationError::not_found("project not found"))?;
     Ok(serde_json::json!({"project": project_json(ctx, &project).await}))
 }
@@ -130,15 +130,17 @@ pub async fn thread_list(ctx: &OrchestrationContext, args: ThreadListArgs) -> To
         .db
         .orchestration_thread_page(
             ctx.user.id,
-            args.project_id,
-            args.provider_id.as_deref(),
-            args.title_contains.as_deref(),
-            args.updated_since.as_deref(),
-            limit,
-            offset,
+            OrchestrationThreadPage {
+                project_id: args.project_id,
+                provider_id: args.provider_id.as_deref(),
+                title_contains: args.title_contains.as_deref(),
+                updated_since: args.updated_since.as_deref(),
+                limit,
+                offset,
+            },
         )
         .await
-        .map_err(|e| internal(e))?;
+        .map_err(internal)?;
     let row_count = rows.len();
     let mut threads = Vec::new();
     for row in rows {
@@ -178,7 +180,7 @@ pub async fn thread_search(
             offset,
         )
         .await
-        .map_err(|e| internal(e))?;
+        .map_err(internal)?;
     let mut results = Vec::with_capacity(rows.len());
     for (thread, excerpt) in rows {
         let mut value = thread_json(&ctx.state, &thread).await;
@@ -199,7 +201,7 @@ pub async fn thread_read(ctx: &OrchestrationContext, args: ThreadReadArgs) -> To
         .db
         .get_thread(&args.thread_id, ctx.user.id)
         .await
-        .map_err(|e| internal(e))?
+        .map_err(internal)?
         .ok_or_else(|| OrchestrationError::not_found("thread not found"))?;
     if args.before_message_id.is_some() && args.after_message_id.is_some() {
         return Err(OrchestrationError::bad_request(
@@ -217,7 +219,7 @@ pub async fn thread_read(ctx: &OrchestrationContext, args: ThreadReadArgs) -> To
             limit,
         )
         .await
-        .map_err(|e| internal(e))?;
+        .map_err(internal)?;
     let first_id = messages.first().map(|m| m.id);
     let last_id = messages.last().map(|m| m.id);
     let total = ctx.state.db.count_messages(&thread.id).await.unwrap_or(0);
@@ -269,7 +271,7 @@ pub async fn usage_summary(
             .db
             .get_project(project_id, ctx.user.id)
             .await
-            .map_err(|e| internal(e))?
+            .map_err(internal)?
             .ok_or_else(|| OrchestrationError::not_found("project not found"))?;
     }
     let totals = ctx
@@ -277,7 +279,7 @@ pub async fn usage_summary(
         .db
         .usage_totals_for_scope(ctx.user.id, args.project_id, args.thread_id.as_deref())
         .await
-        .map_err(|e| internal(e))?;
+        .map_err(internal)?;
     let since_day = args.since_day.unwrap_or_else(|| "1970-01-01".into());
     if chrono::NaiveDate::parse_from_str(&since_day, "%Y-%m-%d").is_err() {
         return Err(OrchestrationError::bad_request(
@@ -296,7 +298,7 @@ pub async fn usage_summary(
             args.thread_id.as_deref(),
         )
         .await
-        .map_err(|e| internal(e))?;
+        .map_err(internal)?;
     let breakdown = ctx
         .state
         .db
@@ -308,7 +310,7 @@ pub async fn usage_summary(
             args.thread_id.as_deref(),
         )
         .await
-        .map_err(|e| internal(e))?;
+        .map_err(internal)?;
     Ok(serde_json::json!({
         "totals": totals,
         "window": {
@@ -328,7 +330,7 @@ pub async fn usage_thread(ctx: &OrchestrationContext, args: UsageThreadArgs) -> 
         .db
         .thread_usage_totals(ctx.user.id, &args.thread_id)
         .await
-        .map_err(|e| internal(e))?;
+        .map_err(internal)?;
     Ok(serde_json::json!({
         "thread_id": args.thread_id,
         "totals": totals,
@@ -343,7 +345,7 @@ pub async fn task_list(ctx: &OrchestrationContext, args: TaskListArgs) -> ToolRe
         .db
         .list_orchestration_tasks(ctx.user.id, args.parent_thread_id.as_deref(), limit, offset)
         .await
-        .map_err(|e| internal(e))?;
+        .map_err(internal)?;
     let mut tasks = Vec::with_capacity(rows.len());
     for row in rows {
         let task = task_json(ctx, row).await?;
@@ -368,7 +370,7 @@ pub async fn task_status(ctx: &OrchestrationContext, args: TaskArgs) -> ToolResu
         .db
         .orchestration_task(&args.task_id, ctx.user.id)
         .await
-        .map_err(|e| internal(e))?
+        .map_err(internal)?
         .ok_or_else(|| OrchestrationError::not_found("delegated task not found"))?;
     task_json(ctx, row).await
 }
@@ -379,7 +381,7 @@ pub async fn task_json(ctx: &OrchestrationContext, row: OrchestrationTaskRow) ->
         .db
         .get_thread(&row.thread_id, ctx.user.id)
         .await
-        .map_err(|e| internal(e))?
+        .map_err(internal)?
         .ok_or_else(|| OrchestrationError::not_found("delegated task thread not found"))?;
     let (status, attention) = thread_status(&ctx.state, &thread).await;
     let latest = ctx
@@ -387,7 +389,7 @@ pub async fn task_json(ctx: &OrchestrationContext, row: OrchestrationTaskRow) ->
         .db
         .list_recent_message_excerpts(&thread.id, 3, 4_000)
         .await
-        .map_err(|e| internal(e))?;
+        .map_err(internal)?;
     let latest_result = latest
         .iter()
         .rev()
@@ -433,7 +435,7 @@ async fn ensure_thread_access(ctx: &OrchestrationContext, thread_id: &str) -> To
         .db
         .get_thread(thread_id, ctx.user.id)
         .await
-        .map_err(|e| internal(e))?
+        .map_err(internal)?
         .ok_or_else(|| OrchestrationError::not_found("thread not found"))?;
     Ok(())
 }

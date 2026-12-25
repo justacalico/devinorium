@@ -26,7 +26,7 @@ pub async fn thread_launch(
             .db
             .orchestration_idempotent_response(ctx.user.id, "devinorium_thread_launch", key)
             .await
-            .map_err(|e| internal(e))?
+            .map_err(internal)?
         {
             replay["idempotent_replay"] = Value::Bool(true);
             return Ok(replay);
@@ -52,7 +52,7 @@ pub async fn thread_launch(
             .db
             .get_thread(id, ctx.user.id)
             .await
-            .map_err(|e| internal(e))?
+            .map_err(internal)?
         {
             let response = launch_response(ctx, &existing, false, None).await?;
             if let Some(key) = key.as_deref() {
@@ -132,7 +132,7 @@ pub async fn thread_launch(
                 &response,
             )
             .await
-            .map_err(|e| internal(e))?;
+            .map_err(internal)?;
     }
     drop(run);
     Ok(response)
@@ -154,7 +154,7 @@ pub async fn thread_create_batch(
             .db
             .orchestration_idempotent_response(ctx.user.id, "devinorium_thread_create_batch", key)
             .await
-            .map_err(|e| internal(e))?
+            .map_err(internal)?
         {
             replay["idempotent_replay"] = Value::Bool(true);
             return Ok(replay);
@@ -243,7 +243,7 @@ pub async fn thread_create_batch(
                 &response,
             )
             .await
-            .map_err(|e| internal(e))?;
+            .map_err(internal)?;
     }
     Ok(response)
 }
@@ -366,7 +366,7 @@ pub async fn delegate_task(
             .db
             .orchestration_idempotent_response(ctx.user.id, "devinorium_delegate_task", key)
             .await
-            .map_err(|e| internal(e))?
+            .map_err(internal)?
         {
             replay["idempotent_replay"] = Value::Bool(true);
             return Ok(replay);
@@ -426,7 +426,7 @@ pub async fn delegate_task(
         .db
         .orchestration_task(&task_id, ctx.user.id)
         .await
-        .map_err(|e| internal(e))?
+        .map_err(internal)?
     {
         Some(existing) if existing.thread_id == thread_id => existing,
         Some(_) => {
@@ -439,7 +439,7 @@ pub async fn delegate_task(
             .db
             .create_orchestration_task(&task_id, ctx.user.id, &ctx.grant.thread_id, &thread_id)
             .await
-            .map_err(|e| internal(e))?,
+            .map_err(internal)?,
     };
     deliver_terminal_delegation_if_needed(ctx, &thread_id).await;
 
@@ -466,7 +466,7 @@ pub async fn delegate_task(
                 &response,
             )
             .await
-            .map_err(|e| internal(e))?;
+            .map_err(internal)?;
     }
     Ok(response)
 }
@@ -477,7 +477,7 @@ pub async fn task_cancel(ctx: &OrchestrationContext, args: TaskArgs) -> ToolResu
         .db
         .orchestration_task(&args.task_id, ctx.user.id)
         .await
-        .map_err(|e| internal(e))?
+        .map_err(internal)?
         .ok_or_else(|| OrchestrationError::not_found("delegated task not found"))?;
     let thread = load_thread(ctx, &row.thread_id).await?;
     ensure_control_allowed(ctx, &thread)?;
@@ -491,14 +491,14 @@ pub async fn task_cancel(ctx: &OrchestrationContext, args: TaskArgs) -> ToolResu
                 .db
                 .update_orchestration_task(&row.id, "stopped", Some("available"), None)
                 .await
-                .map_err(|e| internal(e))?;
+                .map_err(internal)?;
         }
         None => {
             ctx.state
                 .db
                 .update_orchestration_task(&row.id, "stopped", Some("available"), None)
                 .await
-                .map_err(|e| internal(e))?;
+                .map_err(internal)?;
         }
     }
 
@@ -553,7 +553,7 @@ async fn wait_for_thread(
         .db
         .list_recent_message_excerpts(thread_id, 5, 8_000)
         .await
-        .map_err(|e| internal(e))?;
+        .map_err(internal)?;
     let latest_result = messages
         .iter()
         .rev()
@@ -595,7 +595,7 @@ async fn launch_response(
         .db
         .get_thread(&thread.id, ctx.user.id)
         .await
-        .map_err(|e| internal(e))?
+        .map_err(internal)?
         .unwrap_or_else(|| thread.clone());
     let mut out = serde_json::json!({
         "accepted": launched,
@@ -616,7 +616,7 @@ async fn load_thread(
         .db
         .get_thread(thread_id, ctx.user.id)
         .await
-        .map_err(|e| internal(e))?
+        .map_err(internal)?
         .ok_or_else(|| OrchestrationError::not_found("thread not found"))
 }
 
@@ -656,7 +656,7 @@ fn validate_idempotency_key(key: Option<&str>) -> ToolResult<Option<String>> {
 
 fn derived_idempotency_key(namespace: &str, key: &str) -> String {
     let digest = hex::encode(sha2::Sha256::digest(key.as_bytes()));
-    format!("{}:{}", namespace, &digest)
+    format!("{namespace}:{digest}")
 }
 
 fn deterministic_uuid(input: &str) -> String {

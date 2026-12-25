@@ -36,6 +36,15 @@ pub struct UsageBreakdownRow {
     pub cost_currency: Option<String>,
 }
 
+pub struct OrchestrationThreadPage<'a> {
+    pub project_id: Option<i64>,
+    pub provider_id: Option<&'a str>,
+    pub title_contains: Option<&'a str>,
+    pub updated_since: Option<&'a str>,
+    pub limit: i64,
+    pub offset: i64,
+}
+
 const THREAD_SELECT: &str = "SELECT threads.*, (SELECT role FROM messages WHERE messages.thread_id = threads.id ORDER BY id DESC LIMIT 1) AS last_message_role,
 EXISTS(SELECT 1 FROM messages unseen WHERE unseen.thread_id = threads.id AND unseen.role IN ('assistant', 'error') AND unseen.id > threads.viewed_message_id) AS unread,
 (SELECT id FROM thread_shares WHERE thread_shares.thread_id = threads.id) AS share_id
@@ -106,42 +115,37 @@ impl Db {
     pub async fn orchestration_thread_page(
         &self,
         user_id: i64,
-        project_id: Option<i64>,
-        provider_id: Option<&str>,
-        title_contains: Option<&str>,
-        updated_since: Option<&str>,
-        limit: i64,
-        offset: i64,
+        page: OrchestrationThreadPage<'_>,
     ) -> anyhow::Result<Vec<ThreadRow>> {
         let mut sql = format!("{THREAD_SELECT} WHERE user_id = ?");
-        if project_id.is_some() {
+        if page.project_id.is_some() {
             sql.push_str(" AND project_id = ?");
         }
-        if provider_id.is_some() {
+        if page.provider_id.is_some() {
             sql.push_str(" AND provider_id = ?");
         }
-        if title_contains.is_some() {
+        if page.title_contains.is_some() {
             sql.push_str(" AND lower(title) LIKE ? ESCAPE '\\'");
         }
-        if updated_since.is_some() {
+        if page.updated_since.is_some() {
             sql.push_str(" AND updated_at >= ?");
         }
         sql.push_str(" ORDER BY pinned DESC, updated_at DESC, id DESC LIMIT ? OFFSET ?");
         let mut q = sqlx::query_as::<_, ThreadRow>(&sql).bind(user_id);
-        if let Some(project_id) = project_id {
+        if let Some(project_id) = page.project_id {
             q = q.bind(project_id);
         }
-        if let Some(provider_id) = provider_id {
+        if let Some(provider_id) = page.provider_id {
             q = q.bind(provider_id);
         }
-        if let Some(title) = title_contains {
+        if let Some(title) = page.title_contains {
             q = q.bind(format!("%{}%", like_escape(&title.to_lowercase())));
         }
-        if let Some(updated_since) = updated_since {
+        if let Some(updated_since) = page.updated_since {
             q = q.bind(updated_since);
         }
-        q.bind(limit)
-            .bind(offset)
+        q.bind(page.limit)
+            .bind(page.offset)
             .fetch_all(self.pool())
             .await
             .map_err(Into::into)

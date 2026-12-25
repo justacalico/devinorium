@@ -85,9 +85,7 @@ pub(crate) async fn start_send(
     resolve_context_refs(state, &user, &thread, &mut input).await;
     resolve_thread_refs(state, user.id, &thread, &mut input).await;
     resolve_git_refs(state, &user, &thread, &mut input).await;
-    if let Err(resp) = resolve_machine_refs(state, &user, &mut input).await {
-        return Err(resp);
-    }
+    resolve_machine_refs(state, &user, &mut input).await?;
     if input.prompt.trim().is_empty()
         && input.context_refs.is_empty()
         && input.thread_refs.is_empty()

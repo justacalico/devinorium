@@ -166,6 +166,7 @@ async fn app_state(delay_ms: u64) -> (AppState, db::Db) {
         )),
         rate_limiter: devinorium::security::RateLimiter::new(500, 2.0),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
+        local_webui: devinorium::local_webui::LocalWebuiControl::default(),
         speech: devinorium::speech::SpeechService::production(
             &cfg,
             database.clone(),
