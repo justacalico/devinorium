@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.133.0 - 2026-12-25
+#### Features
+- 链接显示页面标题和图标 - (ca2c7b9) - HttpAnimations
+- 重构浏览器面板为交互式浏览器 - (b795027) - HttpAnimations
+#### Bug Fixes
+- 修复 macOS 图形界面启动时找不到 provider - (528ce0a) - HttpAnimations
+
+- - -
+
 ## v0.132.1 - 2026-12-24
 #### Bug Fixes
 - 隐藏 macOS 原生窗口控制按钮 - (64af546) - HttpAnimations
