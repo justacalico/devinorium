@@ -5054,6 +5054,12 @@ abstract class AppLocalizations {
   /// **'Server settings saved. Restart the server for network changes to take effect.'**
   String get serverConfigSavedRestart;
 
+  /// No description provided for @delegatedThread.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegated task'**
+  String get delegatedThread;
+
   /// No description provided for @setupMaxBodyBytes.
   ///
   /// In en, this message translates to:

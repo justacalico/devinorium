@@ -2862,6 +2862,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Server settings saved. Restart the server for network changes to take effect.';
 
   @override
+  String get delegatedThread => 'Delegated task';
+
+  @override
   String get setupMaxBodyBytes => 'Maximum request body bytes';
 
   @override

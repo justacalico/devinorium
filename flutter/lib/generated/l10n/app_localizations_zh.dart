@@ -2720,6 +2720,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverConfigSavedRestart => '服务器设置已保存。重启服务器后网络修改才会生效。';
 
   @override
+  String get delegatedThread => '委派任务';
+
+  @override
   String get setupMaxBodyBytes => '最大请求体字节数';
 
   @override
