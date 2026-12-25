@@ -2,6 +2,18 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.139.0 - 2026-12-25
+#### Features
+- 显示委派线程标识 - (ea8ffd0) - HttpAnimations
+- 打通端到端线程编排 - (af89408) - HttpAnimations
+- 添加编排 MCP 适配器 - (82076a6) - HttpAnimations
+- 添加编排服务核心 - (cea0a24) - HttpAnimations
+#### Bug Fixes
+- 修复后端静态检查 - (30d4a3e) - HttpAnimations
+- 调整编排迁移序号 - (822fabe) - HttpAnimations
+
+- - -
+
 ## v0.138.0 - 2026-12-25
 #### Features
 - 添加机器配对界面 - (8a98180) - HttpAnimations
