@@ -24,6 +24,7 @@ class _PendingSend {
   final List<({String filename, String mime, Uint8List bytes})> attachments;
   final List<PathRef> pathRefs;
   final List<ThreadReference> threadReferences;
+  final List<GitReference> gitReferences;
   final List<MachineReference> machineReferences;
   final String clientMessageId;
   final ComposerMode composerMode;
@@ -39,6 +40,7 @@ class _PendingSend {
     required this.attachments,
     required this.pathRefs,
     required this.threadReferences,
+    this.gitReferences = const [],
     this.machineReferences = const [],
     required this.clientMessageId,
     required this.composerMode,
@@ -68,6 +70,7 @@ class ThreadStore {
     List<({String filename, String mime, Uint8List bytes})>? attachments,
     List<PathRef>? pathRefs,
     List<ThreadReference>? threadReferences,
+    List<GitReference>? gitReferences,
     List<MachineReference>? machineReferences,
     ComposerMode? composerMode,
     String? selectedModel,
@@ -85,6 +88,7 @@ class ThreadStore {
        threadReferences = threadReferences == null
            ? []
            : List.of(threadReferences),
+       gitReferences = gitReferences == null ? [] : List.of(gitReferences),
        machineReferences = machineReferences == null
            ? []
            : List.of(machineReferences),
@@ -115,6 +119,7 @@ class ThreadStore {
   List<({String filename, String mime, Uint8List bytes})> attachments;
   List<PathRef> pathRefs;
   List<ThreadReference> threadReferences;
+  List<GitReference> gitReferences;
   List<MachineReference> machineReferences;
   ComposerMode composerMode;
   String selectedModel;
@@ -423,6 +428,7 @@ class ThreadStore {
     if (prompt.isEmpty &&
         pathRefs.isEmpty &&
         threadReferences.isEmpty &&
+        gitReferences.isEmpty &&
         machineReferences.isEmpty) {
       return;
     }
@@ -433,6 +439,7 @@ class ThreadStore {
         List<({String filename, String mime, Uint8List bytes})>.of(attachments);
     final messagePathRefs = List<PathRef>.of(pathRefs);
     final messageThreadRefs = List<ThreadReference>.of(threadReferences);
+    final messageGitRefs = List<GitReference>.of(gitReferences);
     final messageMachineRefs = List<MachineReference>.of(machineReferences);
     final clientMessageId = _newClientMessageId();
 
@@ -445,6 +452,7 @@ class ThreadStore {
       attachments: messageAttachments,
       pathRefs: messagePathRefs,
       threadReferences: messageThreadRefs,
+      gitReferences: messageGitRefs,
       machineReferences: messageMachineRefs,
       clientMessageId: clientMessageId,
       composerMode: composerMode,
@@ -456,6 +464,7 @@ class ThreadStore {
     attachments = [];
     pathRefs = [];
     threadReferences = [];
+    gitReferences = [];
     machineReferences = [];
     _emit();
 
@@ -482,6 +491,7 @@ class ThreadStore {
           messageAttachments,
           messagePathRefs,
           messageThreadRefs,
+          messageGitRefs,
           messageMachineRefs,
           clientMessageId,
         ),
@@ -511,6 +521,7 @@ class ThreadStore {
               attachments: messageAttachments,
               contextPaths: messagePathRefs,
               referencedThreadIds: [for (final r in messageThreadRefs) r.id],
+              gitReferences: messageGitRefs,
               machineIds: [for (final r in messageMachineRefs) r.id],
             )
             .listen(
@@ -576,6 +587,7 @@ class ThreadStore {
         _optimisticMessages.add(
           _buildOptimisticMessage(
             editedPrompt,
+            const [],
             const [],
             const [],
             const [],
@@ -1649,6 +1661,7 @@ class ThreadStore {
     List<({String filename, String mime, Uint8List bytes})> attachments,
     List<PathRef> pathRefs,
     List<ThreadReference> threadReferences,
+    List<GitReference> gitReferences,
     List<MachineReference> machineReferences,
     String clientMessageId,
   ) {
@@ -1657,7 +1670,7 @@ class ThreadStore {
       content: prompt,
       clientMessageId: clientMessageId,
       // Match the backend's att_meta order: uploads, then path refs, then
-      // thread references, then machine references.
+      // thread references, then git references, then machine references.
       attachments: [
         for (var i = 0; i < attachments.length; i++)
           Attachment(
@@ -1676,6 +1689,17 @@ class ThreadStore {
           ),
         for (final r in threadReferences)
           Attachment(filename: r.title, size: 0, isThreadRef: true),
+        for (final r in gitReferences)
+          Attachment(
+            filename: r.title,
+            size: 0,
+            mime: 'application/x-devinorium-git-ref',
+            isGitRef: true,
+            gitRefKind: r.kind,
+            gitRefProvider: r.provider,
+            gitRefIid: r.iid,
+            gitRefUrl: r.webUrl,
+          ),
         for (final r in machineReferences)
           Attachment(
             filename: r.name,
@@ -1769,6 +1793,7 @@ class ThreadStore {
       attachments = List.of(pending.attachments);
       pathRefs = List.of(pending.pathRefs);
       threadReferences = List.of(pending.threadReferences);
+      gitReferences = List.of(pending.gitReferences);
       machineReferences = List.of(pending.machineReferences);
       composerMode = pending.composerMode;
     }

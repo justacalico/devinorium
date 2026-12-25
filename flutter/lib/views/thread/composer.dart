@@ -10,6 +10,7 @@ typedef _ComposerModel = ({
   List<({String filename, String mime, Uint8List bytes})> attachments,
   List<PathRef> pathRefs,
   List<ThreadReference> threadReferences,
+  List<GitReference> gitReferences,
   List<MachineReference> machineReferences,
   List<Machine> machines,
   List<Skill> skills,
@@ -130,6 +131,9 @@ class _ComposerState extends State<_Composer> {
 
   bool _sendPendingFor(AppState state) =>
       _threadStore?.sendPending ?? state.sendPending;
+
+  List<GitReference> _gitRefsFor(AppState state) =>
+      _threadStore?.gitReferences ?? state.gitReferences;
 
   List<MachineReference> _machineRefsFor(AppState state) =>
       _threadStore?.machineReferences ?? state.machineReferences;
@@ -662,6 +666,7 @@ class _ComposerState extends State<_Composer> {
     if ((_effectivePrompt(state).isNotEmpty ||
             (store?.pathRefs ?? state.pathRefs).isNotEmpty ||
             (store?.threadReferences ?? state.threadReferences).isNotEmpty ||
+            _gitRefsFor(state).isNotEmpty ||
             _machineRefsFor(state).isNotEmpty) &&
         !_sendingFor(state) &&
         !_sendPendingFor(state) &&
@@ -843,6 +848,7 @@ class _ComposerState extends State<_Composer> {
           attachments: store?.attachments ?? s.attachments,
           pathRefs: store?.pathRefs ?? s.pathRefs,
           threadReferences: store?.threadReferences ?? s.threadReferences,
+          gitReferences: store?.gitReferences ?? s.gitReferences,
           machineReferences: store?.machineReferences ?? s.machineReferences,
           machines: s.machines,
           skills: s.skills,
@@ -935,6 +941,55 @@ class _ComposerState extends State<_Composer> {
                               highlight: _skillHighlight,
                               noneFound: model.skills.isEmpty,
                               onPick: _acceptSkill,
+                            ),
+                          if (model.gitReferences.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (
+                                    var i = 0;
+                                    i < model.gitReferences.length;
+                                    i++
+                                  )
+                                    Chip(
+                                      key: Key(
+                                        'git_ref_${model.gitReferences[i].kind}_${model.gitReferences[i].iid}',
+                                      ),
+                                      avatar: Icon(
+                                        model.gitReferences[i].kind ==
+                                                'merge_request'
+                                            ? Icons.merge_type
+                                            : Icons.adjust,
+                                        size: 14,
+                                      ),
+                                      label: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 280,
+                                        ),
+                                        child: Text(
+                                          model.gitReferences[i].displayLabel,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 0,
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      backgroundColor: theme
+                                          .colorScheme
+                                          .surfaceContainerHigh,
+                                      onDeleted: () => state.removeGitReference(
+                                        i,
+                                        threadStore: _threadStore,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
                           if (model.machineReferences.isNotEmpty)
                             Padding(
@@ -1437,6 +1492,9 @@ class _ComposerState extends State<_Composer> {
                                                         .threadReferences
                                                         .isNotEmpty ||
                                                     model
+                                                        .gitReferences
+                                                        .isNotEmpty ||
+                                                    model
                                                         .machineReferences
                                                         .isNotEmpty)) {
                                               widget.controller.clear();
@@ -1605,6 +1663,53 @@ class _MachinePicker extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _GitRefDropTarget extends StatelessWidget {
+  final Widget child;
+
+  const _GitRefDropTarget({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final state = context.read<AppState>();
+    final threadStore = context.read<ThreadStore?>();
+    return DragTarget<GitReference>(
+      onWillAcceptWithDetails: (_) {
+        final sending = threadStore?.sending ?? state.sending;
+        final sendPending = threadStore?.sendPending ?? state.sendPending;
+        return !sending && !sendPending;
+      },
+      onAcceptWithDetails: (details) {
+        final sending = threadStore?.sending ?? state.sending;
+        final sendPending = threadStore?.sendPending ?? state.sendPending;
+        if (sending || sendPending) return;
+        state.addGitReference(details.data, threadStore: threadStore);
+      },
+      builder: (context, candidateData, rejectedData) {
+        return Stack(
+          children: [
+            child,
+            if (candidateData.isNotEmpty)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(_outerRadius),
+                      border: Border.all(
+                        color: theme.colorScheme.primary,
+                        width: 2,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

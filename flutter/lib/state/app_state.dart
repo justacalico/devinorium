@@ -49,6 +49,7 @@ part 'app_state/context_store.dart';
 part 'app_state/attachment_store.dart';
 part 'app_state/path_refs_store.dart';
 part 'app_state/thread_refs_store.dart';
+part 'app_state/git_refs_store.dart';
 part 'app_state/machine_refs_store.dart';
 part 'app_state/model_store.dart';
 part 'app_state/plan_overlay_store.dart';
@@ -109,6 +110,7 @@ class AppState extends AppStateBase
         AttachmentStore,
         PathRefsStore,
         ThreadRefsStore,
+        GitRefsStore,
         MachineRefsStore,
         ModelStore,
         PlanOverlayStore,
@@ -238,6 +240,7 @@ class AppState extends AppStateBase
         const [],
     List<PathRef> pathRefs = const [],
     List<ThreadReference> threadReferences = const [],
+    List<GitReference> gitReferences = const [],
     List<MachineReference> machineReferences = const [],
     List<Machine> machines = const [],
     List<McpServerConfig> mcpServers = const [],
@@ -357,6 +360,7 @@ class AppState extends AppStateBase
         attachments: attachments,
         pathRefs: pathRefs,
         threadReferences: threadReferences,
+        gitReferences: gitReferences,
         machineReferences: machineReferences,
         composerMode: composerMode,
         selectedModel: selectedModel ?? '',
@@ -376,6 +380,7 @@ class AppState extends AppStateBase
       _attachments = List.of(attachments);
       _pathRefs = List.of(pathRefs);
       _threadReferences = List.of(threadReferences);
+      _gitReferences = List.of(gitReferences);
       _machineReferences = List.of(machineReferences);
       _selectedModel = selectedModel ?? '';
       _selectedReasoning = selectedReasoning ?? '';
@@ -584,6 +589,7 @@ class AppState extends AppStateBase
     List<({String filename, String mime, Uint8List bytes})>? attachments,
     List<PathRef>? pathRefs,
     List<ThreadReference>? threadReferences,
+    List<GitReference>? gitReferences,
     List<MachineReference>? machineReferences,
     ComposerMode? composerMode,
     String? selectedModel,
@@ -606,6 +612,7 @@ class AppState extends AppStateBase
       attachments: attachments,
       pathRefs: pathRefs,
       threadReferences: threadReferences,
+      gitReferences: gitReferences,
       machineReferences: machineReferences,
       composerMode: composerMode,
       selectedModel: selectedModel,

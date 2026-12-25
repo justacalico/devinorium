@@ -37,6 +37,7 @@ abstract class BaseApiClient {
     List<({String filename, String mime, Uint8List bytes})> attachments,
     List<PathRef> contextPaths,
     List<String> referencedThreadIds,
+    List<GitReference> gitReferences,
     List<int> machineIds,
   });
 
@@ -271,6 +272,7 @@ class ApiClient implements BaseApiClient {
         const [],
     List<PathRef> contextPaths = const [],
     List<String> referencedThreadIds = const [],
+    List<GitReference> gitReferences = const [],
     List<int> machineIds = const [],
   }) {
     final fields = buildSendFields(
@@ -279,6 +281,7 @@ class ApiClient implements BaseApiClient {
       clientMessageId: clientMessageId,
       contextPaths: contextPaths,
       referencedThreadIds: referencedThreadIds,
+      gitReferences: gitReferences,
       machineIds: machineIds,
     );
     return fetchSseStream(
@@ -319,6 +322,7 @@ Map<String, String> buildSendFields({
   String? clientMessageId,
   List<PathRef> contextPaths = const [],
   List<String> referencedThreadIds = const [],
+  List<GitReference> gitReferences = const [],
   List<int> machineIds = const [],
 }) {
   final fields = <String, String>{};
@@ -334,6 +338,11 @@ Map<String, String> buildSendFields({
   }
   if (referencedThreadIds.isNotEmpty) {
     fields['referenced_thread_ids'] = jsonEncode(referencedThreadIds);
+  }
+  if (gitReferences.isNotEmpty) {
+    fields['git_refs'] = jsonEncode([
+      for (final r in gitReferences) r.toJson(),
+    ]);
   }
   if (machineIds.isNotEmpty) {
     fields['machine_ids'] = jsonEncode(machineIds);

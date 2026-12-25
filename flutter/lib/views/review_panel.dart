@@ -265,7 +265,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
           ),
         Expanded(
           child: _showIssues
-              ? _issueList(context, state, model, l, theme)
+              ? _issueList(context, state, remote, model, l, theme)
               : _mergeRequestList(context, state, remote, model, l, theme),
         ),
       ],
@@ -300,7 +300,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
             ),
           ),
         for (final mr in model.mergeRequests)
-          _mergeRequestRow(context, state, mr, l, theme),
+          _mergeRequestRow(context, state, remote, mr, l, theme),
         if (!model.mrsLoading &&
             model.mergeRequests.isEmpty &&
             model.mrsError.isEmpty)
@@ -322,6 +322,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
   Widget _issueList(
     BuildContext context,
     AppState state,
+    GitRemoteInfo remote,
     _ReviewPanelModel model,
     AppLocalizations l,
     ThemeData theme,
@@ -346,7 +347,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
             ),
           ),
         for (final issue in model.issues)
-          _issueRow(context, state, issue, theme),
+          _issueRow(context, state, remote, issue, theme),
         if (!model.issuesLoading &&
             model.issues.isEmpty &&
             model.issuesError.isEmpty)
@@ -366,54 +367,58 @@ class _ReviewPanelState extends State<ReviewPanel> {
   Widget _mergeRequestRow(
     BuildContext context,
     AppState state,
+    GitRemoteInfo remote,
     MergeRequestLink mr,
     AppLocalizations l,
     ThemeData theme,
   ) {
-    return InkWell(
-      onTap: () => unawaited(state.openLink(mr.webUrl)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  '${mr.refMarker}${mr.iid}',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontFamily: 'monospace',
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    mr.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ),
-                if (mr.draft)
+    return _gitRefDrag(
+      reference: GitReference.fromMergeRequest(mr, remote),
+      child: InkWell(
+        onTap: () => unawaited(state.openLink(mr.webUrl)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
                   Text(
-                    l.draft,
+                    '${mr.refMarker}${mr.iid}',
                     style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                      fontFamily: 'monospace',
+                      color: theme.colorScheme.primary,
                     ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 1),
-            Text(
-              '${mr.sourceBranch} → ${mr.targetBranch}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      mr.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                  if (mr.draft)
+                    Text(
+                      l.draft,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 1),
+              Text(
+                '${mr.sourceBranch} → ${mr.targetBranch}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -422,49 +427,99 @@ class _ReviewPanelState extends State<ReviewPanel> {
   Widget _issueRow(
     BuildContext context,
     AppState state,
+    GitRemoteInfo remote,
     GitIssueSummary issue,
     ThemeData theme,
   ) {
-    return InkWell(
-      onTap: () => unawaited(state.openLink(issue.webUrl)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  '#${issue.iid}',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontFamily: 'monospace',
-                    color: theme.colorScheme.primary,
+    return _gitRefDrag(
+      reference: GitReference.fromIssue(issue, remote),
+      child: InkWell(
+        onTap: () => unawaited(state.openLink(issue.webUrl)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    '#${issue.iid}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontFamily: 'monospace',
+                      color: theme.colorScheme.primary,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    issue.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      issue.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+              if (issue.labels.isNotEmpty) ...[
+                const SizedBox(height: 1),
+                Text(
+                  issue.labels.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],
-            ),
-            if (issue.labels.isNotEmpty) ...[
-              const SizedBox(height: 1),
-              Text(
-                issue.labels.join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
             ],
-          ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _gitRefDrag({required GitReference reference, required Widget child}) {
+    return Draggable<GitReference>(
+      data: reference,
+      affinity: Axis.horizontal,
+      feedback: Material(
+        color: Colors.transparent,
+        child: _GitRefDragFeedback(reference: reference),
+      ),
+      childWhenDragging: Opacity(opacity: 0.55, child: child),
+      child: child,
+    );
+  }
+}
+
+class _GitRefDragFeedback extends StatelessWidget {
+  final GitReference reference;
+
+  const _GitRefDragFeedback({required this.reference});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 280),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        boxShadow: [
+          BoxShadow(
+            color: theme.colorScheme.shadow.withValues(alpha: 0.18),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Text(
+        reference.displayLabel,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodySmall,
       ),
     );
   }

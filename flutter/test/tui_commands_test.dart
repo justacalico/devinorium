@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:devinorium_frontend/client/serialization.dart';
+import 'package:devinorium_frontend/models/attachment.dart';
 import 'package:devinorium_frontend/models/git.dart';
 import 'package:devinorium_frontend/models/thread.dart';
 import 'package:devinorium_frontend/tui/app/model_picker_data.dart';
@@ -228,6 +229,30 @@ void main() {
       expect(
         (json['linked_mr'] as Map<String, dynamic>)['web_url'],
         'https://gitlab.com/group/demo/-/merge_requests/7',
+      );
+    });
+
+    test('serializes git reference attachments', () {
+      final json = attachmentToJson(
+        Attachment(
+          filename: 'Something broke',
+          size: 0,
+          mime: 'application/x-devinorium-git-ref',
+          isGitRef: true,
+          gitRefKind: 'issue',
+          gitRefProvider: 'gitlab',
+          gitRefIid: 5,
+          gitRefUrl: 'https://gitlab.example.com/group/project/-/issues/5',
+        ),
+      );
+
+      expect(json['kind'], 'git');
+      expect(json['git_kind'], 'issue');
+      expect(json['provider'], 'gitlab');
+      expect(json['iid'], 5);
+      expect(
+        json['web_url'],
+        'https://gitlab.example.com/group/project/-/issues/5',
       );
     });
   });

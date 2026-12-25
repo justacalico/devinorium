@@ -1263,6 +1263,7 @@ mixin AuthStore on AppStateBase {
     _attachments = [];
     _pathRefs = [];
     _threadReferences = [];
+    _gitReferences = [];
     _machineReferences = [];
     _selectedModel = '';
     _selectedPermission = 'normal';

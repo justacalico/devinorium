@@ -43,12 +43,19 @@ class Attachment {
   /// (picked in the composer with `@`).
   final bool isMachineRef;
 
+  final bool isGitRef;
+
   /// For path refs: whether the referenced path is a directory.
   final bool isDir;
 
   /// For machine refs: the machine's scope (`vnc` or `ssh`), empty for
   /// anything else.
   final String machineKind;
+
+  final String gitRefKind;
+  final String gitRefProvider;
+  final int gitRefIid;
+  final String gitRefUrl;
 
   Attachment({
     required this.filename,
@@ -59,8 +66,13 @@ class Attachment {
     this.isPathRef = false,
     this.isThreadRef = false,
     this.isMachineRef = false,
+    this.isGitRef = false,
     this.isDir = false,
     this.machineKind = '',
+    this.gitRefKind = '',
+    this.gitRefProvider = '',
+    this.gitRefIid = 0,
+    this.gitRefUrl = '',
   });
 
   bool get isImage => isImageMime(mime);
@@ -74,8 +86,13 @@ class Attachment {
     isPathRef: isPathRef,
     isThreadRef: isThreadRef,
     isMachineRef: isMachineRef,
+    isGitRef: isGitRef,
     isDir: isDir,
     machineKind: machineKind,
+    gitRefKind: gitRefKind,
+    gitRefProvider: gitRefProvider,
+    gitRefIid: gitRefIid,
+    gitRefUrl: gitRefUrl,
   );
 
   factory Attachment.fromJson(Map<String, dynamic> j) => Attachment(
@@ -86,10 +103,15 @@ class Attachment {
     isPathRef: j['kind'] == 'path',
     isThreadRef: j['kind'] == 'thread',
     isMachineRef: j['kind'] == 'machine',
+    isGitRef: j['kind'] == 'git',
     isDir: j['is_dir'] as bool? ?? false,
     machineKind: j['kind'] == 'machine'
         ? j['machine_kind'] as String? ?? ''
         : '',
+    gitRefKind: j['kind'] == 'git' ? j['git_kind'] as String? ?? '' : '',
+    gitRefProvider: j['kind'] == 'git' ? j['provider'] as String? ?? '' : '',
+    gitRefIid: j['kind'] == 'git' ? (j['iid'] as num?)?.toInt() ?? 0 : 0,
+    gitRefUrl: j['kind'] == 'git' ? j['web_url'] as String? ?? '' : '',
   );
 
   @override
@@ -103,8 +125,13 @@ class Attachment {
         isPathRef == other.isPathRef &&
         isThreadRef == other.isThreadRef &&
         isMachineRef == other.isMachineRef &&
+        isGitRef == other.isGitRef &&
         isDir == other.isDir &&
-        machineKind == other.machineKind;
+        machineKind == other.machineKind &&
+        gitRefKind == other.gitRefKind &&
+        gitRefProvider == other.gitRefProvider &&
+        gitRefIid == other.gitRefIid &&
+        gitRefUrl == other.gitRefUrl;
   }
 
   @override
@@ -116,7 +143,12 @@ class Attachment {
     isPathRef,
     isThreadRef,
     isMachineRef,
+    isGitRef,
     isDir,
     machineKind,
+    gitRefKind,
+    gitRefProvider,
+    gitRefIid,
+    gitRefUrl,
   );
 }

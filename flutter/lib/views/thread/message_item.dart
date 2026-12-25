@@ -439,7 +439,11 @@ class _MessageItemState extends State<_MessageItem> {
   }
 
   Widget _buildAttachment(BuildContext context, Attachment a) {
-    if (!a.isImage || a.isPathRef || a.isThreadRef || a.isMachineRef) {
+    if (!a.isImage ||
+        a.isPathRef ||
+        a.isThreadRef ||
+        a.isMachineRef ||
+        a.isGitRef) {
       return _attachmentChip(Theme.of(context), a);
     }
     final bytes = a.bytes;
@@ -762,6 +766,8 @@ Widget _attachmentChip(ThemeData theme, Attachment a) {
     avatar: Icon(
       a.isMachineRef
           ? (a.machineKind == 'ssh' ? Icons.terminal : Icons.computer)
+          : a.isGitRef
+          ? (a.gitRefKind == 'merge_request' ? Icons.merge_type : Icons.adjust)
           : a.isThreadRef
           ? Icons.chat_bubble_outline
           : a.isPathRef
@@ -771,7 +777,13 @@ Widget _attachmentChip(ThemeData theme, Attachment a) {
     ),
     label: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 360),
-      child: Text(a.filename, maxLines: 1, overflow: TextOverflow.ellipsis),
+      child: Text(
+        a.isGitRef
+            ? '${a.gitRefKind == 'merge_request' && a.gitRefProvider == 'gitlab' ? '!' : '#'}${a.gitRefIid} ${a.filename}'
+            : a.filename,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     ),
     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
     visualDensity: VisualDensity.compact,

@@ -374,6 +374,7 @@ mixin ThreadListStore on AppStateBase {
           attachments: previous?.attachments,
           pathRefs: previous?.pathRefs,
           threadReferences: previous?.threadReferences,
+          gitReferences: previous?.gitReferences,
           machineReferences: previous?.machineReferences,
           composerMode: previous?.composerMode ?? _composerMode,
           selectedModel: previous?.selectedModel.isNotEmpty == true
@@ -557,6 +558,7 @@ mixin ThreadListStore on AppStateBase {
     _attachments = [];
     _pathRefs = [];
     _threadReferences = [];
+    _gitReferences = [];
     _machineReferences = [];
     _creatingThread = true;
     notifyListeners();
@@ -673,6 +675,7 @@ mixin ThreadListStore on AppStateBase {
           attachments: loadedPrevious?.attachments,
           pathRefs: loadedPrevious?.pathRefs,
           threadReferences: loadedPrevious?.threadReferences,
+          gitReferences: loadedPrevious?.gitReferences,
           machineReferences: loadedPrevious?.machineReferences,
           composerMode: loadedPrevious?.composerMode ?? _composerMode,
           selectedModel: loadedPrevious?.selectedModel.isNotEmpty == true
@@ -827,6 +830,7 @@ mixin ThreadListStore on AppStateBase {
     if (store.composerText.trim().isEmpty &&
         store.pathRefs.isEmpty &&
         store.threadReferences.isEmpty &&
+        store.gitReferences.isEmpty &&
         store.machineReferences.isEmpty) {
       return;
     }

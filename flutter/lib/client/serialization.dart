@@ -68,9 +68,15 @@ Map<String, dynamic> attachmentToJson(Attachment attachment) => {
       ? 'thread'
       : attachment.isMachineRef
       ? 'machine'
+      : attachment.isGitRef
+      ? 'git'
       : 'file',
   'is_dir': attachment.isDir,
   'machine_kind': attachment.machineKind,
+  'git_kind': attachment.gitRefKind,
+  'provider': attachment.gitRefProvider,
+  'iid': attachment.gitRefIid,
+  'web_url': attachment.gitRefUrl,
 };
 
 Map<String, dynamic> fileDiffToJson(FileDiff diff) => {

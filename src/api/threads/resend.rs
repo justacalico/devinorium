@@ -14,6 +14,7 @@ use crate::providers::Attachment;
 use crate::AppState;
 
 use super::context_refs::{resolve_context_refs, ContextPathIn};
+use super::git_refs::{resolve_git_refs, GitRefIn};
 use super::machine_refs::resolve_machine_refs;
 use super::persistence::persist_user_message;
 use super::runs::{events_stream, run_thread};
@@ -93,10 +94,11 @@ pub(super) async fn resend(
     let mut input = if editing {
         // Keep the stored message's path/thread/machine references: an edit
         // only changes the text, so the references are rebuilt alongside it.
-        let (paths, tids, mids) = stored_refs(&anchor);
+        let (paths, tids, git_refs, mids) = stored_refs(&anchor);
         let mut fields = fields;
         fields.context_paths.extend(paths);
         fields.referenced_thread_ids.extend(tids);
+        fields.git_ref_inputs.extend(git_refs);
         fields.machine_ids.extend(mids);
         let mut input = match send_input_from_fields(fields) {
             Ok(i) => i,
@@ -134,6 +136,7 @@ pub(super) async fn resend(
     };
     resolve_context_refs(&state, &user, &thread, &mut input).await;
     resolve_thread_refs(&state, user.id, &thread, &mut input).await;
+    resolve_git_refs(&state, &user, &thread, &mut input).await;
     if let Err(resp) = resolve_machine_refs(&state, &user, &mut input).await {
         return *resp;
     }
@@ -143,6 +146,7 @@ pub(super) async fn resend(
     if input.prompt.trim().is_empty()
         && input.context_refs.is_empty()
         && input.thread_refs.is_empty()
+        && input.git_refs.is_empty()
         && input.machine_refs.is_empty()
     {
         return (
@@ -210,13 +214,14 @@ fn emit_truncated(run: &crate::thread_runner::RunState, thread_id: &str) {
     run.emit("messages_truncated", &payload.to_string());
 }
 
-/// The path, thread, and machine references stored on a user message,
+/// The path, thread, git, and machine references stored on a user message,
 /// rebuilt so they can be re-resolved against the current project state.
-fn stored_refs(anchor: &MessageRow) -> (Vec<ContextPathIn>, Vec<String>, Vec<i64>) {
+fn stored_refs(anchor: &MessageRow) -> (Vec<ContextPathIn>, Vec<String>, Vec<GitRefIn>, Vec<i64>) {
     let attachments: serde_json::Value =
         serde_json::from_str(&anchor.attachments).unwrap_or(serde_json::json!([]));
     let mut context_paths = Vec::new();
     let mut referenced_thread_ids = Vec::new();
+    let mut git_refs = Vec::new();
     let mut machine_ids = Vec::new();
     for item in attachments.as_array().into_iter().flatten() {
         match item.get("kind").and_then(|k| k.as_str()) {
@@ -236,6 +241,11 @@ fn stored_refs(anchor: &MessageRow) -> (Vec<ContextPathIn>, Vec<String>, Vec<i64
                     referenced_thread_ids.push(tid.to_string());
                 }
             }
+            Some("git") => {
+                if let Some(reference) = stored_git_ref(item) {
+                    git_refs.push(reference);
+                }
+            }
             Some("machine") => {
                 if let Some(mid) = item.get("machine_id").and_then(|t| t.as_i64()) {
                     machine_ids.push(mid);
@@ -244,11 +254,50 @@ fn stored_refs(anchor: &MessageRow) -> (Vec<ContextPathIn>, Vec<String>, Vec<i64
             _ => {}
         }
     }
-    (context_paths, referenced_thread_ids, machine_ids)
+    (context_paths, referenced_thread_ids, git_refs, machine_ids)
+}
+
+fn stored_git_ref(item: &serde_json::Value) -> Option<GitRefIn> {
+    let text = |key: &str| {
+        item.get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let reference = GitRefIn {
+        kind: text("git_kind"),
+        provider: text("provider"),
+        hostname: text("hostname"),
+        project_path: text("project_path"),
+        iid: item.get("iid").and_then(|v| v.as_i64())?,
+        title: text("filename"),
+        web_url: text("web_url"),
+        state: text("state"),
+        source_branch: text("source_branch"),
+        target_branch: text("target_branch"),
+        draft: item.get("draft").and_then(|v| v.as_bool()).unwrap_or(false),
+        labels: item
+            .get("labels")
+            .and_then(|v| v.as_array())
+            .map(|labels| {
+                labels
+                    .iter()
+                    .filter_map(|label| label.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    };
+    (!reference.kind.is_empty()
+        && !reference.provider.is_empty()
+        && !reference.hostname.is_empty()
+        && !reference.project_path.is_empty()
+        && !reference.title.is_empty()
+        && !reference.web_url.is_empty())
+    .then_some(reference)
 }
 
 /// File entries in a stored message's attachment metadata (path, thread,
-/// and machine references have a `kind` and are handled separately),
+/// git, and machine references have a `kind` and are handled separately),
 /// sorted by index.
 fn stored_file_metas(anchor: &MessageRow) -> Vec<serde_json::Value> {
     let attachments: serde_json::Value =
@@ -260,7 +309,7 @@ fn stored_file_metas(anchor: &MessageRow) -> Vec<serde_json::Value> {
         .filter(|item| {
             !matches!(
                 item.get("kind").and_then(|k| k.as_str()),
-                Some("path") | Some("thread") | Some("machine")
+                Some("path") | Some("thread") | Some("git") | Some("machine")
             )
         })
         .cloned()
@@ -309,7 +358,7 @@ async fn reattach_stored_files(
 
 /// Rebuild a [SendInput] from a stored user message for regeneration.
 fn regen_input(anchor: &MessageRow, mode: String) -> SendInput {
-    let (context_paths, referenced_thread_ids, machine_ids) = stored_refs(anchor);
+    let (context_paths, referenced_thread_ids, git_ref_inputs, machine_ids) = stored_refs(anchor);
     SendInput {
         prompt: anchor.content.clone(),
         mode,
@@ -320,8 +369,88 @@ fn regen_input(anchor: &MessageRow, mode: String) -> SendInput {
         context_refs: Vec::new(),
         referenced_thread_ids,
         thread_refs: Vec::new(),
+        git_ref_inputs,
+        git_refs: Vec::new(),
         machine_ids,
         machine_refs: Vec::new(),
         machine_token: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn message(attachments: serde_json::Value) -> MessageRow {
+        MessageRow {
+            id: 1,
+            thread_id: "thread".into(),
+            role: "user".into(),
+            content: "look at this".into(),
+            thinking: None,
+            parts: None,
+            attachments: attachments.to_string(),
+            model: String::new(),
+            client_message_id: None,
+            created_at: String::new(),
+            turn_id: 1,
+            seq: 1,
+            content_length: 0,
+            parts_length: None,
+        }
+    }
+
+    fn git_attachment() -> serde_json::Value {
+        serde_json::json!({
+            "filename": "Something broke",
+            "mime": "application/x-devinorium-git-ref",
+            "size": 0,
+            "kind": "git",
+            "git_kind": "issue",
+            "provider": "gitlab",
+            "hostname": "gitlab.example.com",
+            "project_path": "group/project",
+            "iid": 5,
+            "web_url": "https://gitlab.example.com/group/project/-/issues/5",
+            "state": "opened",
+            "labels": ["bug"],
+        })
+    }
+
+    #[test]
+    fn stored_refs_rebuilds_git_reference() {
+        let row = message(serde_json::json!([git_attachment()]));
+        let (paths, thread_ids, git_refs, machine_ids) = stored_refs(&row);
+        assert!(paths.is_empty());
+        assert!(thread_ids.is_empty());
+        assert!(machine_ids.is_empty());
+        assert_eq!(git_refs.len(), 1);
+        let reference = &git_refs[0];
+        assert_eq!(reference.kind, "issue");
+        assert_eq!(reference.provider, "gitlab");
+        assert_eq!(reference.hostname, "gitlab.example.com");
+        assert_eq!(reference.project_path, "group/project");
+        assert_eq!(reference.iid, 5);
+        assert_eq!(reference.title, "Something broke");
+        assert_eq!(reference.labels, vec!["bug".to_string()]);
+    }
+
+    #[test]
+    fn regen_input_carries_git_refs_for_reresolution() {
+        let row = message(serde_json::json!([git_attachment()]));
+        let input = regen_input(&row, "code".into());
+        assert_eq!(input.git_ref_inputs.len(), 1);
+        assert!(input.git_refs.is_empty());
+    }
+
+    #[test]
+    fn stored_file_metas_excludes_git_reference_chips() {
+        let row = message(serde_json::json!([
+            {"filename": "note.txt", "mime": "text/plain", "size": 4, "index": 0},
+            git_attachment(),
+        ]));
+        let metas = stored_file_metas(&row);
+        assert_eq!(metas.len(), 1);
+        assert_eq!(metas[0]["filename"], "note.txt");
     }
 }

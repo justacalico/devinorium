@@ -156,6 +156,8 @@ fn continue_input(input: &SendInput) -> SendInput {
         context_refs: Vec::new(),
         referenced_thread_ids: Vec::new(),
         thread_refs: Vec::new(),
+        git_ref_inputs: Vec::new(),
+        git_refs: Vec::new(),
         machine_ids: Vec::new(),
         machine_refs: Vec::new(),
         machine_token: None,
@@ -187,10 +189,28 @@ async fn wait_for_retry(
 mod tests {
     use super::continue_input;
     use super::wait_for_retry;
+    use crate::api::threads::git_refs::GitRefIn;
     use crate::api::threads::send::SendInput;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
+
+    fn git_ref() -> GitRefIn {
+        GitRefIn {
+            kind: "issue".into(),
+            provider: "gitlab".into(),
+            hostname: "gitlab.example.com".into(),
+            project_path: "group/project".into(),
+            iid: 5,
+            title: "Something broke".into(),
+            web_url: "https://gitlab.example.com/group/project/-/issues/5".into(),
+            state: "opened".into(),
+            source_branch: String::new(),
+            target_branch: String::new(),
+            draft: false,
+            labels: vec![],
+        }
+    }
 
     fn bare_input() -> SendInput {
         SendInput {
@@ -203,6 +223,8 @@ mod tests {
             context_refs: vec![],
             referenced_thread_ids: vec![],
             thread_refs: vec![],
+            git_ref_inputs: vec![git_ref()],
+            git_refs: vec![git_ref()],
             machine_ids: vec![],
             machine_refs: vec![],
             machine_token: Some("tok".into()),
@@ -217,6 +239,8 @@ mod tests {
         assert!(cont.attachments.is_empty());
         assert!(cont.context_refs.is_empty());
         assert!(cont.thread_refs.is_empty());
+        assert!(cont.git_ref_inputs.is_empty());
+        assert!(cont.git_refs.is_empty());
         assert!(cont.machine_refs.is_empty());
         assert!(cont.machine_token.is_none());
         assert!(cont.client_message_id.is_none());
