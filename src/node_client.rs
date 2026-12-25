@@ -171,11 +171,13 @@ impl NodeClient {
         c
     }
 
-    /// `GET /api/node/info`. Unauthenticated server-side, but harmless to
-    /// send the token.
+    /// `GET /api/node/info`. Deliberately unauthenticated: this probe is
+    /// also how the hub checks machine identity before trusting an address.
     pub async fn info(&self) -> anyhow::Result<NodeInfo> {
+        let nonce = uuid::Uuid::new_v4().simple().to_string();
         let resp = self
-            .authed(self.client.get(self.url("info")))
+            .client
+            .get(format!("{}?nonce={nonce}", self.url("info")))
             .send()
             .await?;
         if !resp.status().is_success() {
@@ -185,7 +187,17 @@ impl NodeClient {
         let body = read_body_capped(&mut resp, 64 * 1024)
             .await
             .map_err(|e| anyhow::anyhow!("node info body: {e}"))?;
-        Ok(serde_json::from_slice::<NodeInfo>(&body)?)
+        let info = serde_json::from_slice::<NodeInfo>(&body)?;
+        if !info.identity_key.is_empty()
+            && !crate::node::verify_identity_signature(
+                &info.identity_key,
+                &crate::node::info_signature_message(&nonce),
+                &info.signature,
+            )
+        {
+            anyhow::bail!("node identity proof failed");
+        }
+        Ok(info)
     }
 
     /// Exchange a pairing code for a node token. `base_url` must already be
@@ -194,12 +206,14 @@ impl NodeClient {
         client: &reqwest::Client,
         base_url: &str,
         code: &str,
+        nonce: &str,
     ) -> Result<PairResponse, NodeCallError> {
         let url = format!("{}/api/node/pair", base_url.trim_end_matches('/'));
         let resp = client
             .post(url)
             .json(&PairRequest {
                 code: code.to_string(),
+                nonce: nonce.to_string(),
             })
             .send()
             .await
@@ -208,6 +222,20 @@ impl NodeClient {
             return Err(NodeCallError::from_response(resp).await);
         }
         json_capped(resp).await
+    }
+
+    /// Revoke this hub's credential on the satellite. Best effort by the
+    /// caller when a machine is removed.
+    pub async fn revoke(&self) -> Result<(), NodeCallError> {
+        let resp = self
+            .authed(self.client.post(self.url("revoke")))
+            .send()
+            .await
+            .map_err(NodeCallError::transport)?;
+        if !resp.status().is_success() {
+            return Err(NodeCallError::from_response(resp).await);
+        }
+        Ok(())
     }
 
     /// `POST /api/node/run`; the response body is the NodeEvent SSE stream.

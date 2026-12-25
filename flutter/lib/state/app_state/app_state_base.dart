@@ -455,6 +455,7 @@ abstract class AppStateBase extends ChangeNotifier {
   bool get federationSupported;
   ApiService get hubApi;
   Future<void> refreshFederationNodes();
+  Future<List<DiscoveredMachine>> discoverFederationMachines();
   Future<String?> pairFederationNode({
     required String url,
     required String code,

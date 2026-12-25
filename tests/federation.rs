@@ -188,6 +188,7 @@ fn authed(method: &str, uri: &str, cookie: &str, body: &str) -> Request<Body> {
 struct Satellite {
     url: String,
     code: String,
+    short_code: String,
     state: std::sync::Arc<SatelliteState>,
     _dir: tempfile::TempDir,
 }
@@ -196,12 +197,16 @@ async fn start_satellite() -> Satellite {
     let dir = tempfile::tempdir().expect("tempdir");
     let cfg = test_config(dir.path(), true);
     let state = SatelliteState::load(&cfg).await;
-    let code = state.pairing_code.read().await.clone();
+    let pairing = state.pairing.read().await;
+    let code = pairing.long_code.clone();
+    let short_code = pairing.short_code.clone();
+    drop(pairing);
     let app = devinorium::satellite::build_app(state.clone());
     let url = serve(app).await;
     Satellite {
         url,
         code,
+        short_code,
         state,
         _dir: dir,
     }
@@ -222,6 +227,16 @@ async fn satellite_info_reports_satellite_mode() {
     assert_eq!(v["satellite"], true);
     assert_eq!(v["node_id"], sat.state.node_id);
     assert_eq!(v["name"], "test-sat");
+
+    let resp = reqwest::get(format!("{}/api/node/info?nonce=proof", sat.url))
+        .await
+        .unwrap();
+    let v: serde_json::Value = resp.json().await.unwrap();
+    assert!(devinorium::node::verify_identity_signature(
+        v["identity_key"].as_str().unwrap(),
+        &devinorium::node::info_signature_message("proof"),
+        v["signature"].as_str().unwrap(),
+    ));
 }
 
 #[tokio::test]
@@ -261,6 +276,7 @@ async fn satellite_pair_issues_token_and_gates_api() {
     let v: serde_json::Value = resp.json().await.unwrap();
     let token = v["token"].as_str().unwrap().to_string();
     assert_eq!(token.len(), 64);
+    assert!(!v["identity_key"].as_str().unwrap().is_empty());
     assert_eq!(v["node_id"], sat.state.node_id);
 
     // The issued token unlocks the API.
@@ -274,6 +290,58 @@ async fn satellite_pair_issues_token_and_gates_api() {
     assert_eq!(resp.status(), 200);
     let v: serde_json::Value = resp.json().await.unwrap();
     assert_eq!(v["results"]["/tmp"]["exists"], true);
+}
+
+#[tokio::test]
+async fn satellite_short_pairing_code_issues_token() {
+    let sat = start_satellite().await;
+    let client = reqwest::Client::new();
+
+    let resp = client
+        .post(format!("{}/api/node/pair", sat.url))
+        .json(&serde_json::json!({"code": sat.short_code}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let v: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(v["token"].as_str().unwrap().len(), 64);
+    assert!(v["identity_key"].as_str().unwrap().len() >= 64);
+}
+
+#[tokio::test]
+async fn satellite_revoke_removes_only_the_calling_credential() {
+    let sat = start_satellite().await;
+    let client = reqwest::Client::new();
+    let resp = client
+        .post(format!("{}/api/node/pair", sat.url))
+        .json(&serde_json::json!({"code": sat.code}))
+        .send()
+        .await
+        .unwrap();
+    let token = resp.json::<serde_json::Value>().await.unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(sat.state.has_token(&token).await);
+
+    let resp = client
+        .post(format!("{}/api/node/revoke", sat.url))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 204);
+    assert!(!sat.state.has_token(&token).await);
+
+    let resp = client
+        .post(format!("{}/api/node/files/stat", sat.url))
+        .bearer_auth(&token)
+        .json(&serde_json::json!({"paths": ["/tmp"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 401);
 }
 
 #[tokio::test]
@@ -308,11 +376,23 @@ async fn satellite_identity_survives_reload() {
     let token = first.issue_token().await;
     drop(first);
 
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(dir.path().join("home/.devinorium/satellite-state.json"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
     let second = SatelliteState::load(&cfg).await;
     assert_eq!(second.node_id, first_id);
     assert!(second.has_token(&token).await);
     // The pairing code rotates every boot.
-    assert_ne!(*second.pairing_code.read().await, "");
+    assert_ne!(second.pairing.read().await.long_code, "");
+    assert_ne!(second.pairing.read().await.short_code, "");
 }
 
 #[tokio::test]
@@ -437,6 +517,7 @@ async fn hub_nodes_endpoints_owner_only() {
 
     for (method, uri) in [
         ("GET", "/api/federation/nodes"),
+        ("GET", "/api/federation/discovered"),
         ("POST", "/api/federation/nodes/pair"),
         ("DELETE", "/api/federation/nodes/node-1"),
     ] {
@@ -454,6 +535,21 @@ async fn hub_nodes_endpoints_owner_only() {
             resp.status()
         );
     }
+}
+
+#[tokio::test]
+async fn hub_discovered_machines_returns_a_list_for_owners() {
+    let (state, _db) = make_state().await;
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let resp = app
+        .oneshot(authed("GET", "/api/federation/discovered", &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    assert!(body.starts_with('['));
 }
 
 #[tokio::test]
@@ -487,7 +583,7 @@ async fn hub_pair_lists_and_removes_satellite() {
     // Pair against the live satellite.
     let body = format!(
         r#"{{"url":"{}","code":"{}","name":"My node"}}"#,
-        sat.url, sat.code
+        sat.url, sat.short_code
     );
     let resp = app
         .clone()
@@ -500,11 +596,13 @@ async fn hub_pair_lists_and_removes_satellite() {
     assert_eq!(node_id, sat.state.node_id);
     assert_eq!(v["name"], "My node");
     assert_eq!(v["online"], true);
+    assert_eq!(v["compatible"], true);
 
     // The token landed on the row, but the list payload does not leak it.
     let row = db.get_federation_node(&node_id).await.unwrap().unwrap();
     let token = row.token.clone().unwrap();
     assert_eq!(token.len(), 64);
+    assert!(!row.identity_key.is_empty());
 
     let resp = app
         .clone()
@@ -538,23 +636,25 @@ async fn hub_pair_lists_and_removes_satellite() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
     assert!(db.get_federation_node(&node_id).await.unwrap().is_none());
+    assert!(!sat.state.has_token(&token).await);
 }
 
 #[tokio::test]
-async fn hub_pair_refuses_to_rebind_a_known_node_id() {
+async fn hub_pair_refuses_a_conflicting_machine_identity() {
     let sat = start_satellite().await;
     let (state, db) = make_state().await;
     let app = devinorium::build_app(state);
     let cookie = login(&app).await;
 
-    // Seed a row for the satellite's id under a different URL, as if the
-    // node had previously been paired elsewhere.
+    // Seed a row for the satellite's id with a different identity, as if
+    // the machine at that address had been replaced.
     db.upsert_federation_node(
         &sat.state.node_id,
         "old box",
-        "http://10.0.0.9:7878",
+        &sat.url,
         "0.1.0",
         "old-token",
+        "different-identity",
     )
     .await
     .unwrap();
@@ -567,14 +667,106 @@ async fn hub_pair_refuses_to_rebind_a_known_node_id() {
     assert_eq!(resp.status(), StatusCode::CONFLICT);
 
     // The conflict must not consume the satellite's single-use code.
-    assert!(!sat.state.pairing_code.read().await.is_empty());
+    assert!(!sat.state.pairing.read().await.long_code.is_empty());
     let row = db
         .get_federation_node(&sat.state.node_id)
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(row.base_url, "http://10.0.0.9:7878");
+    assert_eq!(row.base_url, sat.url);
     assert_eq!(row.token.as_deref(), Some("old-token"));
+}
+
+#[tokio::test]
+async fn hub_pair_rejects_an_unsigned_identity_before_sending_code() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let (_private, public) = devinorium::node::generate_identity_keypair().unwrap();
+    let pair_hits = Arc::new(AtomicUsize::new(0));
+    let info_key = public.clone();
+    let fake = Router::new()
+        .route(
+            "/api/node/info",
+            axum::routing::get(move || {
+                let info_key = info_key.clone();
+                async move {
+                    axum::Json(serde_json::json!({
+                        "satellite": true,
+                        "node_id": "spoofed-node",
+                        "name": "spoofed",
+                        "version": "1.0.0",
+                        "identity_key": info_key,
+                        "signature": "00",
+                    }))
+                }
+            }),
+        )
+        .route(
+            "/api/node/pair",
+            axum::routing::post({
+                let pair_hits = pair_hits.clone();
+                move || {
+                    let pair_hits = pair_hits.clone();
+                    async move {
+                        pair_hits.fetch_add(1, Ordering::SeqCst);
+                        StatusCode::OK
+                    }
+                }
+            }),
+        );
+    let url = serve(fake).await;
+
+    let (state, _db) = make_state().await;
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+    let body = format!(r#"{{"url":"{url}","code":"123456"}}"#);
+    let resp = app
+        .oneshot(authed("POST", "/api/federation/nodes/pair", &cookie, &body))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_GATEWAY);
+    assert_eq!(pair_hits.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn hub_pair_allows_a_matching_machine_identity_to_rebind() {
+    let sat = start_satellite().await;
+    let (state, db) = make_state().await;
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let info: serde_json::Value = reqwest::get(format!("{}/api/node/info", sat.url))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let identity = info["identity_key"].as_str().unwrap();
+    db.upsert_federation_node(
+        &sat.state.node_id,
+        "old box",
+        "http://10.0.0.9:7878",
+        "0.1.0",
+        "old-token",
+        identity,
+    )
+    .await
+    .unwrap();
+
+    let body = format!(r#"{{"url":"{}","code":"{}"}}"#, sat.url, sat.short_code);
+    let resp = app
+        .oneshot(authed("POST", "/api/federation/nodes/pair", &cookie, &body))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let row = db
+        .get_federation_node(&sat.state.node_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.base_url, sat.url);
+    assert_ne!(row.token.as_deref(), Some("old-token"));
+    assert_eq!(row.identity_key, identity);
 }
 
 #[tokio::test]

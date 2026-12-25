@@ -1818,11 +1818,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get federationNodes => 'Nodes';
+  String get federationNodes => 'Machines';
 
   @override
   String get federationNodesHint =>
-      'Satellite machines paired with this server. Projects created on a node run their agents, files, git and terminals on that machine.';
+      'Machines paired with this server. Projects created on a machine run their agents, files, git and terminals there.';
 
   @override
   String get noNodesRegistered => 'No machines paired yet.';
@@ -1834,11 +1834,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nodeOffline => 'offline';
 
   @override
-  String get removeNode => 'Remove node';
+  String get nodeOfflineHint =>
+      'Check that the machine is awake and Devinorium is running.';
+
+  @override
+  String get nodeUpdateRecommended =>
+      'Update recommended: this machine runs a different version.';
+
+  @override
+  String get removeNode => 'Remove machine';
 
   @override
   String removeNodeConfirm(String name) {
-    return 'Remove \"$name\"? Projects on this node will stop working until it is paired again.';
+    return 'Remove \"$name\"? Projects on this machine will stop working until it is paired again.';
   }
 
   @override
@@ -1878,7 +1886,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tailscaleUnreachable => 'unreachable';
 
   @override
-  String get machines => 'Machines';
+  String get machines => 'Controlled machines';
 
   @override
   String get machinesHint =>
@@ -2468,17 +2476,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get skillPickerEmpty => 'No matching skills.';
 
   @override
-  String get pairNode => 'Pair a machine';
+  String get pairNode => 'Pair machine';
 
   @override
-  String get pairNodeTitle => 'Pair a machine';
+  String get pairNodeTitle => 'Pair machine';
 
   @override
   String get pairNodeHint =>
-      'A Devinorium server started with --satellite prints a pairing code on startup. Enter its address and code here.';
+      'Select a nearby machine and enter the 6 digit code shown on it. The longer fallback code also works. Manual pairing is available for machines outside this network.';
 
   @override
-  String get nodeUrl => 'Server URL';
+  String get nodeUrl => 'Machine URL';
 
   @override
   String get pairingCode => 'Pairing code';
@@ -2490,7 +2498,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pair => 'Pair';
 
   @override
-  String get nodePairFieldsRequired => 'URL and pairing code are required.';
+  String get nodePairFieldsRequired =>
+      'Choose a machine and enter its pairing code.';
+
+  @override
+  String get machinesNearby => 'Machines nearby';
+
+  @override
+  String get scanningMachines => 'Looking for machines...';
+
+  @override
+  String get noMachinesFound => 'No unpaired machines found nearby.';
+
+  @override
+  String get machineAlreadyPaired => 'Already paired';
+
+  @override
+  String get advancedPairing => 'Advanced manual pairing';
+
+  @override
+  String get machineDiscoveryFailed => 'Machine discovery failed.';
 
   @override
   String get projectTargetMachine => 'Machine';

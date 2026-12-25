@@ -107,22 +107,41 @@ class _NodesSection extends StatelessWidget {
                         ),
                       ],
                     ),
-                    subtitle: Tooltip(
-                      message: node.baseUrl,
-                      child: Text(
-                        [
-                          node.baseUrl,
-                          if (node.version.isNotEmpty) 'v${node.version}',
-                          if (!node.online && node.lastSeenAt.isNotEmpty)
-                            _lastSeen(node.lastSeenAt, l),
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        softWrap: false,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontFamily: 'monospace',
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Tooltip(
+                          message: node.baseUrl,
+                          child: Text(
+                            [
+                              node.baseUrl,
+                              if (node.version.isNotEmpty) 'v${node.version}',
+                              if (!node.online && node.lastSeenAt.isNotEmpty)
+                                _lastSeen(node.lastSeenAt, l),
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            softWrap: false,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontFamily: 'monospace',
+                            ),
+                          ),
                         ),
-                      ),
+                        if (!node.online)
+                          Text(
+                            l.nodeOfflineHint,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        if (!node.compatible)
+                          Text(
+                            l.nodeUpdateRecommended,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                      ],
                     ),
                     trailing: IconButton(
                       key: Key('node_remove_${node.id}'),
@@ -156,7 +175,8 @@ class _NodesSection extends StatelessWidget {
   }
 }
 
-/// The pairing dialog: satellite URL plus the code it printed at startup.
+/// The pairing dialog. Nearby machines are discovered by the hub; manual
+/// URL entry remains only as a fallback for machines outside the LAN.
 class _PairNodeDialog extends StatefulWidget {
   const _PairNodeDialog({required this.state});
 
@@ -171,7 +191,18 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
   final _codeController = TextEditingController();
   final _nameController = TextEditingController();
   var _submitting = false;
+  var _scanning = true;
+  var _manual = false;
+  var _machines = <DiscoveredMachine>[];
+  String? _selectedNodeId;
   String? _error;
+  bool _discoveryFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_scan());
+  }
 
   @override
   void dispose() {
@@ -181,9 +212,49 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
     super.dispose();
   }
 
+  Future<void> _scan() async {
+    try {
+      final machines = await widget.state.discoverFederationMachines();
+      if (!mounted) return;
+      DiscoveredMachine? firstUnpaired;
+      for (final machine in machines) {
+        if (!machine.paired) {
+          firstUnpaired = machine;
+          break;
+        }
+      }
+      setState(() {
+        _machines = machines;
+        _scanning = false;
+        _discoveryFailed = false;
+        _manual = _manual || machines.every((m) => m.paired);
+      });
+      if (_selectedNodeId == null &&
+          _urlController.text.trim().isEmpty &&
+          firstUnpaired != null) {
+        _selectMachine(firstUnpaired);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _scanning = false;
+        _discoveryFailed = true;
+        _manual = true;
+      });
+    }
+  }
+
+  void _selectMachine(DiscoveredMachine machine) {
+    if (machine.paired) return;
+    setState(() {
+      _selectedNodeId = machine.nodeId;
+      _urlController.text = machine.url;
+      _error = null;
+    });
+  }
+
   Future<void> _submit() async {
     var url = _urlController.text.trim();
-    // Bare host:port inputs get the scheme the backend expects.
     if (url.isNotEmpty && !url.contains('://')) {
       url = 'http://$url';
     }
@@ -215,6 +286,89 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
     });
   }
 
+  Widget _machineList(BuildContext context) {
+    final l = l10n(context);
+    final theme = Theme.of(context);
+    final Widget content;
+    if (_scanning) {
+      content = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 10),
+            Text(l.scanningMachines),
+          ],
+        ),
+      );
+    } else if (_machines.isEmpty) {
+      content = Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(
+          _discoveryFailed ? l.machineDiscoveryFailed : l.noMachinesFound,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    } else {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final machine in _machines)
+            ListTile(
+              key: Key('discovered_machine_${machine.nodeId}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              enabled: !machine.paired,
+              leading: Icon(
+                _selectedNodeId == machine.nodeId
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_off,
+                size: 20,
+              ),
+              title: Text(machine.name),
+              subtitle: Text(
+                [
+                  if (machine.version.isNotEmpty) 'v${machine.version}',
+                  if (machine.paired) l.machineAlreadyPaired,
+                ].join(' · '),
+              ),
+              onTap: () => _selectMachine(machine),
+            ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(l.machinesNearby, style: theme.textTheme.labelLarge),
+            ),
+            IconButton(
+              key: const Key('pair_scan_refresh'),
+              tooltip: l.scanningMachines,
+              onPressed: _scanning
+                  ? null
+                  : () {
+                      setState(() => _scanning = true);
+                      unawaited(_scan());
+                    },
+              icon: const Icon(Icons.refresh, size: 18),
+            ),
+          ],
+        ),
+        content,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = l10n(context);
@@ -226,59 +380,77 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
     return AlertDialog(
       title: Text(l.pairNodeTitle),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              l.pairNodeHint,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l.pairNodeHint,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              key: const Key('pair_url'),
-              controller: _urlController,
-              enabled: !_submitting,
-              decoration: InputDecoration(
-                labelText: l.nodeUrl,
-                hintText: 'http://machine:7878',
-                border: const OutlineInputBorder(),
+              const SizedBox(height: 16),
+              _machineList(context),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('pair_advanced_toggle'),
+                  icon: Icon(
+                    _manual ? Icons.expand_less : Icons.expand_more,
+                    size: 18,
+                  ),
+                  label: Text(l.advancedPairing),
+                  onPressed: () => setState(() => _manual = !_manual),
+                ),
               ),
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              onChanged: (_) => setState(() => _error = null),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('pair_code'),
-              controller: _codeController,
-              enabled: !_submitting,
-              decoration: InputDecoration(
-                labelText: l.pairingCode,
-                hintText: 'XXXX-XXXX-XXXX',
-                border: const OutlineInputBorder(),
-              ),
-              autocorrect: false,
-              onChanged: (_) => setState(() => _error = null),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('pair_name'),
-              controller: _nameController,
-              enabled: !_submitting,
-              decoration: InputDecoration(
-                labelText: l.nodeNameOptional,
-                border: const OutlineInputBorder(),
-              ),
-            ),
-            if (_error != null) ...[
+              if (_manual) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('pair_url'),
+                  controller: _urlController,
+                  enabled: !_submitting,
+                  decoration: InputDecoration(
+                    labelText: l.nodeUrl,
+                    hintText: 'http://machine:7878',
+                    border: const OutlineInputBorder(),
+                  ),
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  onChanged: (_) => setState(() => _error = null),
+                ),
+              ],
               const SizedBox(height: 12),
-              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+              TextField(
+                key: const Key('pair_code'),
+                controller: _codeController,
+                enabled: !_submitting,
+                decoration: InputDecoration(
+                  labelText: l.pairingCode,
+                  hintText: '123456',
+                  border: const OutlineInputBorder(),
+                ),
+                autocorrect: false,
+                onChanged: (_) => setState(() => _error = null),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('pair_name'),
+                controller: _nameController,
+                enabled: !_submitting,
+                decoration: InputDecoration(
+                  labelText: l.nodeNameOptional,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       actions: [

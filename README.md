@@ -114,7 +114,7 @@ A normal Devinorium server can use additional machines as execution nodes. Start
 devinorium --satellite
 ```
 
-It prints a pairing code. On the main server, open **Settings → Servers → Nodes**, enter the satellite address and code, and pair it. New projects can then run on that machine while accounts, history, and the interface stay on the main server.
+It prints a 6 digit pairing code. On the main server, open **Settings → Servers → Machines**, press **Pair machine**, select the discovered machine, and enter the code. Manual address entry remains available for machines outside the local network. New projects can then run on that machine while accounts, history, and the interface stay on the main server.
 
 See [docs/federation.md](docs/federation.md) for the complete setup.
 

@@ -768,7 +768,7 @@ void main() {
       await tester.pumpWidget(settings(state));
       await tester.pumpAndSettle();
 
-      expect(find.text('Machines'), findsOneWidget);
+      expect(find.text('Controlled machines'), findsOneWidget);
       expect(find.text('gaming pc'), findsOneWidget);
       expect(find.text('open box'), findsOneWidget);
       expect(find.text('10.0.0.1:5900'), findsOneWidget);
@@ -800,7 +800,7 @@ void main() {
 
       // The whole card is hidden: machine control is owner-only, so even
       // the operator's host list stays off non-owner screens.
-      expect(find.text('Machines'), findsNothing);
+      expect(find.text('Controlled machines'), findsNothing);
       expect(find.text('gaming pc'), findsNothing);
       expect(find.byKey(const Key('machine_add')), findsNothing);
     });

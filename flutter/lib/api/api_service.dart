@@ -1707,6 +1707,12 @@ class ApiService {
     return FederationNodesResponse.fromJson(j);
   }
 
+  /// Actively scan the LAN for unpaired or already paired satellites.
+  Future<List<DiscoveredMachine>> discoveredMachines() async {
+    final list = await _client.getList('/api/federation/discovered');
+    return [for (final item in list) DiscoveredMachine.fromJson(item)];
+  }
+
   /// Pair a satellite: exchange its printed pairing code for a node
   /// credential and register it with this hub (owner only).
   Future<FederationNode> pairFederationNode({

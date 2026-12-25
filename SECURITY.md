@@ -22,7 +22,8 @@ the server as privileged:
   on first run.
 - Treat hub node tokens as full-access credentials for their satellites.
   They are stored in the hub database; satellite state files store only
-  hashes.
+  token hashes, but those files also contain the machine identity private
+  key and must remain owner-only.
 - Do not expose the plain `--dev` mode on a network interface; it disables
   authentication.
 

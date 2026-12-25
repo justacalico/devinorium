@@ -38,6 +38,7 @@ fn clamp_node_string(s: &str, max: usize) -> String {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/federation/nodes", get(list_nodes))
+        .route("/api/federation/discovered", get(list_discovered_nodes))
         .route("/api/federation/nodes/pair", post(pair_node))
         .route("/api/federation/nodes/:id", delete(remove_node))
 }
@@ -54,6 +55,7 @@ pub struct NodeOut {
     pub base_url: String,
     pub version: String,
     pub online: bool,
+    pub compatible: bool,
     pub last_seen_at: String,
 }
 
@@ -63,6 +65,7 @@ impl NodeOut {
             id: n.id,
             name: n.name,
             base_url: n.base_url,
+            compatible: crate::node::versions_compatible(env!("CARGO_PKG_VERSION"), &n.version),
             version: n.version,
             online,
             last_seen_at: n.last_seen_at,
@@ -95,26 +98,35 @@ fn last_seen_fresh(last_seen_at: &str) -> bool {
         .unwrap_or(false)
 }
 
+async fn signed_node_info(
+    state: AppState,
+    node: &FederationNodeRow,
+) -> Option<crate::node::NodeInfo> {
+    let client = NodeClient::for_node_short(&state, node)?;
+    let info = client.info().await.ok()?;
+    if !node.identity_key.is_empty() && info.identity_key != node.identity_key {
+        tracing::warn!(node = %node.name, "node identity mismatch during probe");
+        return None;
+    }
+    Some(info)
+}
+
 /// Probe one node for liveness and refresh its row on success. Runs with a
 /// short timeout so a dead node cannot stall the list.
 async fn probe_node(state: AppState, node: FederationNodeRow) -> bool {
-    let Some(client) = NodeClient::for_node_short(&state, &node) else {
+    let Some(info) = signed_node_info(state.clone(), &node).await else {
         return false;
     };
-    match client.info().await {
-        Ok(info) => {
-            state
-                .db
-                .touch_federation_node(
-                    &node.id,
-                    &clamp_node_string(&info.name, MAX_NODE_NAME_LEN),
-                    &clamp_node_string(&info.version, 64),
-                )
-                .await;
-            true
-        }
-        Err(_) => false,
-    }
+    state
+        .db
+        .touch_federation_node(
+            &node.id,
+            &clamp_node_string(&info.name, MAX_NODE_NAME_LEN),
+            &clamp_node_string(&info.version, 64),
+            &info.identity_key,
+        )
+        .await;
+    true
 }
 
 async fn list_nodes(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Response {
@@ -140,8 +152,74 @@ async fn list_nodes(State(state): State<AppState>, CurrentUser(user): CurrentUse
     let results =
         futures::future::join_all(probes.iter().map(|n| probe_node(state.clone(), n.clone())))
             .await;
+    let mut offline = Vec::new();
     for (node, online) in probes.into_iter().zip(results) {
-        out.push(NodeOut::from_row(node, online));
+        if online {
+            out.push(NodeOut::from_row(node, true));
+        } else {
+            offline.push(node);
+        }
+    }
+
+    // DHCP and laptop network moves are normal. If an offline machine has a
+    // cryptographic identity, scan the LAN once and readdress it only when
+    // the answer proves possession of the same private key.
+    if offline.iter().any(|n| !n.identity_key.is_empty()) {
+        let found = crate::federation::discovered_nodes_or_scan().await;
+        for node in offline {
+            let mut online = false;
+            let mut current = node;
+            if !current.identity_key.is_empty() {
+                if let Some(answer) = crate::federation::readdress_answer(
+                    &current.id,
+                    &current.identity_key,
+                    &current.base_url,
+                    &found,
+                ) {
+                    let mut candidate = current.clone();
+                    candidate.base_url = answer.base_url.clone();
+                    if let Some(info) = signed_node_info(state.clone(), &candidate).await {
+                        if state
+                            .db
+                            .update_federation_node_base_url(&current.id, &answer.base_url)
+                            .await
+                            .is_ok()
+                        {
+                            let old_url = current.base_url.clone();
+                            current.base_url = answer.base_url.clone();
+                            online = true;
+                            state
+                                .db
+                                .touch_federation_node(
+                                    &current.id,
+                                    &clamp_node_string(&info.name, MAX_NODE_NAME_LEN),
+                                    &clamp_node_string(&info.version, 64),
+                                    &info.identity_key,
+                                )
+                                .await;
+                            let _ = state
+                                .db
+                                .audit(
+                                    Some(user.id),
+                                    "federation.readdress",
+                                    &serde_json::json!({
+                                        "node_id": current.id.clone(),
+                                        "old_base_url": old_url,
+                                        "base_url": current.base_url.clone(),
+                                    }),
+                                    None,
+                                )
+                                .await;
+                        }
+                    }
+                }
+            }
+            out.push(NodeOut::from_row(current, online));
+        }
+    } else {
+        for node in offline {
+            out.push(NodeOut::from_row(node, false));
+        }
     }
 
     Json(NodesResponse {
@@ -151,6 +229,50 @@ async fn list_nodes(State(state): State<AppState>, CurrentUser(user): CurrentUse
         },
         nodes: out,
     })
+    .into_response()
+}
+
+#[derive(Debug, Serialize)]
+struct DiscoveredNodeOut {
+    node_id: String,
+    name: String,
+    version: String,
+    url: String,
+    paired: bool,
+}
+
+/// Actively scan the LAN for satellites. Scanning is owner-only and the
+/// response never includes pairing or credential material.
+async fn list_discovered_nodes(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Response {
+    if !user.is_owner {
+        return forbidden();
+    }
+    let found = crate::federation::discovered_nodes_or_scan().await;
+    let paired = state
+        .db
+        .list_federation_nodes()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|n| (n.id, n.identity_key))
+        .collect::<std::collections::HashMap<_, _>>();
+    Json(
+        found
+            .into_iter()
+            .map(|n| DiscoveredNodeOut {
+                paired: paired
+                    .get(&n.node_id)
+                    .is_some_and(|key| key.is_empty() || key == &n.identity_key),
+                node_id: n.node_id,
+                name: n.name,
+                version: n.version,
+                url: n.base_url,
+            })
+            .collect::<Vec<_>>(),
+    )
     .into_response()
 }
 
@@ -166,9 +288,8 @@ pub struct PairNodeRequest {
 }
 
 /// Pair with a satellite: verify it is one, exchange the code for a token,
-/// and store the node. A node id already bound to a different URL is
-/// rejected; the owner removes the old entry first so a claimed id cannot
-/// silently rebind every project using that node.
+/// and store the node. Re-pairing a machine can refresh its address when
+/// the cryptographic identity still matches; a conflicting identity is rejected.
 async fn pair_node(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
@@ -193,7 +314,8 @@ async fn pair_node(
 
     // Confirm the target is actually a satellite before sending the code,
     // so a wrong URL does not leak it to an arbitrary server.
-    let info_url = format!("{base_url}/api/node/info");
+    let info_nonce = uuid::Uuid::new_v4().simple().to_string();
+    let info_url = format!("{base_url}/api/node/info?nonce={info_nonce}");
     let info = match client.get(&info_url).send().await {
         Ok(mut resp) if resp.status().is_success() => {
             match crate::node_client::read_body_capped(&mut resp, 64 * 1024).await {
@@ -210,25 +332,35 @@ async fn pair_node(
     if !info.satellite {
         return bad_request("target is not running in satellite mode");
     }
+    if !info.identity_key.is_empty()
+        && !crate::node::verify_identity_signature(
+            &info.identity_key,
+            &crate::node::info_signature_message(&info_nonce),
+            &info.signature,
+        )
+    {
+        return bad_gateway("node identity proof failed");
+    }
 
-    // A node id already bound to a different URL means either the
-    // satellite moved or an endpoint claimed a known id. Refuse to
-    // silently rebind every project using that node; the owner must
-    // remove the old entry first. Checked before the code exchange so a
-    // conflict does not burn the satellite's single-use pairing code.
+    // A conflicting cryptographic identity means the endpoint is claiming
+    // an existing node id. A matching identity may
+    // re-pair and refresh the address because the owner supplied this
+    // boot's single-use code. Checked before the exchange so a conflict
+    // does not burn that code.
     if let Ok(Some(existing)) = state.db.get_federation_node(&info.node_id).await {
-        if existing.base_url != base_url {
+        if !existing.identity_key.is_empty() && existing.identity_key != info.identity_key {
             return (
                 StatusCode::CONFLICT,
                 Json(ApiError::new(
-                    "a node with this id is already paired at a different address; remove it first",
+                    "a different machine is already paired with this id; remove it first",
                 )),
             )
                 .into_response();
         }
     }
 
-    let pair = match NodeClient::pair(&client, &base_url, req.code.trim()).await {
+    let nonce = uuid::Uuid::new_v4().simple().to_string();
+    let pair = match NodeClient::pair(&client, &base_url, req.code.trim(), &nonce).await {
         Ok(p) => p,
         Err(crate::node_client::NodeCallError::Remote { kind, message })
             if kind == "unauthorized" || kind == "rate_limited" || kind == "consumed" =>
@@ -240,8 +372,14 @@ async fn pair_node(
 
     // The paired node's id must match the identity probe; a mismatch means
     // the URL serves different satellites behind info and pair.
-    if pair.node_id != info.node_id {
+    if pair.node_id != info.node_id || pair.identity_key != info.identity_key {
         return bad_gateway("node identity mismatch between info and pair");
+    }
+    if !info.identity_key.is_empty() {
+        let message = crate::node::pairing_signature_message(&nonce);
+        if !crate::node::verify_identity_signature(&info.identity_key, &message, &pair.signature) {
+            return bad_gateway("node identity proof failed");
+        }
     }
 
     // Satellite-supplied strings get the same hygiene as user input:
@@ -258,7 +396,14 @@ async fn pair_node(
 
     match state
         .db
-        .upsert_federation_node(&pair.node_id, &name, &base_url, &version, &pair.token)
+        .upsert_federation_node(
+            &pair.node_id,
+            &name,
+            &base_url,
+            &version,
+            &pair.token,
+            &info.identity_key,
+        )
         .await
     {
         Ok(node) => {
@@ -285,6 +430,11 @@ async fn remove_node(
 ) -> Response {
     if !user.is_owner {
         return forbidden();
+    }
+    if let Ok(Some(node)) = state.db.get_federation_node(&id).await {
+        if let Some(client) = NodeClient::for_node_short(&state, &node) {
+            let _ = client.revoke().await;
+        }
     }
     match state.db.delete_federation_node(&id).await {
         Ok(true) => {
