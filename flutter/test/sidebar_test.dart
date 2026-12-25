@@ -219,9 +219,11 @@ Widget _buildWithState(AppState state, {TargetPlatform? platform}) =>
       value: state,
       child: MaterialApp(
         theme: platform == null ? null : ThemeData(platform: platform),
-        home: const Scaffold(
-          drawer: Drawer(child: Sidebar()),
-          body: SizedBox.shrink(),
+        home: const ThreadPinShortcut(
+          child: Scaffold(
+            drawer: Drawer(child: Sidebar()),
+            body: SizedBox.shrink(),
+          ),
         ),
       ),
     );
@@ -273,6 +275,63 @@ T _nearestAncestor<T extends Widget>(WidgetTester tester, Finder child) {
   });
   return result!;
 }
+
+Future<void> _sendPinShortcut(
+  WidgetTester tester, {
+  LogicalKeyboardKey modifier = LogicalKeyboardKey.metaLeft,
+}) async {
+  await tester.sendKeyDownEvent(modifier);
+  await tester.pump();
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.pump();
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.keyP);
+  await tester.pump();
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.keyP);
+  await tester.pump();
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.pump();
+  await tester.sendKeyUpEvent(modifier);
+  await tester.pumpAndSettle();
+}
+
+Thread _pinShortcutThread(
+  String id, {
+  String title = 'My thread',
+  bool pinned = false,
+  String updatedAt = '',
+}) => Thread(
+  id: id,
+  title: title,
+  projectId: 1,
+  model: '',
+  permissionMode: 'normal',
+  pinned: pinned,
+  createdAt: '',
+  updatedAt: updatedAt,
+);
+
+AppState _pinShortcutState(
+  _FakeApiService api, {
+  required List<Thread> threads,
+  String? activeThreadId,
+}) => AppState.test(
+  api: api,
+  user: User(
+    id: 1,
+    username: 'owner',
+    role: 'user',
+    totpEnabled: false,
+    isOwner: true,
+    providerId: 'devin-cli',
+    providerCommand: 'devin',
+  ),
+  projects: [
+    Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+  ],
+  threads: threads,
+  activeProjectId: 1,
+  activeThreadId: activeThreadId,
+);
 
 // The states carried by the tile's own ink well: hovered, focused, pressed.
 Set<WidgetState> _tileInkStates(WidgetTester tester, Finder tile) {
@@ -2379,6 +2438,115 @@ void main() {
     await tester.tap(more);
     await tester.pumpAndSettle();
     expect(find.text('Unpin'), findsOneWidget);
+  });
+
+  testWidgets('⌘+Shift+P pins the active thread with the sidebar closed', (
+    tester,
+  ) async {
+    final api = _FakeApiService();
+    final state = _pinShortcutState(
+      api,
+      threads: [
+        _pinShortcutThread(
+          'b',
+          title: 'Newer thread',
+          updatedAt: '2026-01-02T00:00:00Z',
+        ),
+        _pinShortcutThread('a', updatedAt: '2026-01-01T00:00:00Z'),
+      ],
+      activeThreadId: 'a',
+    );
+    api.pinThreadReturns['a'] = _pinShortcutThread(
+      'a',
+      pinned: true,
+      updatedAt: '2026-01-01T00:00:00Z',
+    );
+
+    await tester.pumpWidget(
+      _buildWithState(state, platform: TargetPlatform.macOS),
+    );
+
+    expect(state.threads.first.id, 'b');
+    await _sendPinShortcut(tester);
+
+    expect(api.pinnedThreadIds, contains('a'));
+    expect(state.threads.first.id, 'a');
+    expect(state.threads.first.pinned, isTrue);
+  });
+
+  testWidgets('⌘+Shift+P unpins the active pinned thread', (tester) async {
+    final api = _FakeApiService();
+    final state = _pinShortcutState(
+      api,
+      threads: [_pinShortcutThread('a', pinned: true)],
+      activeThreadId: 'a',
+    );
+    api.pinThreadReturns['a'] = _pinShortcutThread('a');
+
+    await tester.pumpWidget(
+      _buildWithState(state, platform: TargetPlatform.macOS),
+    );
+    await _openDrawer(tester);
+    await _sendPinShortcut(tester);
+
+    expect(api.unpinnedThreadIds, contains('a'));
+    expect(state.threads.single.pinned, isFalse);
+  });
+
+  testWidgets('⌘+Shift+P pins the focused thread when none is selected', (
+    tester,
+  ) async {
+    final api = _FakeApiService();
+    final state = _pinShortcutState(api, threads: [_pinShortcutThread('a')]);
+    api.pinThreadReturns['a'] = _pinShortcutThread('a', pinned: true);
+    api.projectThreadsResult = [...state.threads];
+
+    await tester.pumpWidget(
+      _buildWithState(state, platform: TargetPlatform.macOS),
+    );
+    await _openDrawer(tester);
+    await tester.tap(find.text('p'));
+    await tester.pumpAndSettle();
+
+    Focus.of(tester.element(find.text('My thread'))).requestFocus();
+    await tester.pump();
+    await _sendPinShortcut(tester);
+
+    expect(api.pinnedThreadIds, contains('a'));
+  });
+
+  testWidgets('⌘+Shift+P does nothing without a selected thread', (
+    tester,
+  ) async {
+    final api = _FakeApiService();
+    final state = _pinShortcutState(api, threads: [_pinShortcutThread('a')]);
+
+    await tester.pumpWidget(
+      _buildWithState(state, platform: TargetPlatform.macOS),
+    );
+    await _openDrawer(tester);
+    await _sendPinShortcut(tester);
+
+    expect(api.pinnedThreadIds, isEmpty);
+    expect(api.unpinnedThreadIds, isEmpty);
+  });
+
+  testWidgets('Ctrl+Shift+P pins the active thread on Linux', (tester) async {
+    final api = _FakeApiService();
+    final state = _pinShortcutState(
+      api,
+      threads: [_pinShortcutThread('a')],
+      activeThreadId: 'a',
+    );
+    api.pinThreadReturns['a'] = _pinShortcutThread('a', pinned: true);
+
+    await tester.pumpWidget(
+      _buildWithState(state, platform: TargetPlatform.linux),
+    );
+    await _openDrawer(tester);
+    await _sendPinShortcut(tester, modifier: LogicalKeyboardKey.controlLeft);
+
+    expect(api.pinnedThreadIds, contains('a'));
   });
 
   testWidgets('Project delete menu item shows confirmation', (tester) async {
