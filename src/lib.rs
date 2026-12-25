@@ -29,6 +29,7 @@ pub mod push;
 pub mod rate_limit;
 pub mod satellite;
 pub mod security;
+pub mod shell_path;
 pub mod shutdown;
 pub mod skills;
 pub mod speech;
