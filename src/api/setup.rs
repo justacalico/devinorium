@@ -3,8 +3,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put, Router};
 use axum::Json;
-use serde::{Deserialize, Serialize};
 use rand::RngCore;
+use serde::{Deserialize, Serialize};
 
 use crate::api::{map_err_internal, ApiError};
 use crate::auth::{password, session::CurrentUser};
@@ -186,7 +186,9 @@ async fn create_owner(
 }
 
 fn owner_recovery_path(config: &crate::config::Config) -> Option<std::path::PathBuf> {
-    config.data_dir().map(|dir| dir.join(OWNER_RECOVERY_FILE_NAME))
+    config
+        .data_dir()
+        .map(|dir| dir.join(OWNER_RECOVERY_FILE_NAME))
 }
 
 /// Keep a one-time owner recovery code on disk while setup is incomplete.
@@ -201,11 +203,7 @@ pub async fn sync_owner_recovery_file(
         return Ok(());
     };
     let unmanaged = config.dev_mode || config.is_local_mode();
-    let complete = db
-        .get_server_setting(SETUP_COMPLETE_KEY)
-        .await?
-        .as_deref()
-        == Some("1");
+    let complete = db.get_server_setting(SETUP_COMPLETE_KEY).await?.as_deref() == Some("1");
     let needed = !unmanaged && (db.count_interactive_users().await? == 0 || !complete);
     if !needed {
         if path.exists() {
@@ -259,7 +257,8 @@ async fn recover_owner(
         Err(e) => return map_err_internal(e).into_response(),
     }
 
-    let expected = owner_recovery_path(&state.config).and_then(|path| std::fs::read_to_string(path).ok());
+    let expected =
+        owner_recovery_path(&state.config).and_then(|path| std::fs::read_to_string(path).ok());
     let supplied = req.recovery_code.as_deref().unwrap_or_default();
     if expected
         .as_deref()

@@ -356,7 +356,11 @@ async fn bootstrap_ignores_bundled_local_account() {
 
     assert_eq!(database.count_users().await.unwrap(), 2);
     assert_eq!(database.count_interactive_users().await.unwrap(), 1);
-    let owner = database.get_user_by_username("owner").await.unwrap().unwrap();
+    let owner = database
+        .get_user_by_username("owner")
+        .await
+        .unwrap()
+        .unwrap();
     assert!(owner.is_owner);
 }
 

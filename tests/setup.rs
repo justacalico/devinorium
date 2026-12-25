@@ -7,7 +7,9 @@ use axum::http::{header, Request, StatusCode};
 use tower::ServiceExt;
 
 use devinorium::{
-    auth, config::Config, db,
+    auth,
+    config::Config,
+    db,
     git::{GitRemoteService, GitService},
     providers, AppState,
 };
