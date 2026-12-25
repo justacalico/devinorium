@@ -15,11 +15,6 @@ $Root = Join-Path $env:LOCALAPPDATA 'devinorium-server'
 $LegacyDataDir = Join-Path (Join-Path $env:LOCALAPPDATA 'devinorium') 'data'
 $BinDir = Join-Path $Root 'bin'
 $DataDir = Join-Path $Root 'data'
-if (-not (Test-Path (Join-Path $DataDir 'config.toml')) -and
-    -not (Test-Path (Join-Path $DataDir 'devinorium.db')) -and
-    (Test-Path (Join-Path $LegacyDataDir 'config.toml'))) {
-  $DataDir = $LegacyDataDir
-}
 $Binary = Join-Path $BinDir 'devinorium.exe'
 $Temp = Join-Path ([System.IO.Path]::GetTempPath()) ('devinorium-install-' + [guid]::NewGuid().ToString('n'))
 New-Item -ItemType Directory -Force -Path $Temp, $BinDir, $DataDir | Out-Null
@@ -42,6 +37,26 @@ try {
   if (-not $Expected) { throw "The release checksums do not include $Asset" }
   $Actual = (Get-FileHash -Algorithm SHA256 $Download).Hash.ToLowerInvariant()
   if ($Actual -ne $Expected) { throw 'The downloaded binary did not match its checksum' }
+
+  if ($DataDir -ne $LegacyDataDir -and
+      -not (Test-Path (Join-Path $DataDir 'config.toml')) -and
+      -not (Test-Path (Join-Path $DataDir 'devinorium.db')) -and
+      (Test-Path (Join-Path $LegacyDataDir 'config.toml'))) {
+    New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+    $StateFiles = 'devinorium.db', 'devinorium.db-wal', 'devinorium.db-shm', 'config.toml'
+    foreach ($StateFile in $StateFiles) {
+      $Source = Join-Path $LegacyDataDir $StateFile
+      if (Test-Path $Source) {
+        Copy-Item $Source ((Join-Path $DataDir $StateFile) + '.migrate-copy') -Force
+      }
+    }
+    foreach ($StateFile in $StateFiles) {
+      $Target = Join-Path $DataDir $StateFile
+      if (Test-Path "$Target.migrate-copy") {
+        Move-Item "$Target.migrate-copy" $Target -Force
+      }
+    }
+  }
 
   Copy-Item $Download "$Binary.new" -Force
   Move-Item "$Binary.new" $Binary -Force

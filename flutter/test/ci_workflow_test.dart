@@ -119,8 +119,15 @@ void main() {
     expect(sh, contains('XDG_DATA_HOME/devinorium-server'));
     expect(sh, contains('.local/share/devinorium-server'));
     expect(sh, contains('legacy_data_dir'));
+    expect(sh, contains('devinorium.db-wal'));
+    expect(sh, contains('state_file.migrate-copy'));
+    expect(sh, contains(r'[ -z "${DEVINORIUM_DATA_DIR:-}" ]'));
+    expect(sh, isNot(contains('data_dir=\$legacy_data_dir')));
     expect(ps1, contains("Join-Path \$env:LOCALAPPDATA 'devinorium-server'"));
     expect(ps1, contains('LegacyDataDir'));
+    expect(ps1, contains('devinorium.db-wal'));
+    expect(ps1, contains('migrate-copy'));
+    expect(ps1, isNot(contains('\$DataDir = \$LegacyDataDir')));
   });
 
   test('env file packaging is removed', () {
@@ -185,7 +192,10 @@ void main() {
     expect(js, contains('server-linux'));
     expect(js, isNot(contains('setupConstellation')));
 
-    final blockPattern = RegExp(r'  (en|zh|ru|ga): \{(.*?)\n  \}', dotAll: true);
+    final blockPattern = RegExp(
+      r'  (en|zh|ru|ga): \{(.*?)\n  \}',
+      dotAll: true,
+    );
     final keyPattern = RegExp(r'"([^"]+)":');
     final keySets = <String, Set<String>>{};
     for (final match in blockPattern.allMatches(js)) {

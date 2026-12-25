@@ -92,7 +92,7 @@ The default data directory is:
 - macOS: `~/Library/Application Support/devinorium-server`
 - Windows: `%APPDATA%\devinorium-server` or `%LOCALAPPDATA%\devinorium-server`
 
-Installations that already used the old `devinorium` server data directory continue using it when its server configuration exists. The desktop client's bundled server uses the separate `devinorium` application data directory.
+When an existing server configuration is found in the old `devinorium` directory, the server configuration and database are copied to `devinorium-server` during install or first startup. The original directory is left in place for the desktop client's bundled server.
 
 Configurable settings include the listen address and port, default model, secure cookies, reverse proxy trust, request size limit, allowed browser origin, Web Push contact, and browser binary path. Host and port changes apply after the server restarts.
 

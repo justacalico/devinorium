@@ -278,10 +278,11 @@ impl Config {
             });
         }
 
-        let data_dir = args
-            .data_dir
-            .clone()
-            .unwrap_or_else(default_server_data_dir);
+        let use_default_data_dir = args.data_dir.is_none();
+        let data_dir = args.data_dir.clone().unwrap_or_else(default_data_dir);
+        if use_default_data_dir {
+            migrate_legacy_server_data(&data_dir, &platform_data_dir("devinorium"))?;
+        }
         fs::create_dir_all(&data_dir)
             .with_context(|| format!("creating data directory {}", data_dir.display()))?;
         private_dir(&data_dir);
@@ -798,19 +799,50 @@ pub fn default_data_dir() -> PathBuf {
     platform_data_dir("devinorium-server")
 }
 
-fn default_server_data_dir() -> PathBuf {
-    choose_server_data_dir(default_data_dir(), platform_data_dir("devinorium"))
-}
-
-fn choose_server_data_dir(dir: PathBuf, legacy: PathBuf) -> PathBuf {
-    if legacy.join(CONFIG_FILE_NAME).is_file()
-        && !dir.join(CONFIG_FILE_NAME).is_file()
-        && !dir.join(DATABASE_FILE_NAME).exists()
+fn migrate_legacy_server_data(dir: &Path, legacy: &Path) -> Result<()> {
+    if dir == legacy
+        || !legacy.join(CONFIG_FILE_NAME).is_file()
+        || dir.join(CONFIG_FILE_NAME).is_file()
+        || dir.join(DATABASE_FILE_NAME).exists()
     {
-        legacy
-    } else {
-        dir
+        return Ok(());
     }
+
+    fs::create_dir_all(dir)
+        .with_context(|| format!("creating data directory {}", dir.display()))?;
+    private_dir(dir);
+    let mut copied = Vec::new();
+    for name in [
+        DATABASE_FILE_NAME,
+        "devinorium.db-wal",
+        "devinorium.db-shm",
+        CONFIG_FILE_NAME,
+    ] {
+        let source = legacy.join(name);
+        if !source.is_file() {
+            continue;
+        }
+        let target = dir.join(name);
+        let staging = dir.join(format!("{name}.migrate-copy"));
+        fs::copy(&source, &staging).with_context(|| {
+            format!(
+                "copying existing server state {} to {}",
+                source.display(),
+                target.display()
+            )
+        })?;
+        copied.push((staging, target));
+    }
+    for (staging, target) in copied {
+        fs::rename(&staging, &target).with_context(|| {
+            format!(
+                "moving copied server state {} into {}",
+                staging.display(),
+                target.display()
+            )
+        })?;
+    }
+    Ok(())
 }
 
 pub(crate) fn is_loopback_host(host: &str) -> bool {
@@ -1020,38 +1052,65 @@ mod tests {
     }
 
     #[test]
-    fn server_data_dir_ignores_client_only_legacy_directory() {
+    fn server_data_migration_ignores_client_only_legacy_directory() {
         let dir = tempfile::tempdir().unwrap();
         let server = dir.path().join("devinorium-server");
         let legacy = dir.path().join("devinorium");
         std::fs::create_dir_all(&legacy).unwrap();
         std::fs::write(legacy.join(DATABASE_FILE_NAME), b"client database").unwrap();
 
-        assert_eq!(choose_server_data_dir(server.clone(), legacy), server);
+        migrate_legacy_server_data(&server, &legacy).unwrap();
+
+        assert!(!server.join(DATABASE_FILE_NAME).exists());
+        assert!(!server.join(CONFIG_FILE_NAME).exists());
     }
 
     #[test]
-    fn server_data_dir_preserves_configured_legacy_install() {
+    fn server_data_migration_copies_configured_legacy_install() {
         let dir = tempfile::tempdir().unwrap();
         let server = dir.path().join("devinorium-server");
         let legacy = dir.path().join("devinorium");
         std::fs::create_dir_all(&legacy).unwrap();
         std::fs::write(legacy.join(CONFIG_FILE_NAME), b"port = 7878").unwrap();
+        std::fs::write(legacy.join(DATABASE_FILE_NAME), b"server database").unwrap();
+        std::fs::write(legacy.join("devinorium.db-wal"), b"wal").unwrap();
 
-        assert_eq!(choose_server_data_dir(server, legacy.clone()), legacy);
+        migrate_legacy_server_data(&server, &legacy).unwrap();
+
+        assert_eq!(
+            std::fs::read(server.join(CONFIG_FILE_NAME)).unwrap(),
+            b"port = 7878"
+        );
+        assert_eq!(
+            std::fs::read(server.join(DATABASE_FILE_NAME)).unwrap(),
+            b"server database"
+        );
+        assert_eq!(
+            std::fs::read(server.join("devinorium.db-wal")).unwrap(),
+            b"wal"
+        );
+        assert!(legacy.join(CONFIG_FILE_NAME).is_file());
+        assert!(legacy.join(DATABASE_FILE_NAME).is_file());
     }
 
     #[test]
-    fn server_data_dir_prefers_existing_new_server_state() {
+    fn server_data_migration_preserves_existing_new_server_state() {
         let dir = tempfile::tempdir().unwrap();
         let server = dir.path().join("devinorium-server");
         let legacy = dir.path().join("devinorium");
         std::fs::create_dir_all(&server).unwrap();
         std::fs::create_dir_all(&legacy).unwrap();
-        std::fs::write(server.join(DATABASE_FILE_NAME), b"server database").unwrap();
+        std::fs::write(server.join(DATABASE_FILE_NAME), b"new database").unwrap();
         std::fs::write(legacy.join(CONFIG_FILE_NAME), b"port = 7878").unwrap();
+        std::fs::write(legacy.join(DATABASE_FILE_NAME), b"old database").unwrap();
 
-        assert_eq!(choose_server_data_dir(server.clone(), legacy), server);
+        migrate_legacy_server_data(&server, &legacy).unwrap();
+
+        assert_eq!(
+            std::fs::read(server.join(DATABASE_FILE_NAME)).unwrap(),
+            b"new database"
+        );
+        assert!(!server.join(CONFIG_FILE_NAME).exists());
     }
 
     #[test]

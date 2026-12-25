@@ -215,8 +215,15 @@ fn stable_releases_ship_simple_installers_without_nightly_assets() {
     assert!(sh.contains("XDG_DATA_HOME/devinorium-server"));
     assert!(sh.contains(".local/share/devinorium-server"));
     assert!(sh.contains("legacy_data_dir"));
+    assert!(sh.contains("devinorium.db-wal"));
+    assert!(sh.contains("state_file.migrate-copy"));
+    assert!(sh.contains("[ -z \"${DEVINORIUM_DATA_DIR:-}\" ]"));
+    assert!(!sh.contains("data_dir=$legacy_data_dir"));
     assert!(ps1.contains("Join-Path $env:LOCALAPPDATA 'devinorium-server'"));
     assert!(ps1.contains("LegacyDataDir"));
+    assert!(ps1.contains("devinorium.db-wal"));
+    assert!(ps1.contains("migrate-copy"));
+    assert!(!ps1.contains("$DataDir = $LegacyDataDir"));
 }
 
 #[cfg(unix)]
