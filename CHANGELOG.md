@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.134.0 - 2026-12-25
+#### Features
+- 支持拖拽引用 Issue 和合并请求 - (8acda14) - HttpAnimations
+#### Bug Fixes
+- 重做 Web 登录面板并修复未认证请求 - (d67f44b) - HttpAnimations
+
+- - -
+
 ## v0.133.1 - 2026-12-25
 #### Bug Fixes
 - 修复 env 迁移导致的账户锁定问题 - (8ce222c) - HttpAnimations
