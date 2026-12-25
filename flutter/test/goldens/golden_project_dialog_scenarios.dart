@@ -92,7 +92,8 @@ List<GoldenScenario> buildGoldenProjectDialogScenarios() {
       build: (api, locale) =>
           goldenBaseState(api, locale, detail: goldenThreadDetail()),
       arrange: (state, tester) async {
-        await tapGoldenFinder(tester, find.byIcon(Icons.more_vert).first);
+        await tapGoldenKey(tester, 'thread_options_thread-main');
+        await pumpGoldenPopup(tester);
         final label = l10n(goldenDialogContext(tester)).deleteThread;
         await tester.tap(find.text(label));
         await pumpGoldenPopup(tester);
