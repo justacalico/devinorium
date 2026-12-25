@@ -234,7 +234,7 @@ class LocalServerManager implements LocalServerController {
       _lastSpawnAt = DateTime.now();
       proc = await _spawn(
         binary,
-        const [],
+        ['--data-dir', dataDir.path],
         environment: env,
         workingDirectory: dataDir.path,
       );

@@ -251,6 +251,7 @@ async fn main() -> Result<()> {
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     let addr = listener.local_addr()?;
     let _ = state.bound_addr.set(addr);
+    println!("Server URL: {}", display_server_url(addr));
     devinorium::local_webui::restore(&state).await;
     if dev_mode {
         if local_only {
@@ -324,4 +325,54 @@ fn spawn_stdin_watchdog(done: tokio::sync::oneshot::Sender<()>) {
             }
         }
     });
+}
+
+fn display_server_url(addr: std::net::SocketAddr) -> String {
+    let ip = if addr.ip().is_unspecified() {
+        if addr.is_ipv6() {
+            std::net::Ipv6Addr::LOCALHOST.into()
+        } else {
+            std::net::Ipv4Addr::LOCALHOST.into()
+        }
+    } else {
+        addr.ip()
+    };
+    let host = match ip {
+        std::net::IpAddr::V6(ip) => format!("[{ip}]"),
+        std::net::IpAddr::V4(ip) => ip.to_string(),
+    };
+    format!("http://{host}:{}", addr.port())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::display_server_url;
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+
+    #[test]
+    fn display_server_url_uses_loopback_for_wildcard_binds() {
+        assert_eq!(
+            display_server_url(SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 7878)),
+            "http://127.0.0.1:7878"
+        );
+        assert_eq!(
+            display_server_url(SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 7878)),
+            "http://[::1]:7878"
+        );
+    }
+
+    #[test]
+    fn display_server_url_preserves_specific_addresses() {
+        assert_eq!(
+            display_server_url(SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)),
+                9000
+            )),
+            "http://192.168.1.20:9000"
+        );
+        assert_eq!(
+            display_server_url(SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), 9000)),
+            "http://[::1]:9000"
+        );
+    }
 }

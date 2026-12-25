@@ -116,6 +116,11 @@ void main() {
     expect(sh, contains('devinorium-server-macos-arm64'));
     expect(ps1, contains('devinorium-server-windows-x86_64.exe'));
     expect(ps1, contains('devinorium-server-windows-arm64.exe'));
+    expect(sh, contains('XDG_DATA_HOME/devinorium-server'));
+    expect(sh, contains('.local/share/devinorium-server'));
+    expect(sh, contains('legacy_data_dir'));
+    expect(ps1, contains("Join-Path \$env:LOCALAPPDATA 'devinorium-server'"));
+    expect(ps1, contains('LegacyDataDir'));
   });
 
   test('env file packaging is removed', () {

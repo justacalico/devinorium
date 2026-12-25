@@ -88,9 +88,11 @@ Server settings live in the app under Settings → Servers. They are stored in `
 
 The default data directory is:
 
-- Linux: `~/.local/share/devinorium`
-- macOS: `~/Library/Application Support/devinorium`
-- Windows: `%APPDATA%\devinorium` or `%LOCALAPPDATA%\devinorium`
+- Linux: `~/.local/share/devinorium-server`
+- macOS: `~/Library/Application Support/devinorium-server`
+- Windows: `%APPDATA%\devinorium-server` or `%LOCALAPPDATA%\devinorium-server`
+
+Installations that already used the old `devinorium` server data directory continue using it when its server configuration exists. The desktop client's bundled server uses the separate `devinorium` application data directory.
 
 Configurable settings include the listen address and port, default model, secure cookies, reverse proxy trust, request size limit, allowed browser origin, Web Push contact, and browser binary path. Host and port changes apply after the server restarts.
 

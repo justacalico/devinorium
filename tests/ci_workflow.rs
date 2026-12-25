@@ -212,6 +212,11 @@ fn stable_releases_ship_simple_installers_without_nightly_assets() {
     assert!(ps1.contains("SHA256SUMS.txt"));
     assert!(sh.contains("--data-dir"));
     assert!(ps1.contains("--data-dir"));
+    assert!(sh.contains("XDG_DATA_HOME/devinorium-server"));
+    assert!(sh.contains(".local/share/devinorium-server"));
+    assert!(sh.contains("legacy_data_dir"));
+    assert!(ps1.contains("Join-Path $env:LOCALAPPDATA 'devinorium-server'"));
+    assert!(ps1.contains("LegacyDataDir"));
 }
 
 #[cfg(unix)]

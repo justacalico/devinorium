@@ -278,7 +278,10 @@ impl Config {
             });
         }
 
-        let data_dir = args.data_dir.clone().unwrap_or_else(default_data_dir);
+        let data_dir = args
+            .data_dir
+            .clone()
+            .unwrap_or_else(default_server_data_dir);
         fs::create_dir_all(&data_dir)
             .with_context(|| format!("creating data directory {}", data_dir.display()))?;
         private_dir(&data_dir);
@@ -764,34 +767,50 @@ pub fn sqlite_url(path: &Path) -> String {
     format!("sqlite:{path}?mode=rwc")
 }
 
-pub fn default_data_dir() -> PathBuf {
+fn platform_data_dir(name: &str) -> PathBuf {
     #[cfg(target_os = "windows")]
     {
         if let Some(base) = env::var_os("APPDATA").or_else(|| env::var_os("LOCALAPPDATA")) {
-            return PathBuf::from(base).join("devinorium");
+            return PathBuf::from(base).join(name);
         }
     }
     #[cfg(target_os = "macos")]
     {
         if let Some(home) = default_home_dir() {
-            return home
-                .join("Library")
-                .join("Application Support")
-                .join("devinorium");
+            return home.join("Library").join("Application Support").join(name);
         }
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         if let Some(xdg) = env::var_os("XDG_DATA_HOME").filter(|p| !p.is_empty()) {
-            return PathBuf::from(xdg).join("devinorium");
+            return PathBuf::from(xdg).join(name);
         }
         if let Some(home) = default_home_dir() {
-            return home.join(".local").join("share").join("devinorium");
+            return home.join(".local").join("share").join(name);
         }
     }
     env::current_dir()
         .unwrap_or_else(|_| PathBuf::from("."))
         .join("data")
+}
+
+pub fn default_data_dir() -> PathBuf {
+    platform_data_dir("devinorium-server")
+}
+
+fn default_server_data_dir() -> PathBuf {
+    choose_server_data_dir(default_data_dir(), platform_data_dir("devinorium"))
+}
+
+fn choose_server_data_dir(dir: PathBuf, legacy: PathBuf) -> PathBuf {
+    if legacy.join(CONFIG_FILE_NAME).is_file()
+        && !dir.join(CONFIG_FILE_NAME).is_file()
+        && !dir.join(DATABASE_FILE_NAME).exists()
+    {
+        legacy
+    } else {
+        dir
+    }
 }
 
 pub(crate) fn is_loopback_host(host: &str) -> bool {
@@ -993,6 +1012,46 @@ mod tests {
         assert_eq!(values["DEVINORIUM_HOST"], "0.0.0.0");
         assert_eq!(values["DEVINORIUM_ALLOWED_ORIGIN"], "https://example.test");
         assert_eq!(values["DEVINORIUM_BOOTSTRAP_PASSWORD"], "escaped $pa\"ss");
+    }
+
+    #[test]
+    fn default_data_dir_uses_server_specific_name() {
+        assert!(default_data_dir().ends_with("devinorium-server"));
+    }
+
+    #[test]
+    fn server_data_dir_ignores_client_only_legacy_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = dir.path().join("devinorium-server");
+        let legacy = dir.path().join("devinorium");
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::write(legacy.join(DATABASE_FILE_NAME), b"client database").unwrap();
+
+        assert_eq!(choose_server_data_dir(server.clone(), legacy), server);
+    }
+
+    #[test]
+    fn server_data_dir_preserves_configured_legacy_install() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = dir.path().join("devinorium-server");
+        let legacy = dir.path().join("devinorium");
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::write(legacy.join(CONFIG_FILE_NAME), b"port = 7878").unwrap();
+
+        assert_eq!(choose_server_data_dir(server, legacy.clone()), legacy);
+    }
+
+    #[test]
+    fn server_data_dir_prefers_existing_new_server_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = dir.path().join("devinorium-server");
+        let legacy = dir.path().join("devinorium");
+        std::fs::create_dir_all(&server).unwrap();
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::write(server.join(DATABASE_FILE_NAME), b"server database").unwrap();
+        std::fs::write(legacy.join(CONFIG_FILE_NAME), b"port = 7878").unwrap();
+
+        assert_eq!(choose_server_data_dir(server.clone(), legacy), server);
     }
 
     #[test]

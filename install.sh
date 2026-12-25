@@ -32,12 +32,16 @@ home_dir=${HOME:-}
 [ -n "$home_dir" ] || fail "HOME is not set"
 bin_dir=${DEVINORIUM_INSTALL_DIR:-"$home_dir/.local/bin"}
 if [ -n "${XDG_DATA_HOME:-}" ]; then
-  data_dir="$XDG_DATA_HOME/devinorium"
+  legacy_data_dir="$XDG_DATA_HOME/devinorium"
+  data_dir="$XDG_DATA_HOME/devinorium-server"
 else
-  data_dir="$home_dir/.local/share/devinorium"
+  legacy_data_dir="$home_dir/.local/share/devinorium"
+  data_dir="$home_dir/.local/share/devinorium-server"
 fi
 if [ -n "${DEVINORIUM_DATA_DIR:-}" ]; then
   data_dir=$DEVINORIUM_DATA_DIR
+elif [ ! -f "$data_dir/config.toml" ] && [ ! -e "$data_dir/devinorium.db" ] && [ -f "$legacy_data_dir/config.toml" ]; then
+  data_dir=$legacy_data_dir
 fi
 
 tmp=$(mktemp -d 2>/dev/null || mktemp -d -t devinorium)

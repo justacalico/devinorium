@@ -11,9 +11,15 @@ if ($Arch -eq 'x64') {
   throw "No prebuilt server exists for Windows/$Arch"
 }
 
-$Root = Join-Path $env:LOCALAPPDATA 'Devinorium'
+$Root = Join-Path $env:LOCALAPPDATA 'devinorium-server'
+$LegacyDataDir = Join-Path (Join-Path $env:LOCALAPPDATA 'devinorium') 'data'
 $BinDir = Join-Path $Root 'bin'
 $DataDir = Join-Path $Root 'data'
+if (-not (Test-Path (Join-Path $DataDir 'config.toml')) -and
+    -not (Test-Path (Join-Path $DataDir 'devinorium.db')) -and
+    (Test-Path (Join-Path $LegacyDataDir 'config.toml'))) {
+  $DataDir = $LegacyDataDir
+}
 $Binary = Join-Path $BinDir 'devinorium.exe'
 $Temp = Join-Path ([System.IO.Path]::GetTempPath()) ('devinorium-install-' + [guid]::NewGuid().ToString('n'))
 New-Item -ItemType Directory -Force -Path $Temp, $BinDir, $DataDir | Out-Null

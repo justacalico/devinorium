@@ -123,6 +123,7 @@ void main() {
       void Function(int)? onExit,
       void Function(String line)? serverLogSink,
       List<Map<String, String>>? capturedEnv,
+      List<List<String>>? capturedArgs,
       bool preserveActiveRunsOnExit = false,
     }) async {
       final binary = File('${dir.path}/devinorium')..createSync();
@@ -136,6 +137,7 @@ void main() {
             spawnProcess ??
             (exe, args, {required environment, required workingDirectory}) {
               capturedEnv?.add(environment);
+              capturedArgs?.add(args);
               return Process.start('sleep', ['30']);
             },
         healthCheck: healthCheck ?? (_) async => true,
@@ -150,7 +152,12 @@ void main() {
       final dir = Directory.systemTemp.createTempSync('local_server_test');
       addTearDown(() => dir.deleteSync(recursive: true));
       final capturedEnv = <Map<String, String>>[];
-      final manager = await fakeManager(dir: dir, capturedEnv: capturedEnv);
+      final capturedArgs = <List<String>>[];
+      final manager = await fakeManager(
+        dir: dir,
+        capturedEnv: capturedEnv,
+        capturedArgs: capturedArgs,
+      );
       addTearDown(() async {
         await manager.stop();
         manager.dispose();
@@ -160,6 +167,8 @@ void main() {
       expect(endpoint, isNotNull);
       expect(endpoint!.baseUrl, matches(r'^http://127\.0\.0\.1:\d+$'));
       expect(endpoint.token, hasLength(64));
+
+      expect(capturedArgs.single, ['--data-dir', dir.path]);
 
       final env = capturedEnv.single;
       expect(env['DEVINORIUM_LOCAL_TOKEN'], endpoint.token);
