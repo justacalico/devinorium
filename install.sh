@@ -32,9 +32,11 @@ home_dir=${HOME:-}
 [ -n "$home_dir" ] || fail "HOME is not set"
 bin_dir=${DEVINORIUM_INSTALL_DIR:-"$home_dir/.local/bin"}
 if [ -n "${XDG_DATA_HOME:-}" ]; then
-  data_dir="$XDG_DATA_HOME/devinorium"
+  legacy_data_dir="$XDG_DATA_HOME/devinorium"
+  data_dir="$XDG_DATA_HOME/devinorium-server"
 else
-  data_dir="$home_dir/.local/share/devinorium"
+  legacy_data_dir="$home_dir/.local/share/devinorium"
+  data_dir="$home_dir/.local/share/devinorium-server"
 fi
 if [ -n "${DEVINORIUM_DATA_DIR:-}" ]; then
   data_dir=$DEVINORIUM_DATA_DIR
@@ -57,6 +59,20 @@ else
   fail "sha256sum or shasum is required"
 fi
 [ "$actual" = "$expected" ] || fail "the downloaded binary did not match its checksum"
+
+if [ -z "${DEVINORIUM_DATA_DIR:-}" ] && [ "$data_dir" != "$legacy_data_dir" ] && [ ! -f "$data_dir/config.toml" ] && [ ! -e "$data_dir/devinorium.db" ] && [ -f "$legacy_data_dir/config.toml" ]; then
+  mkdir -p "$data_dir"
+  for state_file in devinorium.db devinorium.db-wal devinorium.db-shm config.toml; do
+    if [ -f "$legacy_data_dir/$state_file" ]; then
+      cp "$legacy_data_dir/$state_file" "$data_dir/$state_file.migrate-copy"
+    fi
+  done
+  for state_file in devinorium.db devinorium.db-wal devinorium.db-shm config.toml; do
+    if [ -f "$data_dir/$state_file.migrate-copy" ]; then
+      mv -f "$data_dir/$state_file.migrate-copy" "$data_dir/$state_file"
+    fi
+  done
+fi
 
 mkdir -p "$bin_dir" "$data_dir"
 chmod 700 "$data_dir" 2>/dev/null || true

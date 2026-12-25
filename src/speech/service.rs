@@ -670,7 +670,11 @@ mod tests {
     }
 
     fn test_config(dir: &Path) -> crate::config::Config {
-        let mut config = crate::config::Config::from_env().unwrap();
+        let mut config = crate::config::Config::load(&crate::config::RuntimeArgs {
+            data_dir: Some(dir.join("server-data")),
+            ..crate::config::RuntimeArgs::default()
+        })
+        .unwrap();
         config.db_url = format!("sqlite:{}?mode=rwc", dir.join("speech.db").display());
         config.home_dir = dir.to_path_buf();
         config
@@ -960,7 +964,8 @@ mod tests {
 
     #[test]
     fn storage_root_follows_database_sibling_data_dir() {
-        let mut config = crate::config::Config::from_env().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = test_config(dir.path());
         config.db_url = "sqlite:data/devinorium.db?mode=rwc".to_string();
         assert_eq!(storage_root(&config), PathBuf::from("data/speech-models"));
     }
