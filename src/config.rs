@@ -326,16 +326,16 @@ impl Config {
 
         let config_path = data_dir.join(CONFIG_FILE_NAME);
         let config_exists = config_path.is_file();
-        let legacy = if config_exists {
+        // A failed first migration can leave a valid config behind without a
+        // database. Keep looking at the legacy source while the database is
+        // absent so a later start can repair that partial migration.
+        let database_exists = data_dir.join(DATABASE_FILE_NAME).exists();
+        let legacy = if config_exists && database_exists {
             LegacyValues::default()
         } else {
             LegacyValues::collect()
         };
-        let copied_db = if config_exists {
-            None
-        } else {
-            copy_legacy_database(&data_dir, &legacy)?
-        };
+        let copied_db = copy_legacy_database(&data_dir, &legacy)?;
 
         let mut stored = if config_exists {
             read_stored_config(&config_path)?
@@ -352,22 +352,11 @@ impl Config {
             bail!("configured max body size cannot be zero");
         }
 
-        if !config_exists && legacy.used {
+        if (!config_exists && legacy.used) || copied_db.is_some() {
             let migration = LegacyMigration {
                 imported_at: chrono::Utc::now().to_rfc3339(),
                 env_file_found: legacy.env_file_found,
                 imported_keys: legacy.keys(),
-                database_copied_from: copied_db,
-                browser_binary: legacy.get("DEVINORIUM_BROWSER_BINARY"),
-            };
-            if let Ok(json) = serde_json::to_vec_pretty(&migration) {
-                let _ = fs::write(data_dir.join(LEGACY_MIGRATION_FILE), json);
-            }
-        } else if !config_exists && copied_db.is_some() {
-            let migration = LegacyMigration {
-                imported_at: chrono::Utc::now().to_rfc3339(),
-                env_file_found: false,
-                imported_keys: Vec::new(),
                 database_copied_from: copied_db,
                 browser_binary: legacy.get("DEVINORIUM_BROWSER_BINARY"),
             };
@@ -616,28 +605,8 @@ fn legacy_keys() -> &'static [&'static str] {
 
 pub fn parse_legacy_env(text: &str) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let line = line.strip_prefix("export ").unwrap_or(line).trim();
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        let key = key.trim();
-        if key.is_empty() {
-            continue;
-        }
-        let mut value = value.trim().to_string();
-        if value.len() >= 2 {
-            let quoted = (value.starts_with('"') && value.ends_with('"'))
-                || (value.starts_with('\'') && value.ends_with('\''));
-            if quoted {
-                value = value[1..value.len() - 1].to_string();
-            }
-        }
-        out.insert(key.to_string(), value);
+    for (key, value) in dotenvy::from_read_iter(text.as_bytes()).flatten() {
+        out.entry(key).or_insert(value);
     }
     out
 }
@@ -683,26 +652,50 @@ impl StoredConfig {
     }
 }
 
+fn existing_legacy_database(path: PathBuf) -> Option<PathBuf> {
+    if path.is_file() {
+        return Some(path);
+    }
+    if path.is_absolute() {
+        return None;
+    }
+    let mut roots = vec![
+        PathBuf::from("/var/lib/devinorium"),
+        PathBuf::from("/home/devinorium"),
+    ];
+    if let Some(home) = default_home_dir() {
+        roots.push(home);
+    }
+    roots
+        .into_iter()
+        .map(|root| root.join(&path))
+        .find(|candidate| candidate.is_file())
+}
+
 fn copy_legacy_database(data_dir: &Path, legacy: &LegacyValues) -> Result<Option<PathBuf>> {
     let target = data_dir.join(DATABASE_FILE_NAME);
     if target.exists() {
-        return Ok(None);
+        if fs::metadata(&target).map(|m| m.len()).unwrap_or(1) == 0 {
+            let backup = data_dir.join("devinorium.empty-before-legacy-import.db");
+            if backup.exists() {
+                fs::remove_file(&target)?;
+            } else {
+                fs::rename(&target, backup)?;
+            }
+        } else {
+            return Ok(None);
+        }
     }
     let mut source = legacy
         .get("DEVINORIUM_DB_URL")
-        .and_then(|url| crate::db::db_path_from_url(&url));
+        .and_then(|url| crate::db::db_path_from_url(&url))
+        .and_then(existing_legacy_database);
     if source.is_none() {
-        let cwd_default = PathBuf::from("data").join(DATABASE_FILE_NAME);
-        if cwd_default.is_file() {
-            source = Some(cwd_default);
-        }
+        source = existing_legacy_database(PathBuf::from("data").join(DATABASE_FILE_NAME));
     }
     let Some(source) = source else {
         return Ok(None);
     };
-    if !source.is_file() {
-        return Ok(None);
-    }
     let source_abs = source.canonicalize().unwrap_or_else(|_| source.clone());
     let target_abs = target
         .parent()
@@ -859,7 +852,7 @@ fn private_dir(path: &Path) {
     }
 }
 
-fn private_file(path: &Path) {
+pub(crate) fn private_file(path: &Path) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -994,11 +987,12 @@ mod tests {
     #[test]
     fn legacy_env_parser_reads_plain_exported_and_quoted_values() {
         let values = parse_legacy_env(
-            "# comment\nDEVINORIUM_PORT=9000\nexport DEVINORIUM_HOST=0.0.0.0\nDEVINORIUM_ALLOWED_ORIGIN=\"https://example.test\"\n",
+            "# comment\nDEVINORIUM_PORT=9000\nexport DEVINORIUM_HOST=0.0.0.0\nDEVINORIUM_ALLOWED_ORIGIN=\"https://example.test\"\nDEVINORIUM_BOOTSTRAP_PASSWORD=\"escaped \\$pa\\\"ss\"\n",
         );
         assert_eq!(values["DEVINORIUM_PORT"], "9000");
         assert_eq!(values["DEVINORIUM_HOST"], "0.0.0.0");
         assert_eq!(values["DEVINORIUM_ALLOWED_ORIGIN"], "https://example.test");
+        assert_eq!(values["DEVINORIUM_BOOTSTRAP_PASSWORD"], "escaped $pa\"ss");
     }
 
     #[test]
@@ -1127,6 +1121,33 @@ mod tests {
         assert_eq!(std::fs::read(&target).unwrap(), b"database");
         assert_eq!(std::fs::read(sidecar_path(&target, "wal")).unwrap(), b"wal");
         assert_eq!(std::fs::read(sidecar_path(&target, "shm")).unwrap(), b"shm");
+    }
+
+    #[test]
+    fn legacy_database_copy_replaces_only_empty_targets() {
+        let dir = tempfile::tempdir().unwrap();
+        let source_dir = dir.path().join("old");
+        let target_dir = dir.path().join("new");
+        std::fs::create_dir_all(&source_dir).unwrap();
+        std::fs::create_dir_all(&target_dir).unwrap();
+        let source = source_dir.join(DATABASE_FILE_NAME);
+        std::fs::write(&source, b"database").unwrap();
+        let target = target_dir.join(DATABASE_FILE_NAME);
+        std::fs::write(&target, b"").unwrap();
+        let mut values = BTreeMap::new();
+        values.insert("DEVINORIUM_DB_URL".to_string(), sqlite_url(&source));
+        let legacy = LegacyValues {
+            values,
+            env_file_found: true,
+            used: true,
+        };
+
+        let copied = copy_legacy_database(&target_dir, &legacy).unwrap();
+        assert_eq!(copied, Some(source));
+        assert_eq!(std::fs::read(&target).unwrap(), b"database");
+        assert!(target_dir
+            .join("devinorium.empty-before-legacy-import.db")
+            .is_file());
     }
 
     #[test]

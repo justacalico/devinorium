@@ -1412,6 +1412,21 @@ class ApiService {
     return LoginResponse.fromJson(j);
   }
 
+  Future<LoginResponse> recoverSetupOwner({
+    required String username,
+    required String password,
+    required String recoveryCode,
+  }) async {
+    final j = await _client
+        .post('/api/setup/recover-owner', {
+          'username': username.trim(),
+          'password': password,
+          'recovery_code': recoveryCode.trim(),
+        })
+        .timeout(_requestTimeout, onTimeout: _timedOut);
+    return LoginResponse.fromJson(j);
+  }
+
   Future<ServerConfig> serverConfig() async {
     final j = await _client.get('/api/server/config');
     return ServerConfig.fromJson(j);

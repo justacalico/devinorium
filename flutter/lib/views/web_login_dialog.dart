@@ -20,8 +20,11 @@ class _WebLoginDialogState extends State<WebLoginDialog> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _totp = TextEditingController();
+  final _recoveryCode = TextEditingController();
   final _totpFocus = FocusNode();
+  final _recoveryFocus = FocusNode();
   bool _showTotp = false;
+  bool _recoveryMode = false;
   bool _loading = false;
   String _error = '';
 
@@ -30,7 +33,9 @@ class _WebLoginDialogState extends State<WebLoginDialog> {
     _username.dispose();
     _password.dispose();
     _totp.dispose();
+    _recoveryCode.dispose();
     _totpFocus.dispose();
+    _recoveryFocus.dispose();
     super.dispose();
   }
 
@@ -46,6 +51,7 @@ class _WebLoginDialogState extends State<WebLoginDialog> {
         username: _username.text.trim(),
         password: _password.text,
         totp: _totp.text.trim().isEmpty ? null : _totp.text.trim(),
+        recoveryCode: _recoveryMode ? _recoveryCode.text.trim() : null,
       );
       if (!mounted) return;
       if (error != null) {
@@ -71,14 +77,21 @@ class _WebLoginDialogState extends State<WebLoginDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l = l10n(context);
+    final recoveryAvailable = context.select<AppState, bool>(
+      (state) => state.setupStatus?.ownerRecoveryAvailable ?? false,
+    );
 
     String? validateRequired(String? value) {
       return value == null || value.trim().isEmpty ? l.required : null;
     }
 
     String? validatePassword(String? value) {
-      return value == null || value.isEmpty ? l.required : null;
+      if (value == null || value.isEmpty) return l.required;
+      if (_recoveryMode && value.length < 12) return l.atLeast12Characters;
+      return null;
     }
+
+    final hasSecondStep = _showTotp || _recoveryMode;
 
     return Stack(
       children: [
@@ -102,7 +115,9 @@ class _WebLoginDialogState extends State<WebLoginDialog> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          l.signInToYourAccount,
+                          _recoveryMode
+                              ? l.recoverOwnerAccess
+                              : l.signInToYourAccount,
                           style: theme.textTheme.headlineSmall,
                         ),
                         const SizedBox(height: 16),
@@ -124,11 +139,13 @@ class _WebLoginDialogState extends State<WebLoginDialog> {
                           obscureText: true,
                           validator: validatePassword,
                           enabled: !_loading,
-                          textInputAction: _showTotp
+                          textInputAction: hasSecondStep
                               ? TextInputAction.next
                               : TextInputAction.done,
                           onFieldSubmitted: (_) {
-                            if (_showTotp) {
+                            if (_recoveryMode) {
+                              _recoveryFocus.requestFocus();
+                            } else if (_showTotp) {
                               _totpFocus.requestFocus();
                             } else {
                               unawaited(_submit());
@@ -136,21 +153,54 @@ class _WebLoginDialogState extends State<WebLoginDialog> {
                           },
                         ),
                         const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _totp,
-                          focusNode: _totpFocus,
-                          decoration: InputDecoration(
-                            labelText: l.totpCode,
-                            hintText: l.totpHint,
-                            helperText:
-                                _showTotp ? null : l.totpOptional,
+                        if (_recoveryMode)
+                          TextFormField(
+                            controller: _recoveryCode,
+                            focusNode: _recoveryFocus,
+                            decoration: InputDecoration(
+                              labelText: l.ownerRecoveryCode,
+                              helperText: l.ownerRecoveryCodeHelp,
+                            ),
+                            validator: validateRequired,
+                            enabled: !_loading,
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => unawaited(_submit()),
+                          )
+                        else
+                          TextFormField(
+                            controller: _totp,
+                            focusNode: _totpFocus,
+                            decoration: InputDecoration(
+                              labelText: l.totpCode,
+                              hintText: l.totpHint,
+                              helperText:
+                                  _showTotp ? null : l.totpOptional,
+                            ),
+                            validator: _showTotp ? validateRequired : null,
+                            keyboardType: TextInputType.number,
+                            enabled: !_loading,
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => unawaited(_submit()),
                           ),
-                          validator: _showTotp ? validateRequired : null,
-                          keyboardType: TextInputType.number,
-                          enabled: !_loading,
-                          textInputAction: TextInputAction.done,
-                          onFieldSubmitted: (_) => unawaited(_submit()),
-                        ),
+                        if (recoveryAvailable || _recoveryMode) ...[
+                          const SizedBox(height: 4),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed: _loading
+                                  ? null
+                                  : () => setState(() {
+                                        _recoveryMode = !_recoveryMode;
+                                        _error = '';
+                                      }),
+                              child: Text(
+                                _recoveryMode
+                                    ? l.backToSignIn
+                                    : l.recoverOwnerAccess,
+                              ),
+                            ),
+                          ),
+                        ],
                         if (_error.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           Text(
@@ -171,7 +221,11 @@ class _WebLoginDialogState extends State<WebLoginDialog> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : Text(l.signIn),
+                              : Text(
+                                  _recoveryMode
+                                      ? l.resetPasswordAndSignIn
+                                      : l.signIn,
+                                ),
                         ),
                       ],
                     ),

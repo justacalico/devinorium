@@ -344,6 +344,23 @@ async fn bootstrap_creates_owner() {
 }
 
 #[tokio::test]
+async fn bootstrap_ignores_bundled_local_account() {
+    let dir = tempfile::tempdir().unwrap().keep();
+    let db_url = format!("sqlite:{}?mode=rwc", dir.join("auth.db").display());
+    let database = db::Db::connect(&db_url).await.unwrap();
+
+    auth::bootstrap::run_local(&database).await.unwrap();
+    auth::bootstrap::run(&database, "owner", "supersecret123")
+        .await
+        .unwrap();
+
+    assert_eq!(database.count_users().await.unwrap(), 2);
+    assert_eq!(database.count_interactive_users().await.unwrap(), 1);
+    let owner = database.get_user_by_username("owner").await.unwrap().unwrap();
+    assert!(owner.is_owner);
+}
+
+#[tokio::test]
 async fn login_succeeds_with_correct_password() {
     let (state, _db) = make_app("owner", "supersecret123").await;
     let app = build_router(state.clone());

@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -141,6 +142,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get totpOptional => 'Optional — only if your account has 2FA enabled';
+
+  @override
+  String get recoverOwnerAccess => 'Recover owner access';
+
+  @override
+  String get ownerRecoveryCode => 'Owner recovery code';
+
+  @override
+  String get ownerRecoveryCodeHelp =>
+      'Read the owner-recovery-code file in the server data directory.';
+
+  @override
+  String get resetPasswordAndSignIn => 'Reset password and sign in';
+
+  @override
+  String get backToSignIn => 'Back to sign in';
 
   @override
   String get atLeast12Characters => 'At least 12 characters';

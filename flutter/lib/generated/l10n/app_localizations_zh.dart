@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -139,6 +140,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get totpOptional => '可选 — 仅在账户启用 2FA 时填写';
+
+  @override
+  String get recoverOwnerAccess => '恢复所有者访问权限';
+
+  @override
+  String get ownerRecoveryCode => '所有者恢复代码';
+
+  @override
+  String get ownerRecoveryCodeHelp => '读取服务器数据目录中的 owner-recovery-code 文件。';
+
+  @override
+  String get resetPasswordAndSignIn => '重置密码并登录';
+
+  @override
+  String get backToSignIn => '返回登录';
 
   @override
   String get atLeast12Characters => '至少 12 个字符';

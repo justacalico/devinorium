@@ -91,6 +91,7 @@ zip = { version = "8", default-features = false, features = ["deflate"] }
 chromiumoxide = "0.9.1"
 pulldown-cmark = "0.13.0"
 transcribe-cpp = "0.6.0"
+dotenvy = "0.15.7"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1", features = ["fs", "process"] }

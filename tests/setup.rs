@@ -7,8 +7,7 @@ use axum::http::{header, Request, StatusCode};
 use tower::ServiceExt;
 
 use devinorium::{
-    config::Config,
-    db,
+    auth, config::Config, db,
     git::{GitRemoteService, GitService},
     providers, AppState,
 };
@@ -173,6 +172,105 @@ async fn first_run_status_and_owner_creation() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn bundled_local_account_does_not_block_owner_setup() {
+    let (app, db, _dir, _state) = make_app().await;
+    auth::bootstrap::run_local(&db).await.unwrap();
+    assert_eq!(db.count_users().await.unwrap(), 1);
+    assert_eq!(db.count_interactive_users().await.unwrap(), 0);
+
+    let (status, json) = get_json(&app, "/api/setup", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["needs_owner_account"], true);
+    assert_eq!(json["owner_exists"], false);
+
+    let token = create_owner(&app).await;
+    assert_eq!(db.count_interactive_users().await.unwrap(), 1);
+    let (status, me) = get_json(&app, "/api/auth/me", Some(&token)).await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    assert_eq!(me["is_owner"], true);
+}
+
+#[tokio::test]
+async fn owner_recovery_resets_password_and_removes_code() {
+    let (app, _db, dir, _state) = make_app().await;
+    create_owner(&app).await;
+    let recovery_path = dir.path().join("data").join("owner-recovery-code");
+    std::fs::write(&recovery_path, "test-recovery-code").unwrap();
+
+    let (status, setup) = get_json(&app, "/api/setup", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(setup["owner_recovery_available"], true);
+
+    let (status, _) = json_request(
+        &app,
+        "POST",
+        "/api/setup/recover-owner",
+        None,
+        serde_json::json!({
+            "username": "owner",
+            "password": "replacement horse battery",
+            "recovery_code": "wrong"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(recovery_path.is_file());
+
+    let (status, recovered) = json_request(
+        &app,
+        "POST",
+        "/api/setup/recover-owner",
+        None,
+        serde_json::json!({
+            "username": "owner",
+            "password": "replacement horse battery",
+            "recovery_code": "test-recovery-code"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{recovered}");
+    assert!(!recovery_path.exists());
+
+    let (status, login) = json_request(
+        &app,
+        "POST",
+        "/api/auth/login",
+        None,
+        serde_json::json!({
+            "username": "owner",
+            "password": "replacement horse battery"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{login}");
+    assert_eq!(login["ok"], true);
+}
+
+#[tokio::test]
+async fn recovery_file_is_removed_after_setup_completion() {
+    let (_app, db, dir, state) = make_app().await;
+    devinorium::api::setup::sync_owner_recovery_file(&db, &state.config)
+        .await
+        .unwrap();
+    let recovery_path = dir.path().join("data").join("owner-recovery-code");
+    assert!(recovery_path.is_file());
+    assert_eq!(std::fs::read_to_string(&recovery_path).unwrap().len(), 64);
+
+    db.set_server_setting("setup_complete", "1").await.unwrap();
+    db.create_user(db::NewUser {
+        username: "owner".into(),
+        password_hash: devinorium::auth::password::hash("correct horse battery").unwrap(),
+        is_owner: true,
+    })
+    .await
+    .unwrap();
+    devinorium::api::setup::sync_owner_recovery_file(&db, &state.config)
+        .await
+        .unwrap();
+    assert!(!recovery_path.exists());
 }
 
 #[tokio::test]
