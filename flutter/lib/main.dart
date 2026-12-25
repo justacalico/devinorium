@@ -19,6 +19,7 @@ import 'theme/theme.dart';
 import 'views/app_view.dart';
 import 'views/dev_merge_request_dialog.dart';
 import 'views/dialogs.dart';
+import 'views/sidebar.dart';
 import 'widgets/desktop_zoom.dart';
 
 Future<void> main() async {
@@ -238,7 +239,7 @@ class RootScaffold extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  body,
+                  ThreadPinShortcut(child: body),
                   const _DialogOverlay(),
                   const _GlobalErrorBanner(),
                 ],

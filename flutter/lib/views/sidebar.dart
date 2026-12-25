@@ -37,6 +37,7 @@ part 'sidebar/project_expandable_tile.dart';
 part 'sidebar/connection_status_icon.dart';
 part 'sidebar/no_projects.dart';
 part 'sidebar/no_threads.dart';
+part 'sidebar/pin_shortcut.dart';
 part 'sidebar/thread_tile.dart';
 part 'sidebar/section_header.dart';
 part 'sidebar/settings_nav.dart';
