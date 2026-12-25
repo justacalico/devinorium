@@ -39,6 +39,7 @@ pub struct LoginResponse {
 async fn login(State(state): State<AppState>, Json(req): Json<LoginRequest>) -> Response {
     let username = match req.username.as_deref().filter(|s| !s.trim().is_empty()) {
         Some(u) => u,
+        None if state.config.is_local_mode() => auth::bootstrap::LOCAL_USERNAME,
         None => {
             return (
                 StatusCode::BAD_REQUEST,
@@ -553,6 +554,23 @@ pub async fn totp_disable(
     if !totp_proof_satisfied(&user, body.as_ref().map(|Json(r)| r)) {
         return totp_proof_denied();
     }
+    if state.config.is_local_mode()
+        && user.username == crate::auth::bootstrap::LOCAL_USERNAME
+        && state
+            .db
+            .get_local_webui()
+            .await
+            .map(|(enabled, _)| enabled)
+            .unwrap_or(false)
+    {
+        return (
+            StatusCode::CONFLICT,
+            Json(auth_json_err(
+                "disable the web UI before disabling two-factor authentication",
+            )),
+        )
+            .into_response();
+    }
     if let Err(e) = state.db.set_totp(user.id, None, false).await {
         return crate::api::map_err_internal(e).into_response();
     }
@@ -574,23 +592,21 @@ pub struct ChangePasswordRequest {
 }
 
 /// `PATCH /api/auth/me/password` — change the caller's own password. Requires
-/// the current password; the passwordless `local` account cannot gain one
-/// here (that would silently enable interactive login for it). Every session
-/// is revoked, so the client must log in again.
+/// the current password. The passwordless bundled `local` account may set its
+/// first password without one; the desktop app uses that credential to protect
+/// its optional LAN web UI. Every session is revoked, so browser clients must
+/// log in again.
 pub async fn change_password(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     Json(req): Json<ChangePasswordRequest>,
 ) -> Response {
-    if user.password_hash == crate::auth::bootstrap::LOCAL_PASSWORD_SENTINEL {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(auth_json_err("this account has no password sign-in")),
-        )
-            .into_response();
-    }
+    let first_local_password = state.config.is_local_mode()
+        && user.password_hash == crate::auth::bootstrap::LOCAL_PASSWORD_SENTINEL
+        && user.username == crate::auth::bootstrap::LOCAL_USERNAME;
     let current = match req.current_password.as_deref().filter(|s| !s.is_empty()) {
         Some(p) => p,
+        None if first_local_password => "",
         None => {
             return (
                 StatusCode::BAD_REQUEST,
@@ -616,7 +632,7 @@ pub async fn change_password(
         )
             .into_response();
     }
-    if !password::verify(current, &user.password_hash).unwrap_or(false) {
+    if !first_local_password && !password::verify(current, &user.password_hash).unwrap_or(false) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(auth_json_err("current password is incorrect")),

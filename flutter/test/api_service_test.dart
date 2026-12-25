@@ -1784,6 +1784,25 @@ void main() {
       expect(status.needsOwnerAccount, isTrue);
       expect(status.legacyEnvDetected, isTrue);
       expect(status.legacyDatabasePath, '/old/devinorium.db');
+      expect(status.usernameRequired, isTrue);
+    });
+
+    test('setupStatus parses username_required false', () async {
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('GET', '/api/setup'));
+        return _json(200, {
+          'setup_required': false,
+          'setup_completed': true,
+          'needs_owner_account': false,
+          'legacy_env_detected': false,
+          'legacy_database_copied': false,
+          'owner_recovery_available': false,
+          'username_required': false,
+        });
+      });
+      final service = _serviceFor(mock);
+      final status = await service.setupStatus();
+      expect(status.usernameRequired, isFalse);
     });
 
     test(
@@ -1854,6 +1873,45 @@ void main() {
         expect(restart, isTrue);
       },
     );
+
+    test('localWebuiStatus parses the bundled web UI state', () async {
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('GET', '/api/local-webui'));
+        return _json(200, {
+          'enabled': true,
+          'running': true,
+          'port': 7879,
+          'password_set': true,
+          'totp_enabled': true,
+        });
+      });
+      final service = _serviceFor(mock);
+      final status = await service.localWebuiStatus();
+      expect(status.enabled, isTrue);
+      expect(status.running, isTrue);
+      expect(status.port, 7879);
+      expect(status.passwordSet, isTrue);
+      expect(status.totpEnabled, isTrue);
+    });
+
+    test('saveLocalWebui sends enabled state and port', () async {
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('PUT', '/api/local-webui'));
+        final body = jsonDecode(_readBody(req)!);
+        expect(body['enabled'], isTrue);
+        expect(body['port'], 9001);
+        return _json(200, {
+          'enabled': true,
+          'running': false,
+          'port': 9001,
+          'password_set': true,
+          'totp_enabled': true,
+        });
+      });
+      final service = _serviceFor(mock);
+      final status = await service.saveLocalWebui(enabled: true, port: 9001);
+      expect(status.port, 9001);
+    });
 
     test('completeSetup sends config only when provided', () async {
       final bodies = <Map<String, dynamic>>[];

@@ -98,6 +98,10 @@ class _AuthPanelState extends State<AuthPanel> {
     final recoveryAvailable = context.select<AppState, bool>(
       (state) => state.setupStatus?.ownerRecoveryAvailable ?? false,
     );
+    final usernameRequired = context.select<AppState, bool>(
+      (state) => state.setupStatus?.usernameRequired ?? true,
+    );
+    final showUsername = usernameRequired || _recoveryMode;
 
     String? validateRequired(String? value) {
       return value == null || value.trim().isEmpty ? l.required : null;
@@ -161,15 +165,17 @@ class _AuthPanelState extends State<AuthPanel> {
                   ],
                   const SizedBox(height: 28),
                   if (!_totpStep) ...[
-                    TextFormField(
-                      controller: _username,
-                      decoration: InputDecoration(labelText: l.username),
-                      validator: validateRequired,
-                      enabled: !_loading,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.username],
-                    ),
-                    const SizedBox(height: 12),
+                    if (showUsername) ...[
+                      TextFormField(
+                        controller: _username,
+                        decoration: InputDecoration(labelText: l.username),
+                        validator: validateRequired,
+                        enabled: !_loading,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.username],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextFormField(
                       controller: _password,
                       decoration: InputDecoration(labelText: l.password),
@@ -189,12 +195,14 @@ class _AuthPanelState extends State<AuthPanel> {
                       },
                     ),
                   ] else ...[
-                    Text(
-                      _username.text.trim(),
-                      style: theme.textTheme.titleMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
+                    if (showUsername) ...[
+                      Text(
+                        _username.text.trim(),
+                        style: theme.textTheme.titleMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextFormField(
                       key: const ValueKey('auth-totp-field'),
                       controller: _totp,

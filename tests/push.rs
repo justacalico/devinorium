@@ -107,6 +107,7 @@ async fn app_state(push_enabled: bool) -> (AppState, db::Db) {
             reqwest::Client::new(),
         ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
+        local_webui: devinorium::local_webui::LocalWebuiControl::default(),
     };
     (state, database)
 }

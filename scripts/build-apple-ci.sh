@@ -63,11 +63,6 @@ cp target/release/devinorium "$ARTIFACTS_DIR/devinorium-server-macos-arm64"
 ) >"$WORK/macos.log" 2>&1 &
 mac_pid=$!
 
-rm -rf frontend/dist
-git checkout -- frontend/dist
-cargo clean -p devinorium
-cargo build --release
-
 ios_status=0
 mac_status=0
 wait "$ios_pid" || ios_status=$?

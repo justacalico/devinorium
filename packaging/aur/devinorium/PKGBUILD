@@ -30,10 +30,10 @@ build() {
   flutter precache --linux >/dev/null
 
   cd "$pkgname-$pkgver"
+  ./scripts/build-flutter.sh
   cargo build --release --locked
 
   cd flutter
-  flutter pub get
   flutter build linux --release
   dart compile exe bin/devinorium_tui.dart -o "$srcdir/devinorium-tui"
   install -Dm755 ../target/release/devinorium build/linux/x64/release/bundle/server/devinorium

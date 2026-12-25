@@ -47,9 +47,9 @@ pub async fn run(db: &crate::db::Db, username: &str, password_str: &str) -> anyh
     Ok(())
 }
 
-/// Ensure the local-mode account exists. Its password hash is a sentinel that
-/// can never verify, so interactive login is impossible; requests carrying
-/// the configured local token are mapped onto this user by the middleware.
+/// Ensure the local-mode account exists. Its initial password hash is a
+/// sentinel that can never verify; requests carrying the configured local
+/// token are mapped onto this user by the middleware.
 pub async fn run_local(db: &crate::db::Db) -> anyhow::Result<()> {
     if let Some(existing) = db.get_user_by_username(LOCAL_USERNAME).await? {
         if existing.password_hash == LOCAL_PASSWORD_SENTINEL {
@@ -59,7 +59,7 @@ pub async fn run_local(db: &crate::db::Db) -> anyhow::Result<()> {
             if !existing.is_owner {
                 db.set_user_owner(existing.id, true).await?;
             }
-        } else {
+        } else if !existing.is_owner {
             tracing::warn!(
                 "a regular user named 'local' already exists; the bundled token \
                  will authenticate as it, but owner-only features may fail"

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
+import '../api/api_service.dart';
 import '../l10n/l10n.dart';
 import '../layout/dock_layout.dart';
 import '../layout/layout_menu.dart';
@@ -43,6 +44,7 @@ part 'settings/git_section.dart';
 part 'settings/directories_section.dart';
 part 'settings/usage_section.dart';
 part 'settings/server_config_section.dart';
+part 'settings/local_webui_section.dart';
 part 'settings/servers_section.dart';
 part 'settings/tailscale_section.dart';
 part 'settings/machines_section.dart';

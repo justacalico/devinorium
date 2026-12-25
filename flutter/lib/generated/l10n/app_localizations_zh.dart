@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2689,4 +2688,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get setupInvalidMaxBodyBytes => '请输入 1048576 到 1073741824 之间的字节数。';
+
+  @override
+  String get localWebuiTitle => 'Web 界面';
+
+  @override
+  String get localWebuiHint =>
+      '让网络中的浏览器在应用运行时使用此设备的内置服务器。流量不会加密，请只在受信任的网络中启用。它不能替代独立服务器。';
+
+  @override
+  String get localWebuiEnable => '启用 Web 界面';
+
+  @override
+  String get localWebuiPort => 'Web 界面端口';
+
+  @override
+  String get localWebuiPasswordNeeded => '启用 Web 界面前请先设置密码并启用两步验证。';
+
+  @override
+  String localWebuiRunningAt(int port) {
+    return '此应用运行时，浏览器可在 http://<本机 IP>:$port 登录。';
+  }
+
+  @override
+  String get setPassword => '设置密码';
+
+  @override
+  String get apply => '应用';
 }

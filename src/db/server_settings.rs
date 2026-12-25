@@ -1,11 +1,12 @@
 //! Instance-level server settings.
 //!
 //! A single key/value table backs owner-managed options that must persist
-//! across restarts (Tailscale serve, its HTTPS port). Values are stored as
-//! text and parsed by callers.
+//! across restarts. Values are stored as text and parsed by callers.
 
 const TAILSCALE_SERVE_KEY: &str = "tailscale_serve";
 const TAILSCALE_SERVE_PORT_KEY: &str = "tailscale_serve_port";
+const LOCAL_WEBUI_ENABLED_KEY: &str = "local_webui_enabled";
+const LOCAL_WEBUI_PORT_KEY: &str = "local_webui_port";
 
 async fn upsert_setting<'e>(
     executor: impl sqlx::SqliteExecutor<'e>,
@@ -64,6 +65,36 @@ impl super::Db {
         Ok((enabled, port))
     }
 
+    pub async fn get_local_webui(&self) -> anyhow::Result<(bool, u16)> {
+        let enabled = self
+            .get_server_setting(LOCAL_WEBUI_ENABLED_KEY)
+            .await?
+            .map(|v| v == "1")
+            .unwrap_or(false);
+        let port = self
+            .get_server_setting(LOCAL_WEBUI_PORT_KEY)
+            .await?
+            .and_then(|v| v.parse::<u16>().ok())
+            .filter(|p| *p > 0)
+            .unwrap_or(crate::local_webui::DEFAULT_PORT);
+        Ok((enabled, port))
+    }
+
+    pub async fn set_local_webui(&self, enabled: bool, port: Option<u16>) -> anyhow::Result<()> {
+        let mut tx = self.pool().begin().await?;
+        upsert_setting(
+            &mut *tx,
+            LOCAL_WEBUI_ENABLED_KEY,
+            if enabled { "1" } else { "0" },
+        )
+        .await?;
+        if let Some(port) = port {
+            upsert_setting(&mut *tx, LOCAL_WEBUI_PORT_KEY, &port.to_string()).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Store the desired serve state; `port` is only written when given so a
     /// disable does not forget the configured port. Both keys land in one
     /// transaction so a crash cannot persist enabled with a stale port.
@@ -84,5 +115,23 @@ impl super::Db {
         }
         tx.commit().await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[tokio::test]
+    async fn local_webui_settings_default_and_keep_the_port_when_disabled() {
+        let db = crate::db::Db::connect("sqlite::memory:").await.unwrap();
+        assert_eq!(
+            db.get_local_webui().await.unwrap(),
+            (false, crate::local_webui::DEFAULT_PORT)
+        );
+
+        db.set_local_webui(true, Some(9001)).await.unwrap();
+        assert_eq!(db.get_local_webui().await.unwrap(), (true, 9001));
+
+        db.set_local_webui(false, None).await.unwrap();
+        assert_eq!(db.get_local_webui().await.unwrap(), (false, 9001));
     }
 }

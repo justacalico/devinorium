@@ -6,6 +6,7 @@ class SetupStatus {
   final bool legacyDatabaseCopied;
   final String? legacyDatabasePath;
   final bool ownerRecoveryAvailable;
+  final bool usernameRequired;
 
   const SetupStatus({
     this.setupRequired = false,
@@ -15,6 +16,7 @@ class SetupStatus {
     this.legacyDatabaseCopied = false,
     this.legacyDatabasePath,
     this.ownerRecoveryAvailable = false,
+    this.usernameRequired = true,
   });
 
   factory SetupStatus.fromJson(Map<String, dynamic> j) {
@@ -26,6 +28,7 @@ class SetupStatus {
       legacyDatabaseCopied: j['legacy_database_copied'] as bool? ?? false,
       legacyDatabasePath: j['legacy_database_path'] as String?,
       ownerRecoveryAvailable: j['owner_recovery_available'] as bool? ?? false,
+      usernameRequired: j['username_required'] as bool? ?? true,
     );
   }
 }

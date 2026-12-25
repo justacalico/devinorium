@@ -8,6 +8,7 @@ export 'files.dart';
 export 'git.dart';
 export 'json_utils.dart';
 export 'link_metadata.dart';
+export 'local_webui.dart';
 export 'machine.dart';
 export 'mcp_server.dart';
 export 'mcpb.dart';

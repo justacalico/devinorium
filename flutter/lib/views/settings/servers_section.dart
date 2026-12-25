@@ -145,6 +145,7 @@ class _ServersSection extends StatelessWidget {
               ],
             ),
             if (model.activeServerId != null) ...[
+              const _LocalWebuiSection(),
               const _ServerConfigSection(),
               const _ServerUpdateSection(),
             ],

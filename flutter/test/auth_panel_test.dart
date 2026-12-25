@@ -32,17 +32,19 @@ class _AuthMock {
     if (req.url.path == '/api/auth/login') {
       final body = jsonDecode(req.body) as Map<String, dynamic>;
       loginBodies.add(body);
+      final username = body['username'] as String? ?? '';
+      final responseUsername = username.isEmpty ? 'local' : username;
       if (totpAccount && body['totp'] == null) {
         return _json(200, {
           'ok': false,
           'totp_required': true,
-          'username': body['username'],
+          'username': responseUsername,
         });
       }
       return _json(200, {
         'ok': true,
         'totp_required': false,
-        'username': body['username'],
+        'username': responseUsername,
         'token': 'abc',
       });
     }
@@ -178,6 +180,47 @@ void main() {
 
     expect(mock.loginBodies, hasLength(2));
     expect(mock.loginBodies.last['username'], 'owner');
+    expect(mock.loginBodies.last['password'], 'pw');
+    expect(mock.loginBodies.last['totp'], '123456');
+    state.stopHealthChecks();
+    state.stopGitRefresh();
+  });
+
+  testWidgets('AuthPanel hides the username field in local mode', (
+    tester,
+  ) async {
+    final mock = _AuthMock(totpAccount: true);
+    final state = await _pumpPanel(
+      tester,
+      mock,
+      setupStatus: const SetupStatus(
+        setupRequired: false,
+        setupCompleted: true,
+        usernameRequired: false,
+      ),
+    );
+    final l = AppLocalizationsEn();
+
+    expect(find.widgetWithText(TextFormField, l.username), findsNothing);
+    expect(find.byType(TextFormField), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField), 'pw');
+    await tester.tap(find.widgetWithText(FilledButton, l.signIn));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.text(l.twoFactorAuthentication), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, l.username), findsNothing);
+    expect(mock.loginBodies.single['username'], '');
+    expect(mock.loginBodies.single['totp'], isNull);
+
+    await tester.enterText(find.byType(TextFormField), '123456');
+    await tester.tap(find.widgetWithText(FilledButton, l.signIn));
+    await tester.pump();
+    await _pumpAuth(tester);
+
+    expect(mock.loginBodies, hasLength(2));
+    expect(mock.loginBodies.last['username'], '');
     expect(mock.loginBodies.last['password'], 'pw');
     expect(mock.loginBodies.last['totp'], '123456');
     state.stopHealthChecks();

@@ -103,6 +103,7 @@ async fn make_app(
             reqwest::Client::new(),
         ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
+        local_webui: devinorium::local_webui::LocalWebuiControl::default(),
     };
     (devinorium::build_app(state), database)
 }
