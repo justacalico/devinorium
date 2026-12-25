@@ -149,6 +149,53 @@ void main() {
       );
     });
 
+    test('refresh clears the session when the node list is rejected', () async {
+      final mock = _HubMock()..nodesStatus = 401;
+      final state = _state(mock);
+      addTearDown(state.dispose);
+
+      await state.refreshFederationNodes();
+      await pumpEventQueue();
+
+      expect(state.user, isNull);
+      expect(
+        state.serverProfiles.firstWhere((p) => p.id == 'test').token,
+        isEmpty,
+      );
+    });
+
+    test('refresh skips the request before authentication completes', () async {
+      final mock = _HubMock();
+      final signedOut = AppState.test(
+        api: ApiService(client: ApiClient.withClient(mock.client)),
+      );
+      addTearDown(signedOut.dispose);
+      final gated = AppState.test(
+        api: ApiService(client: ApiClient.withClient(mock.client)),
+        authRequired: true,
+        user: User(
+          id: 1,
+          username: 'owner',
+          role: 'user',
+          totpEnabled: false,
+          isOwner: true,
+          providerId: 'devin-cli',
+          providerCommand: 'devin',
+        ),
+      );
+      addTearDown(gated.dispose);
+
+      await signedOut.refreshFederationNodes();
+      await gated.refreshFederationNodes();
+
+      expect(signedOut.federationSupported, isFalse);
+      expect(gated.federationSupported, isFalse);
+      expect(
+        mock.requests.where((r) => r.$2 == '/api/federation/nodes'),
+        isEmpty,
+      );
+    });
+
     test('pair posts url and code, then refreshes the list', () async {
       final mock = _HubMock()..pairResponse = _node('new');
       final state = _state(mock);

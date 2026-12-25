@@ -48,6 +48,8 @@ ApiClient _clientFor(List<http.Response> responses) {
 class _StreamableApiService extends ApiService {
   Stream<SseEvent> Function()? streamBuilder;
   Stream<SseEvent> Function()? eventsBuilder;
+  Stream<SseEvent> Function()? runEventsBuilder;
+  int watchRunEventsCalls = 0;
   Map<String, dynamic>? runResponse;
   Future<MessagePage>? messagesResponse;
   int getThreadMessagesCalls = 0;
@@ -99,6 +101,12 @@ class _StreamableApiService extends ApiService {
   @override
   Stream<SseEvent> watchThreadEvents(String id) {
     return eventsBuilder?.call() ?? Stream.empty();
+  }
+
+  @override
+  Stream<SseEvent> watchRunEvents() {
+    watchRunEventsCalls++;
+    return runEventsBuilder?.call() ?? Stream.empty();
   }
 
   @override
@@ -1250,13 +1258,131 @@ void main() {
       final state = AppState.test(
         api: ApiService(client: _clientFor([http.Response('expired', 401)])),
         activeProjectId: 1,
+        setupStatus: const SetupStatus(
+          setupRequired: true,
+          setupCompleted: false,
+          ownerRecoveryAvailable: true,
+        ),
       );
       await state.openThread('a');
       expect(state.globalError, isEmpty);
+      expect(state.setupStatus?.ownerRecoveryAvailable, isTrue);
       expect(
         state.serverProfiles.firstWhere((p) => p.id == 'test').token,
         isEmpty,
       );
+    });
+
+    test('run events 401 clears the session', () async {
+      SharedPreferences.setMockInitialValues({});
+      final api = _StreamableApiService(
+        ApiClient.withClient(
+          MockClient((req) async {
+            if (req.url.path == '/healthz') return _json(200, {});
+            if (req.url.path == '/api/server/version') {
+              return _json(200, {'version': 'test'});
+            }
+            return _json(404, {'error': 'unexpected ${req.url.path}'});
+          }),
+        ),
+      );
+      api.runEventsBuilder = () =>
+          Stream<SseEvent>.error(ApiException('expired', 401));
+      final state = AppState.test(
+        api: api,
+        user: User(
+          id: 1,
+          username: 'member',
+          role: 'user',
+          totpEnabled: false,
+          providerId: 'devin-cli',
+          providerCommand: 'devin',
+        ),
+      );
+      addTearDown(state.dispose);
+
+      await state.checkConnection();
+      await pumpEventQueue();
+
+      expect(state.user, isNull);
+      expect(
+        state.serverProfiles.firstWhere((p) => p.id == 'test').token,
+        isEmpty,
+      );
+      expect(api.watchRunEventsCalls, 1);
+    });
+
+    test('authentication gate skips workspace data loads', () async {
+      SharedPreferences.setMockInitialValues({});
+      final paths = <String>[];
+      final api = _StreamableApiService(
+        ApiClient.withClient(
+          MockClient((req) async {
+            paths.add(req.url.path);
+            return _json(200, const []);
+          }),
+        ),
+      );
+      final state = AppState.test(
+        api: api,
+        authRequired: true,
+        activeProjectId: 1,
+        threads: [
+          Thread(
+            id: 'a',
+            title: 'a',
+            projectId: 1,
+            model: '',
+            permissionMode: 'normal',
+            createdAt: '',
+            updatedAt: '',
+          ),
+        ],
+      );
+      addTearDown(state.dispose);
+
+      await state.loadProjects();
+      await state.loadMoreProjects();
+      await state.loadProjectGroups();
+      await state.refreshThreadsAndGroups();
+      await state.ensureThreadStoreLoaded('a');
+      await state.openThread('a');
+      await state.refreshRunningThreads();
+
+      expect(api.listThreadsCalls, 0);
+      expect(
+        paths.where(
+          (path) =>
+              path.startsWith('/api/projects') ||
+              path.startsWith('/api/threads'),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('authentication gate stops git polling', () {
+      fakeAsync((async) {
+        SharedPreferences.setMockInitialValues({});
+        final paths = <String>[];
+        final state = AppState.test(
+          api: ApiService(
+            client: ApiClient.withClient(
+              MockClient((req) async {
+                paths.add(req.url.path);
+                return _json(200, const {});
+              }),
+            ),
+          ),
+          authRequired: true,
+          activeProjectId: 1,
+        );
+        state.startGitRefresh();
+        async.elapse(const Duration(seconds: 5));
+        async.flushMicrotasks();
+        state.dispose();
+
+        expect(paths.where((path) => path.contains('/git')), isEmpty);
+      });
     });
 
     test('mid-session 403 from an owner-gated route keeps the token', () async {

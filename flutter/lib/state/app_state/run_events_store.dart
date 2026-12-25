@@ -42,6 +42,7 @@ mixin RunEventsStore on AppStateBase {
   @override
   void _ensureRunEvents() {
     if (_isDisposed ||
+        _authRequired ||
         _runEventsUnsupported ||
         _runEventsSub != null ||
         _user == null) {
@@ -91,6 +92,10 @@ mixin RunEventsStore on AppStateBase {
   void _onRunEventsClosed(StreamSubscription<SseEvent> sub, Object? error) {
     if (identical(_runEventsSub, sub)) {
       _runEventsSub = null;
+    }
+    if (error is ApiException && error.statusCode == 401) {
+      _checkAuthFailure(error);
+      return;
     }
     // An old server has no such endpoint; polling stays the fallback there
     // and reopening would just hammer it with 404s.

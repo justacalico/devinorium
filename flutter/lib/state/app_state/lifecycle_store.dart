@@ -50,6 +50,7 @@ mixin LifecycleStore on AppStateBase {
 
   @override
   void _onConnectionRestored() {
+    if (_authRequired) return;
     _ensureRunEvents();
     if (!_wantsResume || _resumeThreadFuture != null) return;
     _resumeThreadFuture = _resumeActiveThread()

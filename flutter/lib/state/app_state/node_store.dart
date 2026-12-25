@@ -40,7 +40,8 @@ mixin NodeStore on AppStateBase {
     // The node list is owner-only; skip the request entirely once a signed
     // in non-owner is known rather than logging a 403 every health tick.
     final user = _user;
-    if (user != null && !user.isOwner) {
+    if (_authRequired || user == null) return;
+    if (!user.isOwner) {
       if (_federationSupported || _federationNodes.isNotEmpty) {
         _federationSupported = false;
         _federationNodes = [];
@@ -66,7 +67,9 @@ mixin NodeStore on AppStateBase {
           multiServerState.activeServerId != serverId) {
         return;
       }
-      if (e.statusCode == 403 || e.statusCode == 404) {
+      if (e.statusCode == 401) {
+        _checkAuthFailure(e);
+      } else if (e.statusCode == 403 || e.statusCode == 404) {
         _federationSupported = false;
         _federationNodes = [];
         _federationSelfName = '';

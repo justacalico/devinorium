@@ -11,7 +11,6 @@ import 'folder_picker.dart';
 import 'issue_panel.dart';
 import 'merge_request_panel.dart';
 import 'setup_wizard.dart';
-import 'web_login_dialog.dart';
 
 class DialogLayer extends StatelessWidget {
   const DialogLayer({super.key});
@@ -49,7 +48,6 @@ class DialogLayer extends StatelessWidget {
           DialogKind.renameProjectGroup => const _RenameDialog(),
           DialogKind.newProjectGroup => const _NewProjectGroupDialog(),
           DialogKind.manageProjectGroups => const _ManageProjectGroupsDialog(),
-          DialogKind.webLogin => const WebLoginDialog(),
           DialogKind.setup => const SetupWizard(),
         };
         // Remount per dialog kind so focus is re-established for each dialog.
@@ -112,7 +110,6 @@ class _EscapeToDismissState extends State<_EscapeToDismiss> {
     final state = context.read<AppState>();
     switch (state.dialog) {
       case DialogKind.none:
-      case DialogKind.webLogin:
       case DialogKind.setup:
         return false;
       case DialogKind.permissionRequest:

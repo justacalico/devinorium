@@ -128,7 +128,6 @@
   "signInToYourAccount": "Sign in to your account",
   "totpCode": "TOTP code",
   "totpHint": "000000",
-  "totpOptional": "Optional — only if your account has 2FA enabled",
   "recoverOwnerAccess": "Recover owner access",
   "ownerRecoveryCode": "Owner recovery code",
   "ownerRecoveryCodeHelp": "Read the owner-recovery-code file in the server data directory.",

@@ -133,11 +133,9 @@ mixin HealthCheckStore on AppStateBase {
     }
     if (ok) {
       // The initial load is skipped while the server is down; finish it now
-      // that the probe answers. A profile sitting on the login dialog has
-      // no credential to load with, so it is left alone.
-      if (_user == null &&
-          _dialog != DialogKind.webLogin &&
-          _dialog != DialogKind.setup) {
+      // that the probe answers. A profile waiting for authentication has no
+      // credential to load with, so it is left alone.
+      if (_user == null && !_authRequired && _dialog != DialogKind.setup) {
         unawaited(_loadDeferredUserData());
       }
       // Node online flags come from probing; refresh the list on the tick.

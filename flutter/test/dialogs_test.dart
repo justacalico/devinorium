@@ -775,25 +775,6 @@ void main() {
       );
     });
 
-    testWidgets('escape does not close the web login prompt', (tester) async {
-      final state = AppState.test(dialog: DialogKind.webLogin);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ChangeNotifierProvider<AppState>.value(
-            value: state,
-            child: const DialogLayer(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-
-      expect(state.dialog, DialogKind.webLogin);
-    });
-
     testWidgets('escape pops a covering route before the dialog',
         (tester) async {
       final state = AppState.test(

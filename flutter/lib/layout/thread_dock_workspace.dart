@@ -69,6 +69,7 @@ class _ThreadDockWorkspaceState extends State<ThreadDockWorkspace> {
     final appState = _appState;
     final dockStore = _dockStore;
     if (appState == null || dockStore == null) return;
+    if (appState.authRequired) return;
     final serverId = appState.multiServerState.activeServerId;
     if (dockStore.namespace != serverId) {
       unawaited(dockStore.setNamespace(serverId));

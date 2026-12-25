@@ -111,6 +111,7 @@ mixin ThreadListStore on AppStateBase {
 
   @override
   Future<void> _loadUserThreadsChunk({bool reset = false}) async {
+    if (_authRequired) return;
     if (reset) {
       if (_loadingMoreUserThreads) {
         // Zeroing the offset now would corrupt the in-flight page; run the
@@ -160,6 +161,7 @@ mixin ThreadListStore on AppStateBase {
     int projectId, {
     bool reset = false,
   }) async {
+    if (_authRequired) return;
     if (reset) {
       if (_loadingMoreProjectThreads[projectId] ?? false) {
         _projectThreadsResetPending.add(projectId);
@@ -238,6 +240,7 @@ mixin ThreadListStore on AppStateBase {
 
   @override
   Future<void> refreshThreadsAndGroups() async {
+    if (_authRequired) return;
     final gen = _serverSeq;
     await Future.wait([
       _loadUserThreadsChunk(reset: true),
@@ -269,6 +272,7 @@ mixin ThreadListStore on AppStateBase {
 
   @override
   Future<void> refreshRunningThreads() async {
+    if (_authRequired) return;
     // While the lifecycle stream is connected it owns _runningThreadIds; a
     // poll response fetched before a run's completion event would otherwise
     // re-add the finished run and flip the tile back to working.
@@ -315,6 +319,7 @@ mixin ThreadListStore on AppStateBase {
 
   @override
   Future<ThreadStore?> ensureThreadStoreLoaded(String id) {
+    if (_authRequired) return Future.value();
     final existing = _threadStores[id];
     if (existing != null &&
         existing.status != ThreadStoreStatus.deleted &&
@@ -601,6 +606,7 @@ mixin ThreadListStore on AppStateBase {
 
   @override
   Future<void> openThread(String id) async {
+    if (_authRequired) return;
     final stopwatch = kDebugMode ? (Stopwatch()..start()) : null;
     final previous = _threadStores[id];
     final reusable =

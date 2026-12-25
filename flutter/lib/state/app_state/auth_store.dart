@@ -11,11 +11,15 @@ mixin AuthStore on AppStateBase {
   @override
   User? _user;
   @override
+  bool _authRequired = false;
+  @override
   List<User> _users = [];
   @override
   String _totpSecret = '';
   @override
   User? get user => _user;
+  @override
+  bool get authRequired => _authRequired;
 
   SetupStatus? _setupStatus;
   SetupStatus? get setupStatus => _setupStatus;
@@ -68,9 +72,11 @@ mixin AuthStore on AppStateBase {
       } else {
         _globalError = '$e';
       }
+      final setupStatus = _setupStatus;
       await _resetServerState();
-      if (kIsWeb && e is ApiException && _isUnauthenticated(e)) {
-        _dialog = DialogKind.webLogin;
+      if (e is ApiException && _isUnauthenticated(e)) {
+        if (kIsWeb) _authRequired = true;
+        await _restoreLoginSetupStatus(setupStatus);
       }
       // Keep the health-check loop running for every profile, not just the
       // bundled one: when the failure was a dead server the loop is what
@@ -127,6 +133,7 @@ mixin AuthStore on AppStateBase {
     final serverId = multiServerState.activeServerId;
     final active = multiServerState.activeApi;
     if (_isDisposed ||
+        _authRequired ||
         _switchingServer ||
         active == null ||
         !(await active.client.isConfigured)) {
@@ -254,6 +261,11 @@ mixin AuthStore on AppStateBase {
       notifyListeners();
       return _globalError;
     }
+  }
+
+  Future<void> _restoreLoginSetupStatus(SetupStatus? status) async {
+    _setupStatus = status;
+    if (_setupStatus == null) await _refreshSetupStatus();
   }
 
   Future<void> _refreshSetupStatus() async {
@@ -614,10 +626,12 @@ mixin AuthStore on AppStateBase {
         await _resetServerState();
         await _loadUserAndData();
       } else {
+        final setupStatus = _setupStatus;
         await multiServerState.clearActiveToken();
         await _resetServerState();
         if (kIsWeb) {
-          _dialog = DialogKind.webLogin;
+          _authRequired = true;
+          await _restoreLoginSetupStatus(setupStatus);
         }
       }
       _settingsTopicIndex = 0;
@@ -1104,6 +1118,7 @@ mixin AuthStore on AppStateBase {
     // completion must not write the old server's user over the new state.
     if (stale()) return;
     _user = user;
+    _authRequired = false;
     await _refreshSetupStatus();
     if (stale()) return;
     if ((_setupStatus?.setupRequired ?? false) && user.isOwner) {
@@ -1293,9 +1308,14 @@ mixin AuthStore on AppStateBase {
 
   @override
   Future<void> _routeToLogin() async {
+    if (kIsWeb) {
+      _authRequired = true;
+      notifyListeners();
+    }
+    final setupStatus = _setupStatus;
     await multiServerState.clearActiveToken();
     await _resetServerState();
-    if (kIsWeb) _dialog = DialogKind.webLogin;
+    await _restoreLoginSetupStatus(setupStatus);
     if (multiServerState.activeProfile?.isLocal == true) {
       startHealthChecks();
     }

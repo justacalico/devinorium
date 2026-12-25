@@ -37,6 +37,7 @@ mixin ProjectGroupStore on AppStateBase {
 
   @override
   Future<void> loadProjectGroups() async {
+    if (_authRequired) return;
     final gen = _serverSeq;
     try {
       final groups = await api.listProjectGroups();
