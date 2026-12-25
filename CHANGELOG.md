@@ -2,6 +2,17 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.138.0 - 2026-12-25
+#### Features
+- 添加机器配对界面 - (8a98180) - HttpAnimations
+- 添加自动机器配对 - (08026df) - HttpAnimations
+#### Bug Fixes
+- 避免服务端数据迁移并发冲突 - (ad8d018) - HttpAnimations
+- 迁移旧服务端数据到新目录 - (535d4f4) - HttpAnimations
+- 分离服务端数据目录并打印启动地址 - (e091aba) - HttpAnimations
+
+- - -
+
 ## v0.137.0 - 2026-12-25
 #### Features
 - 添加置顶线程快捷键 - (b2186d3) - HttpAnimations
