@@ -7,6 +7,7 @@ export 'file_tree_node.dart';
 export 'files.dart';
 export 'git.dart';
 export 'json_utils.dart';
+export 'link_metadata.dart';
 export 'machine.dart';
 export 'mcp_server.dart';
 export 'mcpb.dart';

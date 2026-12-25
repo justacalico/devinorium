@@ -24,6 +24,8 @@ import '../state/thread_store.dart';
 import '../theme/semantic_colors.dart';
 import '../utils/attachment_reader.dart';
 import '../utils/clipboard_image.dart';
+import '../utils/enriched_autolink_syntax.dart';
+import '../utils/link_metadata_cache.dart';
 import '../utils/markdown_stream.dart';
 import '../utils/message_runs.dart';
 import '../utils/path_attachment.dart';
@@ -57,6 +59,8 @@ import 'run_command_tool.dart';
 import 'window_title_drag.dart';
 import 'syntax_highlighter.dart';
 import 'thread/composer_mode_label.dart';
+import 'thread/external_link_icon.dart';
+import 'thread/link_metadata_refresh.dart';
 
 part 'thread/chat_view.dart';
 part 'thread/messages_panel.dart';

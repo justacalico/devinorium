@@ -339,43 +339,53 @@ class _MessageItemState extends State<_MessageItem> {
     SyntaxHighlighter highlighter,
   ) {
     final theme = Theme.of(context);
-    return MarkdownBody(
-      data: data,
-      selectable: false,
-      onTapLink: (txt, href, title) {
-        if (href != null) context.read<AppState>().openLink(href);
-      },
-      extensionSet: markdown.ExtensionSet.gitHubFlavored,
-      builders: {
-        'pre': _PreBuilder(
-          highlighter: highlighter,
-          highlight: widget.highlightCode,
+    final api = context.read<AppState>().api;
+    final cache = LinkMetadataCache.instance;
+    return LinkMetadataRefresh(
+      cache: cache,
+      builder: (key) => MarkdownBody(
+        key: key,
+        data: data,
+        selectable: false,
+        onTapLink: (txt, href, title) {
+          if (href != null) context.read<AppState>().openLink(href);
+        },
+        extensionSet: enrichedLinkExtensionSet(
+          cache: cache,
+          loader: api.linkMetadata,
         ),
-      },
-      styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-        p: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
-        code: theme.textTheme.bodySmall?.copyWith(
-          fontFamily: 'monospace',
-          backgroundColor: theme.colorScheme.surfaceContainerHigh,
-        ),
-        codeblockDecoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        codeblockPadding: const EdgeInsets.all(12),
-        tableHead: theme.textTheme.bodySmall?.copyWith(
-          fontWeight: FontWeight.bold,
-          color: theme.colorScheme.onSurface,
-        ),
-        tableBody: theme.textTheme.bodyMedium,
-        tableBorder: TableBorder(
-          horizontalInside: BorderSide(
-            color: theme.dividerColor.withAlpha(128),
+        builders: {
+          'pre': _PreBuilder(
+            highlighter: highlighter,
+            highlight: widget.highlightCode,
           ),
-        ),
-        tableCellsPadding: const EdgeInsets.symmetric(
-          horizontal: 8,
-          vertical: 4,
+          'external_link_icon': ExternalLinkIconBuilder(),
+        },
+        styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+          p: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+          code: theme.textTheme.bodySmall?.copyWith(
+            fontFamily: 'monospace',
+            backgroundColor: theme.colorScheme.surfaceContainerHigh,
+          ),
+          codeblockDecoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          codeblockPadding: const EdgeInsets.all(12),
+          tableHead: theme.textTheme.bodySmall?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: theme.colorScheme.onSurface,
+          ),
+          tableBody: theme.textTheme.bodyMedium,
+          tableBorder: TableBorder(
+            horizontalInside: BorderSide(
+              color: theme.dividerColor.withAlpha(128),
+            ),
+          ),
+          tableCellsPadding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 4,
+          ),
         ),
       ),
     );

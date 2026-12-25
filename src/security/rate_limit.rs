@@ -243,6 +243,13 @@ pub fn classify(req: &Request) -> EndpointClass {
     if path == "/api/auth/logout" {
         return EndpointClass::AuthRead; // free
     }
+    if path == "/api/link-metadata" && *method == Method::GET {
+        return if has_auth {
+            EndpointClass::AuthWrite
+        } else {
+            EndpointClass::UnauthProbe
+        };
+    }
 
     // Browser-mcp posts frames continuously with its own token; cheap so a
     // long browsing run is not throttled. Without a bearer it is a probe.

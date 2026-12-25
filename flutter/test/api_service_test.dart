@@ -88,6 +88,19 @@ void main() {
       await service.logout();
     });
 
+    test('linkMetadata encodes the URL and returns the title', () async {
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('GET', '/api/link-metadata'));
+        expect(req.url.queryParameters['url'], 'https://example.com/a b?q=1');
+        return _json(200, {'title': 'Example title'});
+      });
+      final service = _serviceFor(mock);
+      final metadata = await service.linkMetadata(
+        'https://example.com/a b?q=1',
+      );
+      expect(metadata.title, 'Example title');
+    });
+
     test('totpSetup returns TotpSetupResponse', () async {
       final mock = MockClient((req) async {
         expect(req, _requestTo('POST', '/api/auth/totp/setup'));
