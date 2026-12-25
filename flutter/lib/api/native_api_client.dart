@@ -221,6 +221,7 @@ class NativeApiClient implements BaseApiClient {
         const [],
     List<PathRef> contextPaths = const [],
     List<String> referencedThreadIds = const [],
+    List<GitReference> gitReferences = const [],
     List<int> machineIds = const [],
   }) {
     final fields = buildSendFields(
@@ -229,6 +230,7 @@ class NativeApiClient implements BaseApiClient {
       clientMessageId: clientMessageId,
       contextPaths: contextPaths,
       referencedThreadIds: referencedThreadIds,
+      gitReferences: gitReferences,
       machineIds: machineIds,
     );
     // Each SSE stream uses its own client because nativeSseStream closes it

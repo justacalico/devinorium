@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:devinorium_frontend/api/api_client.dart';
+import 'package:devinorium_frontend/models/git.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -238,6 +239,36 @@ void main() {
         () => client.uploadMultipart('/api/files', {}, files),
         throwsA(isA<ApiException>().having((e) => e.message, 'message', 'bad file')),
       );
+    });
+  });
+
+  group('buildSendFields', () {
+    test('serializes git references for multipart sends', () {
+      final fields = buildSendFields(
+        prompt: 'look',
+        gitReferences: [
+          const GitReference(
+            kind: 'issue',
+            provider: 'gitlab',
+            hostname: 'gitlab.example.com',
+            projectPath: 'group/project',
+            iid: 5,
+            title: 'Something broke',
+            webUrl: 'https://gitlab.example.com/group/project/-/issues/5',
+            state: 'opened',
+            labels: ['bug'],
+          ),
+        ],
+      );
+
+      final refs = jsonDecode(fields['git_refs']!) as List<dynamic>;
+      expect(refs, hasLength(1));
+      final ref = refs.single as Map<String, dynamic>;
+      expect(ref['kind'], 'issue');
+      expect(ref['provider'], 'gitlab');
+      expect(ref['project_path'], 'group/project');
+      expect(ref['iid'], 5);
+      expect(ref['labels'], ['bug']);
     });
   });
 

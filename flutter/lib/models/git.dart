@@ -537,3 +537,119 @@ class GitIssueSummary {
   int get hashCode =>
       Object.hash(iid, title, state, webUrl, Object.hashAll(labels));
 }
+
+class GitReference {
+  final String kind;
+  final String provider;
+  final String hostname;
+  final String projectPath;
+  final int iid;
+  final String title;
+  final String webUrl;
+  final String state;
+  final String sourceBranch;
+  final String targetBranch;
+  final bool draft;
+  final List<String> labels;
+
+  const GitReference({
+    required this.kind,
+    required this.provider,
+    required this.hostname,
+    required this.projectPath,
+    required this.iid,
+    required this.title,
+    required this.webUrl,
+    this.state = '',
+    this.sourceBranch = '',
+    this.targetBranch = '',
+    this.draft = false,
+    this.labels = const [],
+  });
+
+  factory GitReference.fromMergeRequest(
+    MergeRequestLink mr,
+    GitRemoteInfo remote,
+  ) => GitReference(
+    kind: 'merge_request',
+    provider: remote.provider,
+    hostname: remote.hostname,
+    projectPath: remote.projectPath,
+    iid: mr.iid,
+    title: mr.title,
+    webUrl: mr.webUrl,
+    state: mr.state,
+    sourceBranch: mr.sourceBranch,
+    targetBranch: mr.targetBranch,
+    draft: mr.draft,
+  );
+
+  factory GitReference.fromIssue(GitIssueSummary issue, GitRemoteInfo remote) =>
+      GitReference(
+        kind: 'issue',
+        provider: remote.provider,
+        hostname: remote.hostname,
+        projectPath: remote.projectPath,
+        iid: issue.iid,
+        title: issue.title,
+        webUrl: issue.webUrl,
+        state: issue.state,
+        labels: issue.labels,
+      );
+
+  String get marker =>
+      kind == 'merge_request' && provider == 'gitlab' ? '!' : '#';
+
+  String get displayLabel => '$marker$iid $title';
+
+  String get key => '$provider/$hostname/$projectPath/$kind/$iid'.toLowerCase();
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'provider': provider,
+    'hostname': hostname,
+    'project_path': projectPath,
+    'iid': iid,
+    'title': title,
+    'web_url': webUrl,
+    'state': state,
+    'source_branch': sourceBranch,
+    'target_branch': targetBranch,
+    'draft': draft,
+    'labels': labels,
+  };
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! GitReference) return false;
+    return kind == other.kind &&
+        provider == other.provider &&
+        hostname == other.hostname &&
+        projectPath == other.projectPath &&
+        iid == other.iid &&
+        title == other.title &&
+        webUrl == other.webUrl &&
+        state == other.state &&
+        sourceBranch == other.sourceBranch &&
+        targetBranch == other.targetBranch &&
+        draft == other.draft &&
+        listEquals(labels, other.labels);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    kind,
+    provider,
+    hostname,
+    projectPath,
+    iid,
+    title,
+    webUrl,
+    state,
+    sourceBranch,
+    targetBranch,
+    draft,
+    Object.hashAll(labels),
+  );
+}

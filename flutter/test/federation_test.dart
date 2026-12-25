@@ -503,6 +503,7 @@ class _RecordedClient implements BaseApiClient {
         const [],
     List<PathRef> contextPaths = const [],
     List<String> referencedThreadIds = const [],
+    List<GitReference> gitReferences = const [],
     List<int> machineIds = const [],
   }) => const Stream.empty();
 }

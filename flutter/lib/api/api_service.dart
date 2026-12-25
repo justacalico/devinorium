@@ -1318,6 +1318,7 @@ class ApiService {
         const [],
     List<PathRef> contextPaths = const [],
     List<String> referencedThreadIds = const [],
+    List<GitReference> gitReferences = const [],
     List<int> machineIds = const [],
   }) {
     return _client.sendStream(
@@ -1328,6 +1329,7 @@ class ApiService {
       attachments: attachments,
       contextPaths: contextPaths,
       referencedThreadIds: referencedThreadIds,
+      gitReferences: gitReferences,
       machineIds: machineIds,
     );
   }

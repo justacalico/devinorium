@@ -101,6 +101,7 @@ class _TestApiService extends ApiService {
         const [],
     List<PathRef> contextPaths = const [],
     List<String> referencedThreadIds = const [],
+    List<GitReference> gitReferences = const [],
     List<int> machineIds = const [],
   }) => Stream.fromIterable([
     SseEvent(
@@ -133,6 +134,7 @@ class _RecordingApiService extends _TestApiService {
         const [],
     List<PathRef> contextPaths = const [],
     List<String> referencedThreadIds = const [],
+    List<GitReference> gitReferences = const [],
     List<int> machineIds = const [],
   }) {
     lastPrompt = prompt;
@@ -158,6 +160,7 @@ class _ControlledApiService extends _TestApiService {
         const [],
     List<PathRef> contextPaths = const [],
     List<String> referencedThreadIds = const [],
+    List<GitReference> gitReferences = const [],
     List<int> machineIds = const [],
   }) => _controller.stream;
 }
@@ -205,6 +208,7 @@ class _RecoverableApiService extends _TestApiService {
         const [],
     List<PathRef> contextPaths = const [],
     List<String> referencedThreadIds = const [],
+    List<GitReference> gitReferences = const [],
     List<int> machineIds = const [],
   }) => sendController.stream;
 

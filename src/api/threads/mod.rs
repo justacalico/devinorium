@@ -6,6 +6,7 @@
 
 pub(crate) mod context;
 pub(crate) mod context_refs;
+pub(crate) mod git_refs;
 pub(crate) mod machine_refs;
 pub(crate) mod permissions;
 pub(crate) mod persistence;

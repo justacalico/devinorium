@@ -376,7 +376,9 @@ class _ChatViewState extends State<ChatView> {
                 onTapOutside: (_) => VoiceInputController.cancelActive(),
                 child: _PathRefDropTarget(
                   child: _ThreadRefDropTarget(
-                    child: _Composer(controller: _composerController),
+                    child: _GitRefDropTarget(
+                      child: _Composer(controller: _composerController),
+                    ),
                   ),
                 ),
               ),

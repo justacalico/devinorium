@@ -72,6 +72,7 @@ pub(crate) async fn update_thread_title_from_send(
                     .first()
                     .map(|r| title_from_prompt(&r.title))
             })
+            .or_else(|| input.git_refs.first().map(|r| title_from_prompt(&r.title)))
             .or_else(|| {
                 input
                     .machine_refs

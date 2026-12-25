@@ -20,6 +20,7 @@ use crate::providers::{
 use crate::AppState;
 
 use super::context_refs::{prompt_with_refs, resolve_context_refs, ContextPathIn, ContextRef};
+use super::git_refs::{prompt_with_git_refs, resolve_git_refs, GitRefIn};
 use super::machine_refs::{parse_machine_ids, prompt_with_machine_refs, resolve_machine_refs};
 use super::persistence::persist_user_message;
 use super::plan::normalize_mode;
@@ -64,12 +65,14 @@ pub(super) async fn send_stream(
     };
     resolve_context_refs(&state, &user, &thread, &mut input).await;
     resolve_thread_refs(&state, user.id, &thread, &mut input).await;
+    resolve_git_refs(&state, &user, &thread, &mut input).await;
     if let Err(resp) = resolve_machine_refs(&state, &user, &mut input).await {
         return *resp;
     }
     if input.prompt.trim().is_empty()
         && input.context_refs.is_empty()
         && input.thread_refs.is_empty()
+        && input.git_refs.is_empty()
         && input.machine_refs.is_empty()
     {
         return (
@@ -148,6 +151,10 @@ pub(crate) struct SendInput {
     /// Referenced threads with their recent history; filled in by
     /// `thread_refs::resolve_thread_refs` before the message is persisted.
     pub thread_refs: Vec<ThreadRef>,
+    /// Raw git host references sent by the client (review panel drag & drop).
+    pub git_ref_inputs: Vec<GitRefIn>,
+    /// Git host references validated against the thread project remote.
+    pub git_refs: Vec<GitRefIn>,
     /// Raw machine ids sent by the client (`@` picks in the composer).
     pub machine_ids: Vec<i64>,
     /// Referenced machines; filled in by
@@ -217,6 +224,7 @@ pub(crate) struct SendFields {
     pub att_meta: Vec<serde_json::Value>,
     pub context_paths: Vec<ContextPathIn>,
     pub referenced_thread_ids: Vec<String>,
+    pub git_ref_inputs: Vec<GitRefIn>,
     pub machine_ids: Vec<i64>,
 }
 
@@ -301,6 +309,7 @@ pub(crate) async fn read_send_fields(
             | "client_message_id"
             | "context_paths"
             | "referenced_thread_ids"
+            | "git_refs"
             | "machine_ids" => {}
             // Drain unrecognized fields without buffering them; send bodies
             // are uncapped, so a stray huge field must not land in memory.
@@ -375,6 +384,25 @@ pub(crate) async fn read_send_fields(
                         .into_response(),
                 ));
             }
+        } else if name == "git_refs" {
+            let raw = String::from_utf8_lossy(&bytes).to_string();
+            match super::git_refs::parse_git_refs(&raw) {
+                Ok(refs) => fields.git_ref_inputs.extend(refs),
+                Err(e) => {
+                    return Err(Box::new(
+                        (StatusCode::BAD_REQUEST, Json(ApiError::new(&e))).into_response(),
+                    ))
+                }
+            }
+            if fields.git_ref_inputs.len() > super::git_refs::MAX_GIT_REFS {
+                return Err(Box::new(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(ApiError::new("too many git references")),
+                    )
+                        .into_response(),
+                ));
+            }
         } else if name == "machine_ids" {
             let raw = String::from_utf8_lossy(&bytes).to_string();
             match parse_machine_ids(&raw) {
@@ -411,6 +439,7 @@ pub(crate) fn send_input_from_fields(fields: SendFields) -> Result<SendInput, Bo
         // the effective prompt sent to the provider.
         _ if !fields.context_paths.is_empty()
             || !fields.referenced_thread_ids.is_empty()
+            || !fields.git_ref_inputs.is_empty()
             || !fields.machine_ids.is_empty() =>
         {
             String::new()
@@ -435,6 +464,8 @@ pub(crate) fn send_input_from_fields(fields: SendFields) -> Result<SendInput, Bo
         context_refs: Vec::new(),
         referenced_thread_ids: fields.referenced_thread_ids,
         thread_refs: Vec::new(),
+        git_ref_inputs: fields.git_ref_inputs,
+        git_refs: Vec::new(),
         machine_ids: fields.machine_ids,
         machine_refs: Vec::new(),
         machine_token: None,
@@ -660,9 +691,12 @@ pub(crate) async fn call_provider(
     }
 
     let prompt = prompt_with_machine_refs(
-        &prompt_with_thread_refs(
-            &prompt_with_refs(&user_prompt, &input.context_refs),
-            &input.thread_refs,
+        &prompt_with_git_refs(
+            &prompt_with_thread_refs(
+                &prompt_with_refs(&user_prompt, &input.context_refs),
+                &input.thread_refs,
+            ),
+            &input.git_refs,
         ),
         &input.machine_refs,
         input.machine_token.as_deref(),
@@ -722,7 +756,7 @@ pub(crate) async fn call_provider(
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_send_multipart, sanitize_sse_data};
+    use super::{parse_send_multipart, sanitize_sse_data, GitRefIn};
     use axum::body::Body;
     use axum::extract::{FromRequest, Multipart};
     use axum::http::{Request, StatusCode};
@@ -831,6 +865,69 @@ mod tests {
             Ok(_) => StatusCode::OK,
             Err(resp) => resp.status(),
         }
+    }
+
+    fn git_ref() -> GitRefIn {
+        GitRefIn {
+            kind: "issue".into(),
+            provider: "gitlab".into(),
+            hostname: "gitlab.example.com".into(),
+            project_path: "group/project".into(),
+            iid: 5,
+            title: "Something broke".into(),
+            web_url: "https://gitlab.example.com/group/project/-/issues/5".into(),
+            state: "opened".into(),
+            source_branch: String::new(),
+            target_branch: String::new(),
+            draft: false,
+            labels: vec![],
+        }
+    }
+
+    #[tokio::test]
+    async fn parse_send_multipart_accepts_refs_only_git_message() {
+        let refs = serde_json::to_string(&vec![git_ref()]).unwrap();
+        let fields: Vec<(&str, &str)> = vec![("git_refs", &refs)];
+        assert_eq!(status_for(&fields).await, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn parse_send_multipart_caps_accumulated_git_refs() {
+        let refs = serde_json::to_string(&vec![
+            git_ref(),
+            GitRefIn {
+                iid: 6,
+                ..git_ref()
+            },
+            GitRefIn {
+                iid: 7,
+                ..git_ref()
+            },
+            GitRefIn {
+                iid: 8,
+                ..git_ref()
+            },
+            GitRefIn {
+                iid: 9,
+                ..git_ref()
+            },
+            GitRefIn {
+                iid: 10,
+                ..git_ref()
+            },
+            GitRefIn {
+                iid: 11,
+                ..git_ref()
+            },
+            GitRefIn {
+                iid: 12,
+                ..git_ref()
+            },
+        ])
+        .unwrap();
+        let fields: Vec<(&str, &str)> =
+            vec![("prompt", "hi"), ("git_refs", &refs), ("git_refs", &refs)];
+        assert_eq!(status_for(&fields).await, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

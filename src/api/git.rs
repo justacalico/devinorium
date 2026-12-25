@@ -825,7 +825,7 @@ pub struct RemoteInfoOut {
 /// thread resolves its own checkout's remote. The error is a ready response —
 /// `404` when the scope is not a repo, has no usable remote, or the remote is
 /// not a supported git host.
-async fn remote_project(
+pub(crate) async fn remote_project(
     state: &AppState,
     user: &crate::db::UserRow,
     project_id: i64,

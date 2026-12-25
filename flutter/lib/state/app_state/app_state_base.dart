@@ -201,6 +201,8 @@ abstract class AppStateBase extends ChangeNotifier {
   set _pathRefs(List<PathRef> value);
   List<ThreadReference> get _threadReferences;
   set _threadReferences(List<ThreadReference> value);
+  List<GitReference> get _gitReferences;
+  set _gitReferences(List<GitReference> value);
   List<MachineReference> get _machineReferences;
   set _machineReferences(List<MachineReference> value);
   List<Machine> get _machines;
@@ -439,6 +441,7 @@ abstract class AppStateBase extends ChangeNotifier {
   List<({String filename, String mime, Uint8List bytes})> get attachments;
   List<PathRef> get pathRefs;
   List<ThreadReference> get threadReferences;
+  List<GitReference> get gitReferences;
   List<MachineReference> get machineReferences;
   List<Machine> get machines;
   List<McpServerConfig> get mcpServers;
@@ -519,6 +522,7 @@ abstract class AppStateBase extends ChangeNotifier {
     List<({String filename, String mime, Uint8List bytes})>? attachments,
     List<PathRef>? pathRefs,
     List<ThreadReference>? threadReferences,
+    List<GitReference>? gitReferences,
     List<MachineReference>? machineReferences,
     ComposerMode? composerMode,
     String? selectedModel,
@@ -552,6 +556,9 @@ abstract class AppStateBase extends ChangeNotifier {
   void addThreadReference(ThreadReference ref, {ThreadStore? threadStore});
   void removeThreadReference(int index, {ThreadStore? threadStore});
   void clearThreadReferences({ThreadStore? threadStore});
+  void addGitReference(GitReference ref, {ThreadStore? threadStore});
+  void removeGitReference(int index, {ThreadStore? threadStore});
+  void clearGitReferences({ThreadStore? threadStore});
   void addMachineReference(MachineReference ref, {ThreadStore? threadStore});
   void removeMachineReference(int index, {ThreadStore? threadStore});
   void clearMachineReferences({ThreadStore? threadStore});
