@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.135.0 - 2026-12-25
+#### Features
+- 重构侧栏智能分区 - (6cf4c05) - HttpAnimations
+
+- - -
+
 ## v0.134.0 - 2026-12-25
 #### Features
 - 支持拖拽引用 Issue 和合并请求 - (8acda14) - HttpAnimations
