@@ -113,11 +113,11 @@ List<GoldenScenario> buildGoldenAgentScenarios() {
       },
     ),
     GoldenScenario(
-      id: 'agents-status-filter-menu',
+      id: 'agents-status-filter-chips',
       build: (api, locale) =>
           goldenBaseState(api, locale, detail: goldenThreadDetail()),
       arrange: (state, tester) async {
-        await tapGoldenKey(tester, 'status_filter');
+        await tapGoldenKey(tester, 'status_filter_done');
         await pumpGoldenPopup(tester);
       },
     ),

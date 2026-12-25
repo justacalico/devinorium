@@ -133,6 +133,7 @@ Thread goldenThread({
   String title = 'Golden screenshot matrix',
   String envMode = 'local',
   String updatedAt = '2026-01-02T11:58:00',
+  bool unread = false,
 }) {
   return Thread(
     id: id,
@@ -147,7 +148,7 @@ Thread goldenThread({
     createdAt: '2026-01-02T09:30:00',
     updatedAt: updatedAt,
     lastMessageRole: 'assistant',
-    unread: false,
+    unread: unread,
   );
 }
 
@@ -157,6 +158,7 @@ final goldenThreads = [
     id: 'thread-review',
     title: 'Review merge request panel',
     updatedAt: '2026-01-02T11:20:00',
+    unread: true,
   ),
   goldenThread(
     id: 'thread-release',

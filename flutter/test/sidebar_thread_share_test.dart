@@ -3,6 +3,7 @@ import 'package:devinorium_frontend/api/api_service.dart';
 import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/views/sidebar.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,8 +44,7 @@ class _ThrowingClient extends BaseApiClient {
     Map<String, String> fields = const {},
     List<({String filename, String mime, Uint8List bytes})> attachments =
         const [],
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
   @override
   Future<Map<String, dynamic>> post(String path, [Object? body]) =>
       throw UnimplementedError();
@@ -90,12 +90,10 @@ class _FakeApiService extends ApiService {
   _FakeApiService() : super(client: _ThrowingClient());
 
   @override
-  Future<Thread> shareThread(String id) async =>
-      onShare!(id);
+  Future<Thread> shareThread(String id) async => onShare!(id);
 
   @override
-  Future<Thread> unshareThread(String id) async =>
-      onUnshare!(id);
+  Future<Thread> unshareThread(String id) async => onUnshare!(id);
 
   @override
   Future<String> shareUrl(String shareId) async =>
@@ -110,8 +108,7 @@ class _FakeApiService extends ApiService {
     int id, {
     int? limit,
     int? offset,
-  }) =>
-      Future.value(listThreadsResult);
+  }) => Future.value(listThreadsResult);
 
   @override
   Future<List<ThreadGroup>> listThreadGroups({int? limit, int? offset}) =>
@@ -122,33 +119,36 @@ class _FakeApiService extends ApiService {
 }
 
 Thread _thread({String? shareId}) => Thread(
-      id: 't1',
-      title: 'feature work',
-      projectId: 1,
-      model: '',
-      permissionMode: 'normal',
-      createdAt: '',
-      updatedAt: '',
-      shareId: shareId,
-    );
+  id: 't1',
+  title: 'feature work',
+  projectId: 1,
+  model: '',
+  permissionMode: 'normal',
+  createdAt: '',
+  updatedAt: '',
+  shareId: shareId,
+);
 
 AppState _state(ApiService api, Thread thread) => AppState.test(
-      api: api,
-      user: User(
-        id: 1,
-        username: 'owner',
-        role: 'user',
-        totpEnabled: false,
-        isOwner: true,
-        providerId: 'devin-cli',
-        providerCommand: 'devin',
-      ),
-      projects: [Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: '')],
-      threads: [thread],
-      activeProjectId: 1,
-    );
+  api: api,
+  user: User(
+    id: 1,
+    username: 'owner',
+    role: 'user',
+    totpEnabled: false,
+    isOwner: true,
+    providerId: 'devin-cli',
+    providerCommand: 'devin',
+  ),
+  projects: [
+    Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+  ],
+  threads: [thread],
+  activeProjectId: 1,
+);
 
-Widget _buildWithState(AppState state) => ChangeNotifierProvider<AppState>.value(
+Widget _buildWithState(AppState state) =>
+    ChangeNotifierProvider<AppState>.value(
       value: state,
       child: MaterialApp(
         home: const Scaffold(
@@ -163,10 +163,15 @@ Future<void> _tapMoreVert(WidgetTester tester) async {
     of: find.text('feature work'),
     matching: find.byType(ListTile),
   );
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(tester.getCenter(threadTile));
+  await tester.pump();
   await tester.tap(
     find.descendant(of: threadTile, matching: find.byIcon(Icons.more_vert)),
   );
   await tester.pumpAndSettle();
+  await mouse.removePointer();
 }
 
 Future<void> _openMenu(WidgetTester tester) async {
@@ -258,8 +263,11 @@ void main() {
 
     await tester.tap(find.text('Copy share link'));
     await tester.pumpAndSettle();
-    expect(api.shareCalls, isEmpty,
-        reason: 'copying an existing share must not re-publish');
+    expect(
+      api.shareCalls,
+      isEmpty,
+      reason: 'copying an existing share must not re-publish',
+    );
     expect(clipboardText, 'https://srv.test/shared/sh-abc');
 
     await _tapMoreVert(tester);

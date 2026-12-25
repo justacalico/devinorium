@@ -5,6 +5,7 @@ import 'package:devinorium_frontend/api/api_service.dart';
 import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/views/sidebar.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -44,8 +45,7 @@ class _ThrowingClient extends BaseApiClient {
     Map<String, String> fields = const {},
     List<({String filename, String mime, Uint8List bytes})> attachments =
         const [],
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
   @override
   Future<Map<String, dynamic>> post(String path, [Object? body]) =>
       throw UnimplementedError();
@@ -103,8 +103,7 @@ class _FakeApiService extends ApiService {
     int id, {
     int? limit,
     int? offset,
-  }) =>
-      Future.value(listThreadsForProjectResult);
+  }) => Future.value(listThreadsForProjectResult);
 
   @override
   Future<List<ThreadGroup>> listThreadGroups({int? limit, int? offset}) =>
@@ -118,31 +117,38 @@ class _FakeApiService extends ApiService {
     int projectId, {
     bool force = false,
     String? threadId,
-  }) =>
-      Future.value(GitRepoInfo());
+  }) => Future.value(GitRepoInfo());
 
   @override
   Future<MergeRequestLink?> findMergeRequestByIid(
     int projectId,
     int iid,
-  ) async =>
-      findMergeRequestByIidResult;
+  ) async => findMergeRequestByIidResult;
 }
 
-Widget _buildWithState(AppState state) => ChangeNotifierProvider<AppState>.value(
-  value: state,
-  child: MaterialApp(
-    home: const Scaffold(
-      drawer: Drawer(child: Sidebar()),
-      body: SizedBox.shrink(),
-    ),
-  ),
-);
+Widget _buildWithState(AppState state) =>
+    ChangeNotifierProvider<AppState>.value(
+      value: state,
+      child: MaterialApp(
+        home: const Scaffold(
+          drawer: Drawer(child: Sidebar()),
+          body: SizedBox.shrink(),
+        ),
+      ),
+    );
 
 Future<void> _openDrawer(WidgetTester tester) async {
   final scaffold = tester.state<ScaffoldState>(find.byType(Scaffold));
   scaffold.openDrawer();
   await tester.pumpAndSettle();
+}
+
+Future<TestGesture> _hoverTile(WidgetTester tester, Finder tile) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(tester.getCenter(tile));
+  await tester.pump();
+  return mouse;
 }
 
 void main() {
@@ -183,7 +189,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      projects: [Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: '')],
+      projects: [
+        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+      ],
       threads: [thread],
       activeProjectId: 1,
     );
@@ -198,10 +206,12 @@ void main() {
       of: find.text('feature work'),
       matching: find.byType(ListTile),
     );
+    final mouse = await _hoverTile(tester, threadTile);
     await tester.tap(
       find.descendant(of: threadTile, matching: find.byIcon(Icons.more_vert)),
     );
     await tester.pumpAndSettle();
+    await mouse.removePointer();
 
     expect(find.text('Link merge request'), findsOneWidget);
     await tester.tap(find.text('Link merge request'));
@@ -224,10 +234,9 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(
-      api.linkedMrCalls,
-      [(thread.id, 'https://gitlab.example.com/g/p/-/merge_requests/5')],
-    );
+    expect(api.linkedMrCalls, [
+      (thread.id, 'https://gitlab.example.com/g/p/-/merge_requests/5'),
+    ]);
     expect(find.text('!5'), findsOneWidget);
   });
 
@@ -261,7 +270,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      projects: [Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: '')],
+      projects: [
+        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+      ],
       threads: [thread],
       activeProjectId: 1,
     );
@@ -276,10 +287,12 @@ void main() {
       of: find.text('feature work'),
       matching: find.byType(ListTile),
     );
+    final mouse = await _hoverTile(tester, threadTile);
     await tester.tap(
       find.descendant(of: threadTile, matching: find.byIcon(Icons.more_vert)),
     );
     await tester.pumpAndSettle();
+    await mouse.removePointer();
 
     expect(find.text('Unlink merge request'), findsOneWidget);
     expect(find.text('Link merge request'), findsNothing);
@@ -330,7 +343,9 @@ void main() {
         providerId: 'devin-cli',
         providerCommand: 'devin',
       ),
-      projects: [Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: '')],
+      projects: [
+        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+      ],
       threads: [thread],
       activeProjectId: 1,
       activeThreadId: 't1',
@@ -344,7 +359,9 @@ void main() {
 
     final icon = tester.widget<Icon>(
       find.descendant(
-        of: find.ancestor(of: find.text('!5'), matching: find.byType(InkWell)).first,
+        of: find
+            .ancestor(of: find.text('!5'), matching: find.byType(InkWell))
+            .first,
         matching: find.byIcon(Icons.merge),
       ),
     );

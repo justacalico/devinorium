@@ -6,6 +6,7 @@ import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/views/sidebar.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -107,7 +108,14 @@ User _user() => User(
 Project _project(int id) =>
     Project(id: id, name: 'p$id', path: '/x$id', createdAt: '', updatedAt: '');
 
-Thread _thread(String id, int projectId, {String? lastMessageRole}) => Thread(
+Thread _thread(
+  String id,
+  int projectId, {
+  String? lastMessageRole,
+  bool unread = true,
+  String? branch,
+  String envMode = 'local',
+}) => Thread(
   id: id,
   title: 'Thread $id',
   projectId: projectId,
@@ -116,6 +124,9 @@ Thread _thread(String id, int projectId, {String? lastMessageRole}) => Thread(
   createdAt: '',
   updatedAt: '',
   lastMessageRole: lastMessageRole,
+  unread: unread,
+  branch: branch,
+  envMode: envMode,
 );
 
 AppState _state() => AppState.test(
@@ -159,9 +170,10 @@ Future<void> _openDrawer(WidgetTester tester) async {
 }
 
 Future<void> _selectFilter(WidgetTester tester, String key) async {
-  await tester.tap(find.byKey(const Key('status_filter')));
+  final chip = find.byKey(Key('status_filter_$key'));
+  await tester.ensureVisible(chip);
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(Key('status_filter_$key')));
+  await tester.tap(chip);
   await tester.pumpAndSettle();
 }
 
@@ -182,7 +194,7 @@ void main() {
     await _openDrawer(tester);
 
     expect(find.byKey(const Key('status_filter')), findsOneWidget);
-    expect(find.text('All statuses'), findsOneWidget);
+    expect(find.text('All'), findsOneWidget);
 
     await tester.tap(find.text('p1'));
     await tester.pumpAndSettle();
@@ -190,6 +202,142 @@ void main() {
     expect(find.text('Thread run'), findsOneWidget);
     expect(find.text('Thread done'), findsOneWidget);
     expect(find.text('Thread fail'), findsOneWidget);
+  });
+
+  testWidgets('Threads are grouped into smart sections', (tester) async {
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: _user(),
+      projects: [_project(1)],
+      threads: [
+        _thread('active', 1),
+        _thread('run', 1),
+        _thread('done', 1, lastMessageRole: 'assistant'),
+        _thread('old', 1, unread: false),
+      ],
+      activeProjectId: 1,
+      activeThreadId: 'active',
+    );
+    state.handleRunEventForTest(_runStatus('run', 'running'));
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+
+    final now = find.byKey(const Key('thread_section_now'));
+    final review = find.byKey(const Key('thread_section_needsReview'));
+    final recent = find.byKey(const Key('thread_section_recent'));
+    expect(now, findsOneWidget);
+    expect(review, findsOneWidget);
+    expect(recent, findsOneWidget);
+    expect(find.descendant(of: now, matching: find.text('2')), findsOneWidget);
+    expect(
+      find.descendant(of: review, matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: recent, matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(tester.getTopLeft(now).dy, lessThan(tester.getTopLeft(review).dy));
+    expect(
+      tester.getTopLeft(review).dy,
+      lessThan(tester.getTopLeft(recent).dy),
+    );
+  });
+
+  testWidgets('Smart sections follow live run status changes', (tester) async {
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: _user(),
+      projects: [_project(1)],
+      threads: [_thread('run', 1, unread: false)],
+      activeProjectId: 1,
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+    await tester.tap(find.text('p1'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('thread_section_now')), findsNothing);
+    expect(find.byKey(const Key('thread_section_recent')), findsOneWidget);
+
+    state.handleRunEventForTest(_runStatus('run', 'running'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('thread_section_now')), findsOneWidget);
+    expect(find.byKey(const Key('thread_section_recent')), findsNothing);
+  });
+
+  testWidgets('Thread actions stay quiet until hover or selection', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: _user(),
+      projects: [_project(1)],
+      threads: [_thread('active', 1), _thread('quiet', 1)],
+      activeProjectId: 1,
+      activeThreadId: 'active',
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+
+    AnimatedOpacity opacityFor(String title) {
+      final tile = find.ancestor(
+        of: find.text('Thread $title'),
+        matching: find.byType(ListTile),
+      );
+      return tester.widget<AnimatedOpacity>(
+        find.descendant(of: tile, matching: find.byType(AnimatedOpacity)),
+      );
+    }
+
+    expect(opacityFor('active').opacity, 1);
+    expect(opacityFor('quiet').opacity, 0);
+
+    final quietTile = find.ancestor(
+      of: find.text('Thread quiet'),
+      matching: find.byType(ListTile),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(quietTile));
+    await tester.pump();
+
+    expect(opacityFor('quiet').opacity, 1);
+
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+
+    expect(opacityFor('quiet').opacity, 0);
+  });
+
+  testWidgets('Thread rows keep branch metadata on the second line', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: _user(),
+      projects: [_project(1)],
+      threads: [
+        _thread(
+          'branch',
+          1,
+          unread: false,
+          branch: 'feature/smart-sections',
+          envMode: 'worktree',
+        ),
+      ],
+      activeProjectId: 1,
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+    await tester.tap(find.text('p1'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('feature/smart-sections'), findsOneWidget);
   });
 
   testWidgets('Working filter keeps only live runs', (tester) async {
