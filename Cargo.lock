@@ -1155,7 +1155,7 @@ dependencies = [
 
 [[package]]
 name = "devinorium"
-version = "0.133.0"
+version = "0.133.1"
 dependencies = [
  "agent-client-protocol",
  "anyhow",

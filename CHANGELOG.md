@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.133.1 - 2026-12-25
+#### Bug Fixes
+- 修复 env 迁移导致的账户锁定问题 - (8ce222c) - HttpAnimations
+
+- - -
+
 ## v0.133.0 - 2026-12-25
 #### Features
 - 链接显示页面标题和图标 - (ca2c7b9) - HttpAnimations
