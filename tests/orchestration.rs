@@ -437,7 +437,7 @@ async fn reads_are_user_scoped_and_redacted() {
         .oneshot(
             Request::builder()
                 .method("GET")
-                .uri(format!("/api/threads/{}", parent.id))
+                .uri(format!("/api/threads/{}?include_messages=true", parent.id))
                 .header(header::HOST, "localhost")
                 .header(header::ORIGIN, "http://localhost")
                 .header(header::COOKIE, cookie)
