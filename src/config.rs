@@ -799,18 +799,26 @@ pub fn default_data_dir() -> PathBuf {
     platform_data_dir("devinorium-server")
 }
 
+fn legacy_server_migration_needed(dir: &Path, legacy: &Path) -> bool {
+    dir != legacy
+        && legacy.join(CONFIG_FILE_NAME).is_file()
+        && !dir.join(CONFIG_FILE_NAME).is_file()
+        && !dir.join(DATABASE_FILE_NAME).exists()
+}
+
 fn migrate_legacy_server_data(dir: &Path, legacy: &Path) -> Result<()> {
-    if dir == legacy
-        || !legacy.join(CONFIG_FILE_NAME).is_file()
-        || dir.join(CONFIG_FILE_NAME).is_file()
-        || dir.join(DATABASE_FILE_NAME).exists()
-    {
+    if !legacy_server_migration_needed(dir, legacy) {
         return Ok(());
     }
 
     fs::create_dir_all(dir)
         .with_context(|| format!("creating data directory {}", dir.display()))?;
     private_dir(dir);
+    let _lock = crate::lock::BlockingFileLock::acquire(&dir.join(".migrate.lock"))?;
+    if !legacy_server_migration_needed(dir, legacy) {
+        return Ok(());
+    }
+
     let mut copied = Vec::new();
     for name in [
         DATABASE_FILE_NAME,
@@ -1091,6 +1099,34 @@ mod tests {
         );
         assert!(legacy.join(CONFIG_FILE_NAME).is_file());
         assert!(legacy.join(DATABASE_FILE_NAME).is_file());
+    }
+
+    #[test]
+    fn concurrent_server_data_migration_completes_without_staging_conflicts() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = dir.path().join("devinorium-server");
+        let legacy = dir.path().join("devinorium");
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::write(legacy.join(CONFIG_FILE_NAME), b"port = 7878").unwrap();
+        std::fs::write(legacy.join(DATABASE_FILE_NAME), b"server database").unwrap();
+
+        let mut threads = Vec::new();
+        for _ in 0..6 {
+            let server = server.clone();
+            let legacy = legacy.clone();
+            threads.push(std::thread::spawn(move || {
+                migrate_legacy_server_data(&server, &legacy)
+            }));
+        }
+        for thread in threads {
+            thread.join().unwrap().unwrap();
+        }
+
+        assert_eq!(
+            std::fs::read(server.join(DATABASE_FILE_NAME)).unwrap(),
+            b"server database"
+        );
+        assert!(!server.join("devinorium.db.migrate-copy").exists());
     }
 
     #[test]

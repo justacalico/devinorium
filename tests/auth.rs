@@ -34,7 +34,11 @@ async fn make_app(bootstrap_user: &str, bootstrap_pw: &str) -> (AppState, db::Db
         .await
         .unwrap();
 
-    let mut cfg = Config::from_env().unwrap_or_else(|_| Config {
+    let mut cfg = Config::load(&devinorium::config::RuntimeArgs {
+        data_dir: Some(dir.join("server-data")),
+        ..devinorium::config::RuntimeArgs::default()
+    })
+    .unwrap_or_else(|_| Config {
         host: "127.0.0.1".into(),
         port: 0,
         session_key: b"test-key-test-key-test-key-test-key".to_vec(),

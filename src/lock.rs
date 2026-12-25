@@ -16,6 +16,18 @@ pub struct SingleInstance {
     _file: File,
 }
 
+pub struct BlockingFileLock {
+    #[cfg(windows)]
+    _guard: platform::LockGuard,
+    _file: File,
+}
+
+impl BlockingFileLock {
+    pub fn acquire(path: &Path) -> Result<Self> {
+        platform::acquire_blocking(path)
+    }
+}
+
 impl SingleInstance {
     /// Try to acquire the advisory lock for this process.
     ///
@@ -36,20 +48,31 @@ mod platform {
     use rustix::fs::{flock, FlockOperation};
     use rustix::process::{test_kill_process, Pid};
 
-    use super::SingleInstance;
+    use super::{BlockingFileLock, SingleInstance};
 
-    pub fn acquire(path: &Path) -> Result<SingleInstance> {
+    fn open_lock_file(path: &Path) -> Result<File> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
 
-        let mut file = OpenOptions::new()
+        OpenOptions::new()
             .create(true)
             .truncate(false)
             .read(true)
             .write(true)
             .open(path)
-            .with_context(|| format!("opening lock file at {}", path.display()))?;
+            .with_context(|| format!("opening lock file at {}", path.display()))
+    }
+
+    pub fn acquire_blocking(path: &Path) -> Result<BlockingFileLock> {
+        let file = open_lock_file(path)?;
+        flock(&file, FlockOperation::LockExclusive)
+            .map_err(|e| anyhow::anyhow!("failed to acquire file lock: {e}"))?;
+        Ok(BlockingFileLock { _file: file })
+    }
+
+    pub fn acquire(path: &Path) -> Result<SingleInstance> {
+        let mut file = open_lock_file(path)?;
 
         match flock(&file, FlockOperation::NonBlockingLockExclusive) {
             Ok(()) => {
@@ -112,7 +135,7 @@ mod platform {
     };
     use windows_sys::Win32::System::IO::OVERLAPPED;
 
-    use super::SingleInstance;
+    use super::{BlockingFileLock, SingleInstance};
 
     /// Byte offset the lock is taken on. Windows locks are mandatory and
     /// range-scoped, so locking a byte past where the PID lives keeps the PID
@@ -134,34 +157,46 @@ mod platform {
         }
     }
 
-    pub fn acquire(path: &Path) -> Result<SingleInstance> {
+    fn open_lock_file(path: &Path) -> Result<File> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
 
-        let mut file = OpenOptions::new()
+        OpenOptions::new()
             .create(true)
             .truncate(false)
             .read(true)
             .write(true)
             .open(path)
-            .with_context(|| format!("opening lock file at {}", path.display()))?;
+            .with_context(|| format!("opening lock file at {}", path.display()))
+    }
 
+    fn lock_file(file: &File, flags: u32) -> bool {
         let handle = file.as_raw_handle() as HANDLE;
         let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
         overlapped.Anonymous.Anonymous.Offset = LOCK_OFFSET;
-        let locked = unsafe {
-            LockFileEx(
-                handle,
-                LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
-                0,
-                1,
-                0,
-                &mut overlapped,
-            )
-        };
+        unsafe { LockFileEx(handle, flags, 0, 1, 0, &mut overlapped) != 0 }
+    }
 
-        if locked != 0 {
+    pub fn acquire_blocking(path: &Path) -> Result<BlockingFileLock> {
+        let file = open_lock_file(path)?;
+        if lock_file(&file, LOCKFILE_EXCLUSIVE_LOCK) {
+            let handle = file.as_raw_handle() as HANDLE;
+            return Ok(BlockingFileLock {
+                _file: file,
+                _guard: LockGuard { handle },
+            });
+        }
+        let err = std::io::Error::last_os_error();
+        anyhow::bail!("failed to acquire file lock: {err}");
+    }
+
+    pub fn acquire(path: &Path) -> Result<SingleInstance> {
+        let mut file = open_lock_file(path)?;
+
+        let locked = lock_file(&file, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY);
+
+        if locked {
             write_pid(&mut file)?;
             return Ok(SingleInstance {
                 _file: file,
@@ -221,10 +256,14 @@ mod platform {
 
     use anyhow::Result;
 
-    use super::SingleInstance;
+    use super::{BlockingFileLock, SingleInstance};
 
     pub fn acquire(_path: &Path) -> Result<SingleInstance> {
         anyhow::bail!("single-instance locking is not supported on this platform");
+    }
+
+    pub fn acquire_blocking(_path: &Path) -> Result<BlockingFileLock> {
+        anyhow::bail!("file locking is not supported on this platform");
     }
 }
 
