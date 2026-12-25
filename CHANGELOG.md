@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.137.0 - 2026-12-25
+#### Features
+- 添加置顶线程快捷键 - (b2186d3) - HttpAnimations
+
+- - -
+
 ## v0.136.0 - 2026-12-25
 #### Features
 - 为桌面版添加可选 Web UI 服务器 - (1436840) - HttpAnimations
