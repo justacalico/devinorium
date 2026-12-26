@@ -13295,7 +13295,7 @@ async fn worktree_root_controls_auto_worktree_location() {
 
 #[tokio::test]
 async fn worktree_root_inside_repo_fails_worktree_setup() {
-    let (app, _db) = make_app().await;
+    let (app, db) = make_app().await;
     let cookie = login(&app).await;
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("repo");
@@ -13348,6 +13348,7 @@ async fn worktree_root_inside_repo_fails_worktree_setup() {
     assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
     let body = body_str(resp.into_body()).await;
     assert!(body.contains("worktree setup failed"), "body: {body}");
+    assert_eq!(db.count_messages(&tid).await.unwrap(), 0);
 }
 
 #[tokio::test]
