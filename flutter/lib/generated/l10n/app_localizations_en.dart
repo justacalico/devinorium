@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2892,6 +2893,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String localWebuiRunningAt(int port) {
     return 'Browsers can sign in at http://<this-device-ip>:$port while this app is running.';
   }
+
+  @override
+  String get machineSharingTitle => 'This computer';
+
+  @override
+  String get machineSharingHint =>
+      'Let this computer run agents for a paired hub. The machine keeps an outbound connection, so the hub does not need inbound access after pairing.';
+
+  @override
+  String get machineSharingEnable => 'Let this computer run agents';
+
+  @override
+  String get machineSharingStartup => 'Start machine sharing when I sign in';
+
+  @override
+  String get machineSharingRepair => 'Repair';
+
+  @override
+  String get machineSharingLogs => 'Sharing logs';
 
   @override
   String get setPassword => 'Set password';

@@ -2219,6 +2219,18 @@
       }
     }
   },
+  "machineSharingTitle": "这台电脑",
+  "@machineSharingTitle": {},
+  "machineSharingHint": "让这台电脑为已配对的服务器运行代理。机器会保持出站连接，配对后服务器无需入站访问。",
+  "@machineSharingHint": {},
+  "machineSharingEnable": "让这台电脑运行代理",
+  "@machineSharingEnable": {},
+  "machineSharingStartup": "登录时自动启动机器共享",
+  "@machineSharingStartup": {},
+  "machineSharingRepair": "修复",
+  "@machineSharingRepair": {},
+  "machineSharingLogs": "共享日志",
+  "@machineSharingLogs": {},
   "setPassword": "设置密码",
   "@setPassword": {},
   "apply": "应用",

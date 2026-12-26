@@ -240,6 +240,8 @@ async fn main() -> Result<()> {
         http_client: devinorium::federation::http_client(),
         remote_terminals: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
+        tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
+        machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
         local_webui: devinorium::local_webui::LocalWebuiControl::default(),
         speech: devinorium::speech::SpeechService::production(
             cfg.as_ref(),
@@ -247,6 +249,16 @@ async fn main() -> Result<()> {
             devinorium::speech::download_http_client(),
         ),
     };
+
+    if database
+        .get_machine_sharing_enabled()
+        .await
+        .unwrap_or(false)
+    {
+        if let Err(e) = state.machine_sharing.enable(&state.config).await {
+            tracing::warn!("failed to restore machine sharing: {e}");
+        }
+    }
 
     let recovered =
         devinorium::orchestration::delivery::reconcile_undelivered_results(&state).await;
@@ -286,6 +298,7 @@ async fn main() -> Result<()> {
     // Drain active runs so provider children are reaped instead of orphaned,
     // then kill any PTY sessions still open.
     state.local_webui.stop().await;
+    state.machine_sharing.disable().await;
     state
         .thread_runner
         .stop_all(std::time::Duration::from_secs(12))

@@ -36,6 +36,18 @@ impl super::Db {
         Ok(())
     }
 
+    pub async fn get_machine_sharing_enabled(&self) -> anyhow::Result<bool> {
+        Ok(self
+            .get_server_setting("machine_sharing_enabled")
+            .await?
+            .is_some_and(|v| v == "1"))
+    }
+
+    pub async fn set_machine_sharing_enabled(&self, enabled: bool) -> anyhow::Result<()> {
+        self.set_server_setting("machine_sharing_enabled", if enabled { "1" } else { "0" })
+            .await
+    }
+
     pub async fn get_browser_binary(&self) -> anyhow::Result<Option<String>> {
         Ok(self
             .get_server_setting("browser_binary")

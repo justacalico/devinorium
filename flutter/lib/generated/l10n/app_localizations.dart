@@ -5108,6 +5108,42 @@ abstract class AppLocalizations {
   /// **'Browsers can sign in at http://<this-device-ip>:{port} while this app is running.'**
   String localWebuiRunningAt(int port);
 
+  /// No description provided for @machineSharingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This computer'**
+  String get machineSharingTitle;
+
+  /// No description provided for @machineSharingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Let this computer run agents for a paired hub. The machine keeps an outbound connection, so the hub does not need inbound access after pairing.'**
+  String get machineSharingHint;
+
+  /// No description provided for @machineSharingEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Let this computer run agents'**
+  String get machineSharingEnable;
+
+  /// No description provided for @machineSharingStartup.
+  ///
+  /// In en, this message translates to:
+  /// **'Start machine sharing when I sign in'**
+  String get machineSharingStartup;
+
+  /// No description provided for @machineSharingRepair.
+  ///
+  /// In en, this message translates to:
+  /// **'Repair'**
+  String get machineSharingRepair;
+
+  /// No description provided for @machineSharingLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing logs'**
+  String get machineSharingLogs;
+
   /// No description provided for @setPassword.
   ///
   /// In en, this message translates to:

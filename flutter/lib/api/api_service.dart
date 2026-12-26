@@ -1699,6 +1699,35 @@ class ApiService {
   Future<void> deletePlugin(String name) =>
       _client.delete('/api/plugins/$name');
 
+  Future<MachineSharingStatus> machineSharing() async {
+    final j = await _client.get('/api/machine-sharing');
+    return MachineSharingStatus.fromJson(j);
+  }
+
+  Future<MachineSharingStatus> setMachineSharing(bool enabled) async {
+    final j = await _client.post('/api/machine-sharing', {'enabled': enabled});
+    return MachineSharingStatus.fromJson(j);
+  }
+
+  Future<MachineSharingStatus> repairMachineSharing() async {
+    final j = await _client.post('/api/machine-sharing/repair', const {});
+    return MachineSharingStatus.fromJson(j);
+  }
+
+  Future<MachineSharingStartupStatus> machineSharingStartup() async {
+    final j = await _client.get('/api/machine-sharing/startup');
+    return MachineSharingStartupStatus.fromJson(j);
+  }
+
+  Future<MachineSharingStartupStatus> setMachineSharingStartup(
+    bool enabled,
+  ) async {
+    final j = await _client.post('/api/machine-sharing/startup', {
+      'enabled': enabled,
+    });
+    return MachineSharingStartupStatus.fromJson(j);
+  }
+
   // ---- Federation ----
 
   /// Satellite nodes paired with this hub (owner only).
@@ -1719,11 +1748,28 @@ class ApiService {
     required String url,
     required String code,
     String? name,
+    String? hubUrl,
   }) async {
     final body = <String, dynamic>{'url': url.trim(), 'code': code.trim()};
     if (name != null && name.trim().isNotEmpty) body['name'] = name.trim();
+    if (hubUrl != null && hubUrl.trim().isNotEmpty) {
+      body['hub_url'] = hubUrl.trim();
+    }
     final j = await _client.post('/api/federation/nodes/pair', body);
     return FederationNode.fromJson(j);
+  }
+
+  Future<List<FederationNodeLogEntry>> federationNodeLog(String nodeId) async {
+    final list = await _client.getList('/api/federation/nodes/$nodeId/log');
+    return [for (final item in list) FederationNodeLogEntry.fromJson(item)];
+  }
+
+  Future<String> repairFederationNode(String nodeId) async {
+    final j = await _client.post(
+      '/api/federation/nodes/$nodeId/repair',
+      const {},
+    );
+    return j['message'] as String? ?? '';
   }
 
   /// Remove a satellite registration from this hub (owner only).

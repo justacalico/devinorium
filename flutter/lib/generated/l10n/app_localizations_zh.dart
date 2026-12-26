@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2748,6 +2749,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String localWebuiRunningAt(int port) {
     return '此应用运行时，浏览器可在 http://<本机 IP>:$port 登录。';
   }
+
+  @override
+  String get machineSharingTitle => '这台电脑';
+
+  @override
+  String get machineSharingHint => '让这台电脑为已配对的服务器运行代理。机器会保持出站连接，配对后服务器无需入站访问。';
+
+  @override
+  String get machineSharingEnable => '让这台电脑运行代理';
+
+  @override
+  String get machineSharingStartup => '登录时自动启动机器共享';
+
+  @override
+  String get machineSharingRepair => '修复';
+
+  @override
+  String get machineSharingLogs => '共享日志';
 
   @override
   String get setPassword => '设置密码';

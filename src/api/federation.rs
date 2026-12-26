@@ -8,8 +8,8 @@
 //! `info` and `pair` endpoints with the code the satellite printed, then
 //! stores the returned credential against the node row.
 
-use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::extract::{Path, Query, State, WebSocketUpgrade};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, Router};
 use axum::Json;
@@ -41,6 +41,61 @@ pub fn router() -> Router<AppState> {
         .route("/api/federation/discovered", get(list_discovered_nodes))
         .route("/api/federation/nodes/pair", post(pair_node))
         .route("/api/federation/nodes/:id", delete(remove_node))
+        .route("/api/federation/nodes/:id/log", get(node_tunnel_log))
+        .route("/api/federation/nodes/:id/repair", post(repair_node))
+}
+
+pub fn tunnel_router() -> Router<AppState> {
+    Router::new().route("/api/federation/tunnel", get(node_tunnel))
+}
+
+#[derive(Debug, Deserialize)]
+struct TunnelQuery {
+    node_id: String,
+}
+
+async fn node_tunnel(
+    State(state): State<AppState>,
+    ws: WebSocketUpgrade,
+    headers: HeaderMap,
+    Query(query): Query<TunnelQuery>,
+) -> Response {
+    let Some(presented) = headers
+        .get(crate::satellite::outbound::TUNNEL_TOKEN_HASH_HEADER)
+        .and_then(|v| v.to_str().ok())
+    else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(ApiError::new("invalid node credential")),
+        )
+            .into_response();
+    };
+    let node = match state.db.get_federation_node(&query.node_id).await {
+        Ok(Some(node)) => node,
+        _ => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(ApiError::new("invalid node credential")),
+            )
+                .into_response()
+        }
+    };
+    let expected = node
+        .token
+        .as_deref()
+        .map(crate::node::hash_node_token)
+        .unwrap_or_default();
+    if expected.is_empty()
+        || !constant_time_eq::constant_time_eq(expected.as_bytes(), presented.as_bytes())
+    {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(ApiError::new("invalid node credential")),
+        )
+            .into_response();
+    }
+    ws.on_upgrade(move |socket| crate::federation_tunnel::handle_hub_tunnel(state, socket, node))
+        .into_response()
 }
 
 fn bad_gateway(msg: impl Into<String>) -> Response {
@@ -57,18 +112,42 @@ pub struct NodeOut {
     pub online: bool,
     pub compatible: bool,
     pub last_seen_at: String,
+    pub transport: String,
+    pub health: String,
+    pub health_detail: String,
+    pub repair_action: String,
 }
 
 impl NodeOut {
-    fn from_row(n: FederationNodeRow, online: bool) -> Self {
+    fn from_row(n: FederationNodeRow, online: bool, transport: &str) -> Self {
+        let compatible = crate::node::versions_compatible(env!("CARGO_PKG_VERSION"), &n.version);
+        let (health, detail, repair) = if !compatible {
+            (
+                "update",
+                "machine version is incompatible with this hub",
+                "update_machine",
+            )
+        } else if online {
+            ("ok", "machine is reachable", "none")
+        } else {
+            (
+                "offline",
+                "machine is unreachable; check machine sharing on the paired computer",
+                "repair",
+            )
+        };
         Self {
             id: n.id,
             name: n.name,
             base_url: n.base_url,
-            compatible: crate::node::versions_compatible(env!("CARGO_PKG_VERSION"), &n.version),
+            compatible,
             version: n.version,
             online,
             last_seen_at: n.last_seen_at,
+            transport: transport.to_string(),
+            health: health.to_string(),
+            health_detail: detail.to_string(),
+            repair_action: repair.to_string(),
         }
     }
 }
@@ -143,8 +222,10 @@ async fn list_nodes(State(state): State<AppState>, CurrentUser(user): CurrentUse
     let mut out = Vec::with_capacity(nodes.len());
     let mut probes = Vec::new();
     for node in nodes {
-        if last_seen_fresh(&node.last_seen_at) {
-            out.push(NodeOut::from_row(node, true));
+        if state.tunnels.is_connected(&node.id).await {
+            out.push(NodeOut::from_row(node, true, "outbound"));
+        } else if last_seen_fresh(&node.last_seen_at) {
+            out.push(NodeOut::from_row(node, true, "direct"));
         } else {
             probes.push(node);
         }
@@ -155,7 +236,7 @@ async fn list_nodes(State(state): State<AppState>, CurrentUser(user): CurrentUse
     let mut offline = Vec::new();
     for (node, online) in probes.into_iter().zip(results) {
         if online {
-            out.push(NodeOut::from_row(node, true));
+            out.push(NodeOut::from_row(node, true, "direct"));
         } else {
             offline.push(node);
         }
@@ -214,11 +295,15 @@ async fn list_nodes(State(state): State<AppState>, CurrentUser(user): CurrentUse
                     }
                 }
             }
-            out.push(NodeOut::from_row(current, online));
+            out.push(NodeOut::from_row(
+                current,
+                online,
+                if online { "direct" } else { "offline" },
+            ));
         }
     } else {
         for node in offline {
-            out.push(NodeOut::from_row(node, false));
+            out.push(NodeOut::from_row(node, false, "offline"));
         }
     }
 
@@ -285,6 +370,8 @@ pub struct PairNodeRequest {
     /// Optional display name override stored on the hub.
     #[serde(default)]
     pub name: Option<String>,
+    #[serde(default)]
+    pub hub_url: Option<String>,
 }
 
 /// Pair with a satellite: verify it is one, exchange the code for a token,
@@ -360,7 +447,25 @@ async fn pair_node(
     }
 
     let nonce = uuid::Uuid::new_v4().simple().to_string();
-    let pair = match NodeClient::pair(&client, &base_url, req.code.trim(), &nonce).await {
+    let hub_port = state
+        .bound_addr
+        .get()
+        .map(|addr| addr.port())
+        .unwrap_or(state.config.port);
+    let hub_url = req
+        .hub_url
+        .as_deref()
+        .and_then(crate::federation::clean_node_base_url);
+    let pair = match NodeClient::pair(
+        &client,
+        &base_url,
+        req.code.trim(),
+        &nonce,
+        Some(hub_port),
+        hub_url.as_deref(),
+    )
+    .await
+    {
         Ok(p) => p,
         Err(crate::node_client::NodeCallError::Remote { kind, message })
             if kind == "unauthorized" || kind == "rate_limited" || kind == "consumed" =>
@@ -417,10 +522,95 @@ async fn pair_node(
                     None,
                 )
                 .await;
-            (StatusCode::CREATED, Json(NodeOut::from_row(node, true))).into_response()
+            let transport = if state.tunnels.is_connected(&pair.node_id).await {
+                "outbound"
+            } else {
+                "direct"
+            };
+            (
+                StatusCode::CREATED,
+                Json(NodeOut::from_row(node, true, transport)),
+            )
+                .into_response()
         }
         Err(e) => map_err_internal(e).into_response(),
     }
+}
+
+#[derive(Debug, Serialize)]
+struct TunnelLogEntryOut {
+    at: String,
+    message: String,
+}
+
+async fn node_tunnel_log(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Response {
+    if !user.is_owner {
+        return forbidden();
+    }
+    if state
+        .db
+        .get_federation_node(&id)
+        .await
+        .ok()
+        .flatten()
+        .is_none()
+    {
+        return not_found();
+    }
+    Json(
+        state
+            .tunnels
+            .events(&id)
+            .await
+            .into_iter()
+            .map(|event| TunnelLogEntryOut {
+                at: event.at,
+                message: event.message,
+            })
+            .collect::<Vec<_>>(),
+    )
+    .into_response()
+}
+
+async fn repair_node(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Response {
+    if !user.is_owner {
+        return forbidden();
+    }
+    let Some(node) = state.db.get_federation_node(&id).await.ok().flatten() else {
+        return not_found();
+    };
+    if state.tunnels.is_connected(&id).await {
+        state
+            .tunnels
+            .record(&id, "repair found the outbound tunnel connected")
+            .await;
+        return Json(serde_json::json!({"ok": true, "message": "outbound connection is active"}))
+            .into_response();
+    }
+    if probe_node(state.clone(), node.clone()).await {
+        state
+            .tunnels
+            .record(&id, "repair probe succeeded over the direct address")
+            .await;
+        return Json(serde_json::json!({"ok": true, "message": "machine answered"}))
+            .into_response();
+    }
+    state
+        .tunnels
+        .record(
+            &id,
+            "repair probe failed; check machine sharing on the paired computer",
+        )
+        .await;
+    bad_gateway("machine is unreachable; check machine sharing on the paired computer")
 }
 
 async fn remove_node(
@@ -435,6 +625,7 @@ async fn remove_node(
         if let Some(client) = NodeClient::for_node_short(&state, &node) {
             let _ = client.revoke().await;
         }
+        state.tunnels.close_revoked(&id).await;
     }
     match state.db.delete_federation_node(&id).await {
         Ok(true) => {

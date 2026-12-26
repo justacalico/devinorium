@@ -12,12 +12,14 @@ pub mod client_presence;
 pub mod config;
 pub mod db;
 pub mod federation;
+pub mod federation_tunnel;
 pub mod git;
 pub mod link_metadata;
 pub mod live_emit;
 pub mod local_webui;
 pub mod lock;
 pub mod machine_grants;
+pub mod machine_sharing;
 pub mod mcp;
 pub mod mcpb;
 pub mod node;
@@ -41,6 +43,7 @@ pub mod ssh;
 pub mod tailscale;
 pub mod terminal;
 pub mod thread_runner;
+pub mod tunnel;
 pub mod update;
 pub mod vnc;
 
@@ -118,6 +121,8 @@ pub struct AppState {
     /// Live browser feeds keyed by thread id; entries carry the minted
     /// token browser-mcp posts back with plus the viewer broadcast.
     pub browser_feeds: browser_feed::Feeds,
+    pub tunnels: federation_tunnel::TunnelRegistry,
+    pub machine_sharing: machine_sharing::MachineSharing,
     pub local_webui: local_webui::LocalWebuiControl,
     pub speech: speech::SpeechService,
 }
@@ -230,6 +235,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(api::shared::router())
         .merge(api::setup::public_router())
         .merge(api::browser::feed_router())
+        .merge(api::federation::tunnel_router())
         .route_layer(RequestBodyLimitLayer::new(max_body));
 
     // Protected routes (require auth + role=user).
@@ -250,6 +256,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(api::setup::protected_router())
         .merge(api::speech::router())
         .merge(api::machines::router())
+        .merge(api::machine_sharing::router())
         .merge(api::federation::router())
         .merge(api::tailscale::router())
         .merge(api::local_webui::router())
