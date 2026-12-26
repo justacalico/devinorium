@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.143.0 - 2026-12-26
+#### Features
+- 简化机器配对与远程执行 - (ace8981) - HttpAnimations
+#### Bug Fixes
+- 移除多余测试导入 - (1f0b6b0) - HttpAnimations
+- 完善机器配对与状态显示 - (7be3865) - HttpAnimations
+
+- - -
+
 ## v0.142.1 - 2026-12-26
 #### Bug Fixes
 - 修复委托完成等待竞态 - (6239658) - HttpAnimations
