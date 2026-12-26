@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.140.1 - 2026-12-26
+#### Bug Fixes
+- 首条消息先持久化再准备工作区 - (87499b7) - HttpAnimations
+- 修正侧栏面板命名 - (a6573ba) - HttpAnimations
+
+- - -
+
 ## v0.140.0 - 2026-12-26
 #### Features
 - 调整侧栏状态筛选和分区 - (319a737) - HttpAnimations
