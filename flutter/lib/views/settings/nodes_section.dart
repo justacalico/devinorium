@@ -140,10 +140,15 @@ class _NodesSection extends StatelessWidget {
                         const Divider(height: 1),
                     itemBuilder: (context, index) {
                       final node = model.nodes[index];
+                      final details = [
+                        if (node.version.isNotEmpty) 'v${node.version}',
+                        if (!node.online && node.lastSeenAt.isNotEmpty)
+                          _lastSeen(node.lastSeenAt, l),
+                      ];
                       return ListTile(
                         key: Key('node_${node.id}'),
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.dns_outlined),
+                        leading: const Icon(Icons.computer_outlined),
                         title: Row(
                           children: [
                             Flexible(
@@ -164,54 +169,40 @@ class _NodesSection extends StatelessWidget {
                             ),
                           ],
                         ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Tooltip(
-                              message: node.baseUrl,
-                              child: Text(
-                                [
-                                  node.baseUrl,
-                                  if (node.transport.isNotEmpty) node.transport,
-                                  if (node.version.isNotEmpty)
-                                    'v${node.version}',
-                                  if (!node.online &&
-                                      node.lastSeenAt.isNotEmpty)
-                                    _lastSeen(node.lastSeenAt, l),
-                                ].join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                softWrap: false,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontFamily: 'monospace',
-                                ),
+                        subtitle:
+                            details.isEmpty && node.online && node.compatible
+                            ? null
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (details.isNotEmpty)
+                                    Text(
+                                      details.join(' · '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      softWrap: false,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  if (!node.online)
+                                    Text(
+                                      l.nodeOfflineHint,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    ),
+                                  if (!node.compatible)
+                                    Text(
+                                      l.nodeUpdateRecommended,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme.colorScheme.error,
+                                          ),
+                                    ),
+                                ],
                               ),
-                            ),
-                            if (node.healthDetail.isNotEmpty)
-                              Text(
-                                node.healthDetail,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: node.online
-                                      ? theme.colorScheme.onSurfaceVariant
-                                      : theme.colorScheme.error,
-                                ),
-                              ),
-                            if (!node.online)
-                              Text(
-                                l.nodeOfflineHint,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            if (!node.compatible)
-                              Text(
-                                l.nodeUpdateRecommended,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.error,
-                                ),
-                              ),
-                          ],
-                        ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [

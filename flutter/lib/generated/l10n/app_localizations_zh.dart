@@ -1747,7 +1747,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get federationNodesHint =>
-      '与此服务器配对的机器。在机器上创建的项目会在该机器上运行代理、文件、Git 和终端。';
+      '与此服务器配对的机器。在机器上创建的项目会使用它运行智能体，并处理文件、Git 和终端。';
 
   @override
   String get noNodesRegistered => '尚未配对任何机器';
@@ -2404,7 +2404,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get machineAlreadyPaired => '已配对';
 
   @override
-  String get advancedPairing => '高级手动配对';
+  String get advancedPairing => '手动配对';
 
   @override
   String get machineDiscoveryFailed => '机器发现失败。';
@@ -2768,10 +2768,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get machineSharingHint =>
-      '让另一台 Devinorium 服务器使用这台电脑运行代理。配对后，服务器无需直接访问这台电脑的网络。';
+      '让另一台 Devinorium 服务器使用这台电脑运行智能体。配对后，服务器无需直接访问这台电脑的网络。';
 
   @override
-  String get machineSharingEnable => '让这台电脑运行代理';
+  String get machineSharingEnable => '让这台电脑运行智能体';
 
   @override
   String get machineSharingStartup => '登录时自动启动机器共享';
@@ -2798,13 +2798,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get machinePairingShowCode => '显示配对码';
 
   @override
+  String get machineSharingReadyToPair => '等待配对';
+
+  @override
   String get stop => '停止';
 
   @override
   String get sshSetupTitle => '通过 SSH 设置';
 
   @override
-  String get sshSetupHint => '在你控制的 Linux 或 Mac 上安装或更新 Devinorium，然后在这里配对。';
+  String get sshSetupHint => '在你要使用的 Linux 或 Mac 上安装或更新 Devinorium，然后回到这里完成配对。';
 
   @override
   String get sshHost => '机器地址';

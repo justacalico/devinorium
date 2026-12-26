@@ -5,6 +5,16 @@ part of 'package:devinorium_frontend/state/app_state.dart';
 /// on that machine through the hub's `/api/node` protocol. There is no
 /// node switching — the app always talks to the hub.
 mixin NodeStore on AppStateBase {
+  String? get _pairingHubUrl {
+    final baseUrl = multiServerState.activeProfile?.baseUrl;
+    if (baseUrl == null) return null;
+    final host = Uri.tryParse(baseUrl)?.host.toLowerCase() ?? '';
+    if (host == 'localhost' || host == '127.0.0.1' || host == '::1') {
+      return null;
+    }
+    return baseUrl;
+  }
+
   @override
   List<FederationNode> _federationNodes = [];
   @override
@@ -103,7 +113,7 @@ mixin NodeStore on AppStateBase {
         url: url,
         code: code,
         name: name,
-        hubUrl: multiServerState.activeProfile?.baseUrl,
+        hubUrl: _pairingHubUrl,
       );
       await refreshFederationNodes();
       return null;
@@ -152,7 +162,7 @@ mixin NodeStore on AppStateBase {
         fingerprint: fingerprint,
         password: password,
         privateKey: privateKey,
-        hubUrl: multiServerState.activeProfile?.baseUrl,
+        hubUrl: _pairingHubUrl,
       );
       await refreshFederationNodes();
       return null;

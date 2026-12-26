@@ -1107,7 +1107,7 @@
   "@federationNodes": {
     "description": "Federation satellites section title in settings"
   },
-  "federationNodesHint": "Machines paired with this server. Projects created on a machine run their agents, files, git and terminals there.",
+  "federationNodesHint": "Machines paired with this server. Projects created on a machine use it for agents, files, Git, and terminals.",
   "@federationNodesHint": {
     "description": "Hint text under the nodes section title"
   },
@@ -1976,7 +1976,7 @@
   "@machineAlreadyPaired": {
     "description": "Label for a discovered machine that is already paired"
   },
-  "advancedPairing": "Advanced manual pairing",
+  "advancedPairing": "Manual pairing",
   "@advancedPairing": {
     "description": "Disclosure control for entering a machine address manually"
   },
@@ -2317,6 +2317,8 @@
   "@machinePairingNewCode": {},
   "machinePairingShowCode": "Show pairing code",
   "@machinePairingShowCode": {},
+  "machineSharingReadyToPair": "Ready to pair",
+  "@machineSharingReadyToPair": {},
   "stop": "Stop",
   "@stop": {},
   "sshSetupTitle": "Set up with SSH",

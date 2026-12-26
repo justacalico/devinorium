@@ -3281,7 +3281,7 @@ abstract class AppLocalizations {
   /// Hint text under the nodes section title
   ///
   /// In en, this message translates to:
-  /// **'Machines paired with this server. Projects created on a machine run their agents, files, git and terminals there.'**
+  /// **'Machines paired with this server. Projects created on a machine use it for agents, files, Git, and terminals.'**
   String get federationNodesHint;
 
   /// No machines paired yet.
@@ -4439,7 +4439,7 @@ abstract class AppLocalizations {
   /// Disclosure control for entering a machine address manually
   ///
   /// In en, this message translates to:
-  /// **'Advanced manual pairing'**
+  /// **'Manual pairing'**
   String get advancedPairing;
 
   /// Shown when local machine discovery cannot complete
@@ -5203,6 +5203,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show pairing code'**
   String get machinePairingShowCode;
+
+  /// No description provided for @machineSharingReadyToPair.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to pair'**
+  String get machineSharingReadyToPair;
 
   /// No description provided for @stop.
   ///

@@ -1831,7 +1831,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get federationNodesHint =>
-      'Machines paired with this server. Projects created on a machine run their agents, files, git and terminals there.';
+      'Machines paired with this server. Projects created on a machine use it for agents, files, Git, and terminals.';
 
   @override
   String get noNodesRegistered => 'No machines paired yet.';
@@ -2534,7 +2534,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get machineAlreadyPaired => 'Already paired';
 
   @override
-  String get advancedPairing => 'Advanced manual pairing';
+  String get advancedPairing => 'Manual pairing';
 
   @override
   String get machineDiscoveryFailed => 'Machine discovery failed.';
@@ -2947,6 +2947,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get machinePairingShowCode => 'Show pairing code';
+
+  @override
+  String get machineSharingReadyToPair => 'Ready to pair';
 
   @override
   String get stop => 'Stop';

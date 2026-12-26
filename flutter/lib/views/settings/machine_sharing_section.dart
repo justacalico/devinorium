@@ -112,7 +112,11 @@ class _MachineSharingSection extends StatelessWidget {
                 ],
                 const Spacer(),
                 Text(
-                  sharing.detail.isEmpty ? sharing.health : sharing.detail,
+                  !sharing.running
+                      ? l.off
+                      : sharing.paired
+                      ? l.machineAlreadyPaired
+                      : l.machineSharingReadyToPair,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
