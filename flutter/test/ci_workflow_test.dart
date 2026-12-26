@@ -130,6 +130,23 @@ void main() {
     expect(ps1, contains('devinorium-server-windows-arm64.exe'));
     expect(sh, contains('XDG_DATA_HOME/devinorium-server'));
     expect(sh, contains('.local/share/devinorium-server'));
+    expect(sh, contains(r'server_binary="$bin_dir/devinorium-server"'));
+    expect(sh, contains(r'legacy_binary="$bin_dir/devinorium"'));
+    expect(
+      sh,
+      contains(r'mv -f "$bin_dir/.devinorium-server.new" "$server_binary"'),
+    );
+    expect(sh, contains(r'ExecStart="$server_binary" --data-dir "$data_dir"'));
+    expect(sh, contains(r'nohup "$server_binary" --data-dir "$data_dir"'));
+    expect(sh, contains(r'legacy_backup="$data_dir/devinorium-server-legacy"'));
+    expect(sh, contains(r'mv -f "$legacy_binary" "$legacy_backup"'));
+    expect(sh, contains('run devinorium-server from a terminal'));
+    expect(
+      sh,
+      isNot(
+        contains(r'mv -f "$bin_dir/.devinorium.new" "$bin_dir/devinorium"'),
+      ),
+    );
     expect(sh, contains('legacy_data_dir'));
     expect(sh, contains('devinorium.db-wal'));
     expect(sh, contains('state_file.migrate-copy'));

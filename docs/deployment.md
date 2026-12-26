@@ -48,7 +48,7 @@ Settings are stored in `config.toml` and the SQLite database inside the data dir
 Run a manually installed binary with:
 
 ```sh
-devinorium --data-dir /var/lib/devinorium/data
+devinorium-server --data-dir /var/lib/devinorium/data
 ```
 
 ### Upgrading from env-based releases
@@ -255,7 +255,7 @@ Create the service user, install the binary, and write the unit:
 
 ```sh
 sudo useradd --system --create-home --shell /usr/sbin/nologin devinorium
-sudo install -m 755 target/release/devinorium /usr/bin/devinorium
+sudo install -m 755 target/release/devinorium /usr/bin/devinorium-server
 ```
 
 ```ini
@@ -271,7 +271,7 @@ User=devinorium
 Group=devinorium
 StateDirectory=devinorium devinorium/data
 WorkingDirectory=/var/lib/devinorium
-ExecStart=/usr/bin/devinorium --data-dir /var/lib/devinorium/data
+ExecStart=/usr/bin/devinorium-server --data-dir /var/lib/devinorium/data
 Restart=on-failure
 RestartSec=5
 
