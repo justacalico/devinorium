@@ -13,7 +13,6 @@ use crate::orchestration::types::{
     DelegateTaskArgs, TaskArgs, ThreadCreateBatchArgs, ThreadLaunchArgs, ThreadSendArgs,
     ThreadStopArgs, ThreadWaitArgs,
 };
-use crate::thread_runner::RunStatus;
 
 pub async fn thread_launch(
     ctx: &OrchestrationContext,
@@ -446,7 +445,7 @@ pub async fn delegate_task(
     let wait_requested = args.mode.as_deref().unwrap_or("async") == "wait";
     let mut task = crate::orchestration::read_service::task_json(ctx, row).await?;
     if wait_requested {
-        task["wait"] = wait_for_thread(ctx, &thread_id, args.timeout_ms).await?;
+        let wait = wait_for_thread(ctx, &thread_id, args.timeout_ms).await?;
         deliver_terminal_delegation_if_needed(ctx, &thread_id).await;
         task = crate::orchestration::read_service::task_status(
             ctx,
@@ -455,6 +454,7 @@ pub async fn delegate_task(
             },
         )
         .await?;
+        task["wait"] = wait;
     }
     let response = serde_json::json!({"task": task});
     if let Some(key) = key.as_deref() {
@@ -531,11 +531,11 @@ async fn wait_for_thread(
         ));
     }
     let timeout = timeout_ms(timeout);
-    let was_running = match ctx.state.thread_runner.get(thread_id).await {
-        Some(run) => *run.status.read().await == RunStatus::Running,
+    let had_unfinished_run = match ctx.state.thread_runner.get(thread_id).await {
+        Some(run) => !run.task_finished(),
         None => false,
     };
-    if was_running {
+    if had_unfinished_run {
         ctx.state
             .thread_runner
             .wait_finished(thread_id, std::time::Duration::from_millis(timeout))
@@ -548,7 +548,12 @@ async fn wait_for_thread(
         .and_then(|v| v.get("status"))
         .and_then(Value::as_str)
         .map(str::to_string);
-    let still_running = status.as_deref() == Some("running");
+    let run_unfinished = ctx
+        .state
+        .thread_runner
+        .get(thread_id)
+        .await
+        .is_some_and(|run| !run.task_finished());
     let messages = ctx
         .state
         .db
@@ -576,7 +581,7 @@ async fn wait_for_thread(
         serde_json::json!({
             "thread_id": thread_id,
             "status": final_status,
-            "timed_out": was_running && still_running,
+            "timed_out": run_unfinished,
             "run": run,
             "latest_result": latest_result,
             "latest_error": latest_error,

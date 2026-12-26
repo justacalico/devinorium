@@ -606,6 +606,7 @@ async fn launch_batch_send_read_delegate_and_stop_are_audited() {
     assert_eq!(status, StatusCode::OK, "{delegated}");
     let task_id = delegated["task"]["id"].as_str().unwrap();
     assert_eq!(delegated["task"]["status"], "completed");
+    assert_eq!(delegated["task"]["wait"]["timed_out"], false);
 
     let (status, task) = orchestrate(
         &app,
