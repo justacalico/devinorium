@@ -40,6 +40,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/federation/nodes", get(list_nodes))
         .route("/api/federation/discovered", get(list_discovered_nodes))
         .route("/api/federation/nodes/pair", post(pair_node))
+        .route("/api/federation/ssh/probe", post(probe_ssh_machine))
+        .route("/api/federation/nodes/pair-ssh", post(pair_ssh_machine))
         .route("/api/federation/nodes/:id", delete(remove_node))
         .route("/api/federation/nodes/:id/log", get(node_tunnel_log))
         .route("/api/federation/nodes/:id/repair", post(repair_node))
@@ -385,6 +387,14 @@ async fn pair_node(
     if !user.is_owner {
         return forbidden();
     }
+    pair_node_with(state, &user, req).await
+}
+
+async fn pair_node_with(
+    state: AppState,
+    user: &crate::db::UserRow,
+    req: PairNodeRequest,
+) -> Response {
     let Some(base_url) = clean_node_base_url(&req.url) else {
         return bad_request("invalid url");
     };
@@ -408,16 +418,16 @@ async fn pair_node(
             match crate::node_client::read_body_capped(&mut resp, 64 * 1024).await {
                 Ok(body) => match serde_json::from_slice::<crate::node::NodeInfo>(&body) {
                     Ok(i) => i,
-                    Err(_) => return bad_request("target is not a devinorium satellite"),
+                    Err(_) => return bad_request("target is not a devinorium machine"),
                 },
-                Err(_) => return bad_request("target is not a devinorium satellite"),
+                Err(_) => return bad_request("target is not a devinorium machine"),
             }
         }
-        Ok(_) => return bad_request("target is not a devinorium satellite"),
+        Ok(_) => return bad_request("target is not a devinorium machine"),
         Err(_) => return bad_gateway("node unreachable"),
     };
     if !info.satellite {
-        return bad_request("target is not running in satellite mode");
+        return bad_request("target is not running in machine sharing mode");
     }
     if !info.identity_key.is_empty()
         && !crate::node::verify_identity_signature(
@@ -537,6 +547,213 @@ async fn pair_node(
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct SshProbeRequest {
+    host: String,
+    #[serde(default = "default_ssh_port")]
+    port: u16,
+}
+
+fn default_ssh_port() -> u16 {
+    22
+}
+
+fn valid_ssh_host(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 253
+        && host.chars().all(|c| !c.is_control() && !c.is_whitespace())
+}
+
+async fn probe_ssh_machine(
+    State(_state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(req): Json<SshProbeRequest>,
+) -> Response {
+    if !user.is_owner {
+        return forbidden();
+    }
+    let host = req.host.trim();
+    if !valid_ssh_host(host) || req.port == 0 {
+        return bad_request("invalid ssh address");
+    }
+    match crate::ssh::probe_fingerprint(host, req.port).await {
+        Ok(fingerprint) => Json(serde_json::json!({
+            "host": host,
+            "port": req.port,
+            "fingerprint": fingerprint,
+        }))
+        .into_response(),
+        Err(_) => bad_gateway("could not reach the machine over ssh"),
+    }
+}
+
+fn loopback_base_url(url: &str) -> bool {
+    reqwest::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .is_some_and(|host| crate::config::is_loopback_host(&host))
+}
+
+fn hub_port(state: &AppState) -> Option<u16> {
+    state
+        .bound_addr
+        .get()
+        .map(|addr| addr.port())
+        .or(Some(state.config.port))
+        .filter(|port| *port != 0)
+}
+
+fn infer_hub_url_for_ssh(state: &AppState, host: &str, port: u16) -> Option<String> {
+    if crate::config::is_loopback_host(&state.config.host) {
+        return None;
+    }
+    let hub_port = hub_port(state)?;
+    for bind in ["0.0.0.0:0", "[::]:0"] {
+        let Ok(socket) = std::net::UdpSocket::bind(bind) else {
+            continue;
+        };
+        if socket.connect((host, port)).is_err() {
+            continue;
+        }
+        let Ok(local) = socket.local_addr() else {
+            continue;
+        };
+        let ip = local.ip();
+        if ip.is_unspecified() {
+            continue;
+        }
+        let hostpart = match ip {
+            std::net::IpAddr::V4(ip) => ip.to_string(),
+            std::net::IpAddr::V6(ip) => format!("[{ip}]"),
+        };
+        if let Some(url) = clean_node_base_url(&format!("http://{hostpart}:{hub_port}")) {
+            return Some(url);
+        }
+    }
+    None
+}
+
+fn ssh_pair_hub_url(
+    state: &AppState,
+    requested: Option<&str>,
+    host: &str,
+    port: u16,
+) -> Option<String> {
+    let requested = requested.and_then(clean_node_base_url);
+    let inferred = infer_hub_url_for_ssh(state, host, port);
+    match (requested, inferred) {
+        (Some(url), Some(inferred)) if loopback_base_url(&url) && !loopback_base_url(&inferred) => {
+            Some(inferred)
+        }
+        (Some(url), _) => Some(url),
+        (None, inferred) => inferred,
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct PairSshRequest {
+    host: String,
+    #[serde(default = "default_ssh_port")]
+    port: u16,
+    username: String,
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    private_key: String,
+    fingerprint: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    hub_url: Option<String>,
+}
+
+fn valid_ssh_username(username: &str) -> bool {
+    !username.is_empty()
+        && username.len() <= 64
+        && username
+            .chars()
+            .all(|c| !c.is_control() && !c.is_whitespace())
+}
+
+async fn pair_ssh_machine(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(req): Json<PairSshRequest>,
+) -> Response {
+    if !user.is_owner {
+        return forbidden();
+    }
+    let host = req.host.trim();
+    let username = req.username.trim();
+    if !valid_ssh_host(host) || req.port == 0 || !valid_ssh_username(username) {
+        return bad_request("invalid ssh address");
+    }
+    if req.password.is_empty() && req.private_key.trim().is_empty() {
+        return bad_request("password or private key is required");
+    }
+    if !req.fingerprint.starts_with("SHA256:") {
+        return bad_request("probe the machine before pairing");
+    }
+    if let Some(name) = req.name.as_deref() {
+        if name.chars().count() > MAX_NODE_NAME_LEN || name.chars().any(|c| c.is_control()) {
+            return bad_request("invalid name");
+        }
+    }
+
+    let prepared = match tokio::time::timeout(
+        std::time::Duration::from_secs(8 * 60),
+        crate::ssh_provision::prepare_machine(crate::ssh_provision::SshMachineAuth {
+            host,
+            port: req.port,
+            user: username,
+            password: &req.password,
+            key_pem: &req.private_key,
+            fingerprint: req.fingerprint.trim(),
+        }),
+    )
+    .await
+    {
+        Ok(Ok(prepared)) => prepared,
+        Ok(Err(e)) => return bad_gateway(format!("machine setup failed: {e}")),
+        Err(_) => return bad_gateway("machine setup timed out"),
+    };
+
+    let _ = state
+        .db
+        .audit(
+            Some(user.id),
+            "federation.provision_ssh",
+            &serde_json::json!({
+                "node_id": prepared.info.node_id,
+                "host": host,
+                "port": req.port,
+            }),
+            None,
+        )
+        .await;
+
+    let hub_url = ssh_pair_hub_url(&state, req.hub_url.as_deref(), host, req.port);
+    let node_id = prepared.info.node_id.clone();
+    let transport_base_url = prepared.base_url.clone();
+    let response = pair_node_with(
+        state.clone(),
+        &user,
+        PairNodeRequest {
+            url: prepared.base_url,
+            code: prepared.pairing_code,
+            name: req.name,
+            hub_url,
+        },
+    )
+    .await;
+    if response.status() == StatusCode::CREATED {
+        state
+            .ssh_transports
+            .insert(node_id, transport_base_url, prepared.transport);
+    }
+    response
+}
+
 #[derive(Debug, Serialize)]
 struct TunnelLogEntryOut {
     at: String,
@@ -629,6 +846,7 @@ async fn remove_node(
     }
     match state.db.delete_federation_node(&id).await {
         Ok(true) => {
+            state.ssh_transports.remove(&id);
             let _ = state
                 .db
                 .audit(

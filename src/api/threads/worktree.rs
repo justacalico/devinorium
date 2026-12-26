@@ -27,6 +27,39 @@ impl Target {
     }
 }
 
+async fn target_for_execution(
+    state: &AppState,
+    execution: &crate::thread_machines::ExecutionProject,
+) -> anyhow::Result<Target> {
+    match &execution.node {
+        Some(node) => {
+            let Some(client) = NodeClient::for_node(state, node) else {
+                anyhow::bail!("node has no pairing credential");
+            };
+            Ok(Target {
+                git: GitBackend::Remote(RemoteGit::new(client.clone())),
+                node: Some(client),
+            })
+        }
+        None => Ok(Target {
+            git: GitBackend::Local(state.git.clone()),
+            node: None,
+        }),
+    }
+}
+
+async fn target_for_thread_execution(
+    state: &AppState,
+    user_id: i64,
+    thread: &ThreadRow,
+    project: &ProjectRow,
+) -> anyhow::Result<(Target, PathBuf)> {
+    let execution =
+        crate::thread_machines::execution_project(state, user_id, thread, project).await?;
+    let path = execution.path.clone();
+    Ok((target_for_execution(state, &execution).await?, path))
+}
+
 /// Resolve the backend pair for a project. `Ok(None)` keeps the caller on
 /// the local service.
 async fn target_for(state: &AppState, project: &ProjectRow) -> anyhow::Result<Target> {
@@ -176,17 +209,13 @@ pub(crate) async fn ensure_thread_worktree(
     user: &UserRow,
     thread: &mut ThreadRow,
 ) -> anyhow::Result<bool> {
-    let desired = match thread.project_id {
-        Some(pid) => match state.db.get_project(pid, user.id).await? {
-            Some(p) => env_mode_for_project(state, &p).await,
-            None => "local".into(),
-        },
-        None => "local".into(),
-    };
-    if desired == "local" {
+    if thread.project_id.is_none() {
         let changed = thread.env_mode != "local";
         persist_env_mode(state, user, thread, "local").await;
         return Ok(changed);
+    }
+    if thread.env_mode == "local" {
+        return Ok(false);
     }
     persist_env_mode(state, user, thread, "worktree").await;
     if let Some(path) = &thread.worktree_path {
@@ -227,8 +256,8 @@ pub(crate) async fn ensure_thread_worktree(
             return Ok(true);
         }
     };
-    let target = target_for(state, &project).await?;
-    let project_path = std::path::PathBuf::from(&project.path);
+    let (target, project_path) =
+        target_for_thread_execution(state, user.id, thread, &project).await?;
 
     let status = match target.git.repo_status(&project_path, true).await {
         Ok(s) if s.is_repo => s,
@@ -348,8 +377,10 @@ pub(crate) async fn snapshot_worktree_paths(
         .get_project(project_id, thread.user_id)
         .await
         .ok()??;
-    let target = target_for(state, &project).await.ok()?;
-    let project_path = PathBuf::from(&project.path);
+    let (target, project_path) =
+        target_for_thread_execution(state, thread.user_id, thread, &project)
+            .await
+            .ok()?;
     target
         .git
         .worktrees(&project_path, true)
@@ -399,8 +430,8 @@ pub(crate) async fn sync_agent_created_worktree(
         Some(p) => p,
         None => return Ok(false),
     };
-    let target = target_for(state, &project).await?;
-    let project_path = PathBuf::from(&project.path);
+    let (target, project_path) =
+        target_for_thread_execution(state, user.id, thread, &project).await?;
 
     let worktrees = match target.git.worktrees(&project_path, true).await {
         Ok(wts) => wts,
@@ -519,8 +550,8 @@ pub(crate) async fn cleanup_thread_worktree(
         None => None,
     };
     let target = match &project {
-        Some(p) => match target_for(state, p).await {
-            Ok(t) => t,
+        Some(p) => match target_for_thread_execution(state, thread.user_id, thread, p).await {
+            Ok((t, _)) => t,
             Err(e) => {
                 tracing::warn!(error = %e, thread_id = %thread.id, "worktree cleanup: node unreachable");
                 return;

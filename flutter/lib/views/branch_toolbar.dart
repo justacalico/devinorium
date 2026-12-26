@@ -17,6 +17,10 @@ typedef _BranchToolbarModel = ({
   String? threadId,
   bool sending,
   Thread? thread,
+  bool conversationStarted,
+  Project? project,
+  List<FederationNode> machines,
+  String selfMachineName,
   GitRepoInfo? repo,
   List<GitBranch>? branches,
   List<GitWorktree>? worktrees,
@@ -37,20 +41,9 @@ class BranchToolbar extends StatefulWidget {
 class _BranchToolbarState extends State<BranchToolbar> {
   bool _pulling = false;
   bool _pushing = false;
+  bool _machineBusy = false;
 
-  int? _lastProjectId;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final state = context.read<AppState>();
-    final store = context.read<ThreadStore?>();
-    final projectId = store?.projectId ?? state.activeProjectId;
-    if (projectId != null && projectId != _lastProjectId) {
-      _lastProjectId = projectId;
-      unawaited(state.loadGitBranchData(projectId));
-    }
-  }
+  String? _loadedGitTarget;
 
   @override
   Widget build(BuildContext context) {
@@ -64,17 +57,37 @@ class _BranchToolbarState extends State<BranchToolbar> {
         final store = scopedThreadStore;
         final projectId = store?.projectId ?? s.activeProjectId;
         final threadId = store?.threadId ?? s.activeThreadId;
-        final thread = store == null
-            ? s.activeThreadDetail?.thread
-            : store.displayDetail?.thread;
-        final repo = projectId != null ? s.gitRepoInfo(projectId) : null;
-        final branches = projectId != null ? s.gitBranches(projectId) : null;
-        final worktrees = projectId != null ? s.gitWorktrees(projectId) : null;
+        final detail = store == null
+            ? s.activeThreadDetail
+            : store.displayDetail;
+        final thread = detail?.thread;
+        final repo = projectId != null
+            ? s.gitRepoInfo(projectId, threadId: threadId)
+            : null;
+        final branches = projectId != null
+            ? s.gitBranches(projectId, threadId: threadId)
+            : null;
+        final worktrees = projectId != null
+            ? s.gitWorktrees(projectId, threadId: threadId)
+            : null;
+        Project? project;
+        for (final candidate in s.projects) {
+          if (candidate.id == projectId) {
+            project = candidate;
+            break;
+          }
+        }
         return (
           projectId: projectId,
           threadId: threadId,
           sending: store?.sending ?? s.sending,
           thread: thread,
+          conversationStarted:
+              (detail?.messages.isNotEmpty ?? false) ||
+              (detail?.totalMessages ?? 0) > 0,
+          project: project,
+          machines: s.federationNodes,
+          selfMachineName: s.federationSelfName,
           repo: repo,
           branches: branches,
           worktrees: worktrees,
@@ -84,6 +97,16 @@ class _BranchToolbarState extends State<BranchToolbar> {
       builder: (context, model, _) {
         final projectId = model.projectId;
         final threadId = model.threadId;
+        if (projectId != null) {
+          final gitTarget = '$projectId:${threadId ?? ''}';
+          if (gitTarget != _loadedGitTarget) {
+            _loadedGitTarget = gitTarget;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              unawaited(state.loadGitBranchData(projectId, threadId: threadId));
+            });
+          }
+        }
         if (projectId == null || threadId == null || threadId.isEmpty) {
           return const SizedBox.shrink();
         }
@@ -138,6 +161,20 @@ class _BranchToolbarState extends State<BranchToolbar> {
                     l: l,
                   ),
                 ),
+                const SizedBox(width: 6),
+                _buildMachineButton(
+                  store: scopedThreadStore,
+                  thread: thread,
+                  conversationStarted: model.conversationStarted,
+                  project: model.project,
+                  machines: model.machines,
+                  selfMachineName: model.selfMachineName,
+                  sending: model.sending,
+                  busy: _machineBusy,
+                  compact: compact,
+                  theme: theme,
+                  l: l,
+                ),
                 if (repo.behind > 0) ...[
                   const SizedBox(width: 2),
                   _HeaderAction(
@@ -145,7 +182,7 @@ class _BranchToolbarState extends State<BranchToolbar> {
                     tooltip: l.pull,
                     loading: _pulling,
                     onPressed: isOnMainWorktree && !model.sending
-                        ? () => _pull(state, projectId)
+                        ? () => _pull(state, projectId, thread?.id)
                         : null,
                   ),
                 ],
@@ -156,7 +193,7 @@ class _BranchToolbarState extends State<BranchToolbar> {
                     tooltip: l.push,
                     loading: _pushing,
                     onPressed: isOnMainWorktree && !model.sending
-                        ? () => _push(state, projectId)
+                        ? () => _push(state, projectId, thread?.id)
                         : null,
                   ),
                 ],
@@ -180,6 +217,85 @@ class _BranchToolbarState extends State<BranchToolbar> {
       if (w.path == path) return w;
     }
     return null;
+  }
+
+  Widget _buildMachineButton({
+    required ThreadStore? store,
+    required Thread? thread,
+    required bool conversationStarted,
+    required Project? project,
+    required List<FederationNode> machines,
+    required String selfMachineName,
+    required bool sending,
+    required bool busy,
+    required bool compact,
+    required ThemeData theme,
+    required AppLocalizations l,
+  }) {
+    if (thread == null) return const SizedBox.shrink();
+    final projectMachine = project?.nodeId ?? 'local';
+    final selected = thread.nodeId ?? projectMachine;
+    final started =
+        conversationStarted ||
+        (thread.devinSessionId != null && thread.devinSessionId!.isNotEmpty);
+    final enabled = store != null && !sending && !started && !busy;
+
+    String machineName(String id) {
+      if (id == 'local') {
+        return selfMachineName.isEmpty ? l.thisComputer : selfMachineName;
+      }
+      for (final machine in machines) {
+        if (machine.id == id) return machine.name;
+      }
+      return l.machineOffline;
+    }
+
+    return Tooltip(
+      message: started ? l.threadMachineLocked : l.threadMachine,
+      child: PopupMenuButton<String>(
+        key: const Key('thread_machine_menu'),
+        enabled: enabled,
+        tooltip: '',
+        offset: const Offset(0, -4),
+        onSelected: (value) {
+          final activeStore = store;
+          if (activeStore == null) return;
+          final nodeId = value == projectMachine ? null : value;
+          unawaited(_selectMachine(activeStore, nodeId));
+        },
+        itemBuilder: (context) => [
+          CheckedPopupMenuItem(
+            value: 'local',
+            checked: selected == 'local',
+            child: _MachineMenuLabel(
+              name: selfMachineName.isEmpty ? l.thisComputer : selfMachineName,
+              online: true,
+              theme: theme,
+            ),
+          ),
+          for (final machine in machines)
+            CheckedPopupMenuItem(
+              key: Key('thread_machine_${machine.id}'),
+              value: machine.id,
+              checked: selected == machine.id,
+              enabled: machine.online,
+              child: _MachineMenuLabel(
+                name: machine.name,
+                online: machine.online,
+                theme: theme,
+              ),
+            ),
+        ],
+        child: _ToolbarButton(
+          icon: Icons.computer_outlined,
+          label: machineName(selected),
+          compact: compact,
+          foreground: theme.colorScheme.onSurfaceVariant,
+          theme: theme,
+          busy: busy,
+        ),
+      ),
+    );
   }
 
   Widget _buildBranchButton({
@@ -296,6 +412,20 @@ class _BranchToolbarState extends State<BranchToolbar> {
     return items;
   }
 
+  Future<void> _selectMachine(ThreadStore store, String? nodeId) async {
+    if (_machineBusy) return;
+    setState(() => _machineBusy = true);
+    try {
+      final state = context.read<AppState>();
+      await store.setMachine(nodeId);
+      if (!mounted) return;
+      await state.loadGitBranchData(store.projectId, threadId: store.threadId);
+      await state.ensureModelsFor(state.selectedProvider, threadStore: store);
+    } finally {
+      if (mounted) setState(() => _machineBusy = false);
+    }
+  }
+
   Future<void> _onBranchMenuSelected(
     AppState state,
     int projectId,
@@ -321,9 +451,10 @@ class _BranchToolbarState extends State<BranchToolbar> {
       projectId,
       branch.name,
       track: branch.isRemote,
+      threadId: threadId,
     );
     if (!ok) return;
-    final repo = state.gitRepoInfo(projectId);
+    final repo = state.gitRepoInfo(projectId, threadId: threadId);
     final current = repo?.branch ?? branch.name;
     if (current.isNotEmpty) {
       await state.setThreadGit(threadId, branch: current);
@@ -361,12 +492,16 @@ class _BranchToolbarState extends State<BranchToolbar> {
                 name.trim(),
                 base: base?.trim(),
                 switchBranch: switchBranch,
+                threadId: threadId,
               );
               if (!dialogContext.mounted) return;
               if (ok) {
                 Navigator.of(dialogContext).pop();
                 if (switchBranch) {
-                  final currentRepo = state.gitRepoInfo(projectId);
+                  final currentRepo = state.gitRepoInfo(
+                    projectId,
+                    threadId: threadId,
+                  );
                   final current = currentRepo?.branch ?? name;
                   if (current.isNotEmpty) {
                     await state.setThreadGit(threadId, branch: current);
@@ -481,19 +616,19 @@ class _BranchToolbarState extends State<BranchToolbar> {
     );
   }
 
-  Future<void> _pull(AppState state, int projectId) async {
+  Future<void> _pull(AppState state, int projectId, String? threadId) async {
     setState(() => _pulling = true);
     try {
-      await state.gitPull(projectId);
+      await state.gitPull(projectId, threadId: threadId);
     } finally {
       if (mounted) setState(() => _pulling = false);
     }
   }
 
-  Future<void> _push(AppState state, int projectId) async {
+  Future<void> _push(AppState state, int projectId, String? threadId) async {
     setState(() => _pushing = true);
     try {
-      await state.gitPush(projectId);
+      await state.gitPush(projectId, threadId: threadId);
     } finally {
       if (mounted) setState(() => _pushing = false);
     }
@@ -506,6 +641,7 @@ class _ToolbarButton extends StatelessWidget {
   final bool compact;
   final Color? foreground;
   final ThemeData theme;
+  final bool busy;
 
   const _ToolbarButton({
     required this.icon,
@@ -513,6 +649,7 @@ class _ToolbarButton extends StatelessWidget {
     required this.compact,
     required this.foreground,
     required this.theme,
+    this.busy = false,
   });
 
   @override
@@ -522,7 +659,17 @@ class _ToolbarButton extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: foreground?.withValues(alpha: 0.85)),
+          if (busy)
+            SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: foreground?.withValues(alpha: 0.85),
+              ),
+            )
+          else
+            Icon(icon, size: 14, color: foreground?.withValues(alpha: 0.85)),
           if (!compact) ...[
             const SizedBox(width: 4),
             Flexible(

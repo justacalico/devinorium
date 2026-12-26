@@ -105,6 +105,7 @@ async fn make_app(bootstrap_user: &str, bootstrap_pw: &str) -> (AppState, db::Db
         ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
+        ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
         local_webui: devinorium::local_webui::LocalWebuiControl::default(),
     };

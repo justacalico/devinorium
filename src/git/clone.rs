@@ -498,7 +498,7 @@ fn decode_and_validate_segment(s: &str) -> Result<String, CloneError> {
 /// The token is read from the operator's `glab`/`gh` config, so only the
 /// owner may borrow that identity; everyone else clones anonymously. Non-HTTPS
 /// remotes get no header.
-async fn clone_auth(
+pub(crate) async fn clone_auth(
     git_remote: &GitRemoteService,
     user_id: i64,
     is_owner: bool,

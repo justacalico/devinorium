@@ -1,4 +1,4 @@
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, Router};
 use axum::Json;
@@ -150,11 +150,50 @@ async fn instance_out(
     state: &AppState,
     row: &ProviderInstanceRow,
 ) -> anyhow::Result<ProviderInstanceOut> {
+    instance_out_on_machine(state, row, None).await
+}
+
+fn probe_error(message: String) -> ProviderStatus {
+    ProviderStatus {
+        installed: false,
+        version: None,
+        status: "error",
+        message: Some(message),
+    }
+}
+
+async fn remote_instance_status(
+    state: &AppState,
+    client: &crate::node_client::NodeClient,
+    instance: &ProviderInstance,
+) -> ProviderStatus {
+    if instance.has_sensitive_env() {
+        return probe_error("instances with sensitive environment are hub-only".into());
+    }
+    if instance.command_path.trim().is_empty() {
+        return ProviderStatus::ready();
+    }
+    let launch = ProviderLaunch::from_instance(instance, state.config.default_model.clone());
+    let wire = crate::node::wire_provider(&launch);
+    match client.provider_probe(&wire).await {
+        Ok(status) => status,
+        Err(e) => probe_error(e.to_string()),
+    }
+}
+
+async fn instance_out_on_machine(
+    state: &AppState,
+    row: &ProviderInstanceRow,
+    machine: Option<&crate::node_client::NodeClient>,
+) -> anyhow::Result<ProviderInstanceOut> {
     let parsed = ProviderInstance::from_row(row);
     let (status, custom_models, capabilities, command_args, environment, config) = match parsed {
         Ok(instance) => {
             let status = if instance.enabled {
-                state.provider_status.status_for_instance(&instance).await
+                match machine {
+                    Some(client) => remote_instance_status(state, client, &instance).await,
+                    None => state.provider_status.status_for_instance(&instance).await,
+                }
             } else {
                 ProviderStatus {
                     installed: false,
@@ -378,7 +417,39 @@ async fn list_drivers() -> Json<Vec<drivers::ProviderDriverInfo>> {
     Json(drivers::available_drivers())
 }
 
-async fn list_instances(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Response {
+#[derive(Debug, Deserialize)]
+pub struct ListInstancesQuery {
+    #[serde(default)]
+    pub node_id: Option<String>,
+}
+
+async fn list_instances(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Query(query): Query<ListInstancesQuery>,
+) -> Response {
+    let machine = match query
+        .node_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+    {
+        Some(node_id) => {
+            if !user.is_owner {
+                return forbidden();
+            }
+            let node = match state.db.get_federation_node(node_id).await {
+                Ok(Some(node)) => node,
+                Ok(None) => return bad_request("invalid node_id"),
+                Err(e) => return map_err_internal(e).into_response(),
+            };
+            match crate::node_client::NodeClient::for_node_short(&state, &node) {
+                Some(client) => Some(client),
+                None => return bad_request("invalid node_id"),
+            }
+        }
+        None => None,
+    };
     let rows = match state.db.list_provider_instances().await {
         Ok(rows) => rows,
         Err(e) => return map_err_internal(e).into_response(),
@@ -388,7 +459,11 @@ async fn list_instances(State(state): State<AppState>, CurrentUser(user): Curren
         if !user.is_owner && !row.enabled {
             continue;
         }
-        match instance_out(&state, &row).await {
+        let result = match &machine {
+            Some(client) => instance_out_on_machine(&state, &row, Some(client)).await,
+            None => instance_out(&state, &row).await,
+        };
+        match result {
             Ok(instance) => out.push(instance),
             Err(e) => return map_err_internal(e).into_response(),
         }

@@ -655,12 +655,10 @@ class _CreateProjectDialogState extends State<_CreateProjectDialog> {
                   ?.name;
         final root = model.projectRoot;
         final destination = nodeName != null
-            ? l.createProjectDestinationNode(nodeName, name)
+            ? l.createProjectDestinationNode(name, nodeName)
             : (root == null || root.isEmpty)
             ? null
-            : name.isEmpty
-            ? root
-            : '$root/$name';
+            : l.createProjectDestination(name.isEmpty ? root : '$root/$name');
 
         return Stack(
           children: [
@@ -704,7 +702,7 @@ class _CreateProjectDialogState extends State<_CreateProjectDialog> {
                         if (destination != null) ...[
                           const SizedBox(height: 8),
                           Text(
-                            l.createProjectDestination(destination),
+                            destination,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
@@ -1523,25 +1521,11 @@ class _NodeTargetPicker extends StatelessWidget {
           DropdownMenuItem<String?>(value: null, child: Text(l.thisServer)),
           for (final n in nodes)
             DropdownMenuItem<String?>(
-              // Offline nodes cannot be targeted: every call would fail
-              // with "node unreachable" anyway.
               enabled: n.online,
               value: n.id,
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(n.name, overflow: TextOverflow.ellipsis),
-                  ),
-                  if (!n.online) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      l.nodeOffline,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ],
-                ],
+              child: Text(
+                n.online ? n.name : '${n.name} · ${l.nodeOffline}',
+                overflow: TextOverflow.ellipsis,
               ),
             ),
         ],

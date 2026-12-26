@@ -148,6 +148,7 @@ async fn make_app() -> (Router, db::Db, MachineGrants) {
         ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
+        ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
         local_webui: devinorium::local_webui::LocalWebuiControl::default(),
     };
@@ -1120,6 +1121,30 @@ impl russh::server::Handler for FakeSshHandler {
         Ok(())
     }
 
+    async fn channel_open_direct_tcpip(
+        &mut self,
+        channel: russh::Channel<russh::server::Msg>,
+        host_to_connect: &str,
+        port_to_connect: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: russh::server::ChannelOpenHandle,
+        _session: &mut russh::server::Session,
+    ) -> Result<(), Self::Error> {
+        reply.accept().await;
+        let host = host_to_connect.to_string();
+        tokio::spawn(async move {
+            let Ok(mut target) =
+                tokio::net::TcpStream::connect((host.as_str(), port_to_connect as u16)).await
+            else {
+                return;
+            };
+            let mut ssh_stream = channel.into_stream();
+            let _ = tokio::io::copy_bidirectional(&mut target, &mut ssh_stream).await;
+        });
+        Ok(())
+    }
+
     async fn auth_password(
         &mut self,
         user: &str,
@@ -1203,6 +1228,42 @@ impl FakeSsh {
             auth_attempts,
         }
     }
+}
+
+#[tokio::test]
+async fn ssh_local_forward_reaches_loopback_service() {
+    let ssh = FakeSsh::start().await;
+    let service = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let service_port = service.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut socket, _) = service.accept().await.unwrap();
+        let mut buf = [0_u8; 4];
+        socket.read_exact(&mut buf).await.unwrap();
+        assert_eq!(&buf, b"ping");
+        socket.write_all(b"pong").await.unwrap();
+    });
+
+    let fingerprint = devinorium::ssh::probe_fingerprint("127.0.0.1", ssh.port)
+        .await
+        .unwrap();
+    let session = devinorium::ssh::SshSession::connect(
+        "127.0.0.1",
+        ssh.port,
+        "agent",
+        "hunter2",
+        "",
+        &fingerprint,
+    )
+    .await
+    .unwrap();
+    let forward = session.local_forward(service_port).unwrap();
+    let mut stream = TcpStream::connect(("127.0.0.1", forward.local_port()))
+        .await
+        .unwrap();
+    stream.write_all(b"ping").await.unwrap();
+    let mut buf = [0_u8; 4];
+    stream.read_exact(&mut buf).await.unwrap();
+    assert_eq!(&buf, b"pong");
 }
 
 #[tokio::test]

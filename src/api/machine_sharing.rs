@@ -12,6 +12,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/machine-sharing", get(status).post(set_enabled))
         .route("/api/machine-sharing/repair", post(repair))
+        .route("/api/machine-sharing/pairing-code", post(pairing_code))
         .route(
             "/api/machine-sharing/startup",
             get(startup_status).post(set_startup),
@@ -64,6 +65,36 @@ async fn set_enabled(
             )
                 .into_response()
         }
+    }
+}
+
+async fn pairing_code(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Response {
+    if !user.is_owner {
+        return forbidden();
+    }
+    if !state.machine_sharing.status().await.running {
+        if let Err(e) = state.machine_sharing.enable(&state.config).await {
+            return (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                Json(crate::api::ApiError::new(format!(
+                    "machine sharing failed: {e}"
+                ))),
+            )
+                .into_response();
+        }
+        if let Err(e) = state.db.set_machine_sharing_enabled(true).await {
+            return map_err_internal(e).into_response();
+        }
+    }
+    match state.machine_sharing.reissue_pairing_code().await {
+        Ok(_) => Json(state.machine_sharing.status().await).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            Json(crate::api::ApiError::new(format!(
+                "could not issue a pairing code: {e}"
+            ))),
+        )
+            .into_response(),
     }
 }
 

@@ -80,3 +80,30 @@ class _HeaderAction extends StatelessWidget {
     );
   }
 }
+
+class _MachineMenuLabel extends StatelessWidget {
+  const _MachineMenuLabel({
+    required this.name,
+    required this.online,
+    required this.theme,
+  });
+
+  final String name;
+  final bool online;
+  final ThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(
+          Icons.circle,
+          size: 8,
+          color: online ? Colors.green : theme.colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 8),
+        Expanded(child: Text(name, overflow: TextOverflow.ellipsis)),
+      ],
+    );
+  }
+}

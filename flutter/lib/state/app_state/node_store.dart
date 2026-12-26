@@ -5,6 +5,16 @@ part of 'package:devinorium_frontend/state/app_state.dart';
 /// on that machine through the hub's `/api/node` protocol. There is no
 /// node switching — the app always talks to the hub.
 mixin NodeStore on AppStateBase {
+  String? get _pairingHubUrl {
+    final baseUrl = multiServerState.activeProfile?.baseUrl;
+    if (baseUrl == null) return null;
+    final host = Uri.tryParse(baseUrl)?.host.toLowerCase() ?? '';
+    if (host == 'localhost' || host == '127.0.0.1' || host == '::1') {
+      return null;
+    }
+    return baseUrl;
+  }
+
   @override
   List<FederationNode> _federationNodes = [];
   @override
@@ -103,7 +113,7 @@ mixin NodeStore on AppStateBase {
         url: url,
         code: code,
         name: name,
-        hubUrl: multiServerState.activeProfile?.baseUrl,
+        hubUrl: _pairingHubUrl,
       );
       await refreshFederationNodes();
       return null;
@@ -120,6 +130,46 @@ mixin NodeStore on AppStateBase {
       return await hubApi.federationNodeLog(nodeId);
     } on ApiException catch (e) {
       throw StateError(e.message);
+    }
+  }
+
+  @override
+  Future<String> sshMachineFingerprint({
+    required String host,
+    int port = 22,
+  }) async {
+    try {
+      return await hubApi.probeSshMachine(host: host, port: port);
+    } on ApiException catch (e) {
+      throw StateError(e.message);
+    }
+  }
+
+  @override
+  Future<String?> pairSshFederationNode({
+    required String host,
+    required int port,
+    required String username,
+    required String fingerprint,
+    String password = '',
+    String privateKey = '',
+  }) async {
+    try {
+      await hubApi.pairSshFederationNode(
+        host: host,
+        port: port,
+        username: username,
+        fingerprint: fingerprint,
+        password: password,
+        privateKey: privateKey,
+        hubUrl: _pairingHubUrl,
+      );
+      await refreshFederationNodes();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (e) {
+      return '$e';
     }
   }
 
@@ -155,6 +205,9 @@ mixin NodeStore on AppStateBase {
   /// Used for node-scoped calls like listing models on that machine.
   @override
   String? get _activeProjectNodeId {
+    final threadNode = _activeStore?.displayDetail?.thread.nodeId;
+    if (threadNode == 'local') return null;
+    if (threadNode != null && threadNode.isNotEmpty) return threadNode;
     final id = _activeProjectId;
     if (id == null) return null;
     for (final p in _projects) {

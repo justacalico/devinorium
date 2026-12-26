@@ -12,9 +12,7 @@ mixin MachineSharingStore on AppStateBase {
   ApiService? get _machineSharingApi {
     final local = multiServerState.apiById(MultiServerState.localProfileId);
     if (local != null) return local;
-    final active = multiServerState.activeProfile;
-    if (active?.isLocal == true) return multiServerState.activeApi;
-    return null;
+    return multiServerState.activeApi ?? api;
   }
 
   @override
@@ -53,35 +51,26 @@ mixin MachineSharingStore on AppStateBase {
     _machineSharingBusy = true;
     notifyListeners();
     try {
-      final status = await service.setMachineSharing(enabled);
-      _machineSharing = status;
-      String? error;
+      final sharing = await service.setMachineSharing(enabled);
+      _machineSharing = sharing;
+      final hub = multiServerState.activeApi;
+      final hubProfile = multiServerState.activeProfile;
       if (enabled &&
-          status.url.isNotEmpty &&
-          status.pairingCode.isNotEmpty &&
-          _user?.isOwner == true) {
+          sharing.running &&
+          sharing.pairingCode.isNotEmpty &&
+          hub != null &&
+          !identical(service, hub) &&
+          hubProfile != null &&
+          hubProfile.id != MultiServerState.localProfileId &&
+          !_federationNodes.any((node) => node.id == sharing.nodeId)) {
+        await hub.pairFederationNode(
+          url: sharing.url,
+          code: sharing.pairingCode,
+          hubUrl: hubProfile.baseUrl,
+        );
         await refreshFederationNodes();
-        final alreadyPaired =
-            status.nodeId.isNotEmpty &&
-            federationNodes.any((node) => node.id == status.nodeId);
-        final profile = multiServerState.activeProfile;
-        try {
-          if (!alreadyPaired) {
-            await hubApi.pairFederationNode(
-              url: status.url,
-              code: status.pairingCode,
-              hubUrl: profile?.baseUrl,
-            );
-            await refreshFederationNodes();
-          }
-          _machineSharing = await service.machineSharing();
-        } on ApiException catch (e) {
-          error = e.message;
-        } catch (e) {
-          error = '$e';
-        }
       }
-      return error;
+      return null;
     } on ApiException catch (e) {
       return e.message;
     } catch (e) {
@@ -89,6 +78,21 @@ mixin MachineSharingStore on AppStateBase {
     } finally {
       _machineSharingBusy = false;
       notifyListeners();
+    }
+  }
+
+  @override
+  Future<String?> issueMachinePairingCode() async {
+    final service = _machineSharingApi;
+    if (service == null) return 'Machine sharing is unavailable';
+    try {
+      _machineSharing = await service.issueMachinePairingCode();
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (e) {
+      return '$e';
     }
   }
 

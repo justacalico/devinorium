@@ -245,6 +245,9 @@ class AppState extends AppStateBase
     List<GitReference> gitReferences = const [],
     List<MachineReference> machineReferences = const [],
     List<Machine> machines = const [],
+    List<FederationNode> federationNodes = const [],
+    String federationSelfName = '',
+    bool federationSupported = false,
     List<McpServerConfig> mcpServers = const [],
     List<Skill> skills = const [],
     String? selectedModel,
@@ -294,6 +297,9 @@ class AppState extends AppStateBase
     _loadingGitConnections = loadingGitConnections;
     _tailscaleInfo = tailscaleInfo;
     _machines = List.of(machines);
+    _federationNodes = List.of(federationNodes);
+    _federationSelfName = federationSelfName;
+    _federationSupported = federationSupported;
     _mcpServers = List.of(mcpServers);
     _skills = List.of(skills);
     _cloneRoot = cloneRoot;
@@ -301,7 +307,9 @@ class AppState extends AppStateBase
     _projectRoot = projectRoot;
     _cloningRepo = cloningRepo;
     _cloneRepoResult = cloneRepoResult;
-    _gitRepoInfo.addAll(gitRepoInfo);
+    for (final entry in gitRepoInfo.entries) {
+      _gitRepoInfo['${entry.key}'] = entry.value;
+    }
     _linkedMergeRequest = linkedMergeRequest;
     _user = user;
     _users = users;

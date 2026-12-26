@@ -38,6 +38,8 @@ dependencies:
   nocterm: 0.9.0
   diacritic: ^0.1.6
   record: ^7.2.0
+  qr_flutter: ^4.1.0
+  mobile_scanner: 7.5.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

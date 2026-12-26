@@ -1747,7 +1747,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get federationNodesHint =>
-      '与此服务器配对的机器。在机器上创建的项目会在该机器上运行代理、文件、Git 和终端。';
+      '与此服务器配对的机器。在机器上创建的项目会使用它运行智能体，并处理文件、Git 和终端。';
 
   @override
   String get noNodesRegistered => '尚未配对任何机器';
@@ -2365,8 +2365,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pairNodeTitle => '配对机器';
 
   @override
-  String get pairNodeHint =>
-      '选择附近发现的机器，然后输入机器上显示的 6 位配对码。较长的备用配对码也可以使用。网络外的机器可以使用手动配对。';
+  String get pairNodeHint => '选择附近发现的机器，然后输入机器上显示的配对码。';
 
   @override
   String get nodeUrl => '机器地址';
@@ -2387,6 +2386,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get machinesNearby => '附近的机器';
 
   @override
+  String get scanPairingQrCode => '扫描配对二维码';
+
+  @override
+  String get invalidPairingQrCode => '此二维码不是 Devinorium 配对码';
+
+  @override
+  String get pairingCameraUnavailable => '相机不可用。请检查相机权限，然后重试。';
+
+  @override
   String get scanningMachines => '正在查找机器...';
 
   @override
@@ -2396,7 +2404,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get machineAlreadyPaired => '已配对';
 
   @override
-  String get advancedPairing => '高级手动配对';
+  String get advancedPairing => '手动配对';
 
   @override
   String get machineDiscoveryFailed => '机器发现失败。';
@@ -2759,10 +2767,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get machineSharingTitle => '这台电脑';
 
   @override
-  String get machineSharingHint => '让这台电脑为已配对的服务器运行代理。机器会保持出站连接，配对后服务器无需入站访问。';
+  String get machineSharingHint =>
+      '让另一台 Devinorium 服务器使用这台电脑运行智能体。配对后，服务器无需直接访问这台电脑的网络。';
 
   @override
-  String get machineSharingEnable => '让这台电脑运行代理';
+  String get machineSharingEnable => '让这台电脑运行智能体';
 
   @override
   String get machineSharingStartup => '登录时自动启动机器共享';
@@ -2778,4 +2787,58 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get apply => '应用';
+
+  @override
+  String get machinePairingReady => '在需要使用这台电脑的服务器上输入此配对码。';
+
+  @override
+  String get machinePairingNewCode => '新配对码';
+
+  @override
+  String get machinePairingShowCode => '显示配对码';
+
+  @override
+  String get machineSharingReadyToPair => '等待配对';
+
+  @override
+  String get stop => '停止';
+
+  @override
+  String get sshSetupTitle => '通过 SSH 设置';
+
+  @override
+  String get sshSetupHint => '在你要使用的 Linux 或 Mac 上安装或更新 Devinorium，然后回到这里完成配对。';
+
+  @override
+  String get sshHost => '机器地址';
+
+  @override
+  String get sshUsername => '用户名';
+
+  @override
+  String get sshPassword => '密码';
+
+  @override
+  String get sshPrivateKey => '私钥（可选）';
+
+  @override
+  String get sshCheckMachine => '检查机器';
+
+  @override
+  String get sshFingerprintHelp => '确认此主机密钥属于这台机器，然后安装并配对。';
+
+  @override
+  String get sshInstallPair => '安装并配对';
+
+  @override
+  String get thisComputer => '这台电脑';
+
+  @override
+  String get threadMachine => '机器';
+
+  @override
+  String get threadMachineLocked => '对话开始后无法更改机器';
+
+  @override
+  String get machineOffline => '离线';
 }

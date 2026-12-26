@@ -1,12 +1,17 @@
 part of 'package:devinorium_frontend/state/app_state.dart';
 
+String _gitCacheKey(int projectId, String? threadId) {
+  final id = threadId?.trim() ?? '';
+  return id.isEmpty ? '$projectId' : '$projectId:$id';
+}
+
 mixin GitStore on AppStateBase {
   @override
-  final Map<int, GitRepoInfo> _gitRepoInfo = {};
+  final Map<String, GitRepoInfo> _gitRepoInfo = {};
   @override
-  final Map<int, List<GitBranch>> _gitBranches = {};
+  final Map<String, List<GitBranch>> _gitBranches = {};
   @override
-  final Map<int, List<GitWorktree>> _gitWorktrees = {};
+  final Map<String, List<GitWorktree>> _gitWorktrees = {};
   @override
   MergeRequestLink? _linkedMergeRequest;
   @override
@@ -69,13 +74,14 @@ mixin GitStore on AppStateBase {
   }
 
   @override
-  GitRepoInfo? gitRepoInfo(int projectId) => _gitRepoInfo[projectId];
+  GitRepoInfo? gitRepoInfo(int projectId, {String? threadId}) =>
+      _gitRepoInfo[_gitCacheKey(projectId, threadId)];
   @override
-  List<GitBranch> gitBranches(int projectId) =>
-      _gitBranches[projectId] ?? const <GitBranch>[];
+  List<GitBranch> gitBranches(int projectId, {String? threadId}) =>
+      _gitBranches[_gitCacheKey(projectId, threadId)] ?? const <GitBranch>[];
   @override
-  List<GitWorktree> gitWorktrees(int projectId) =>
-      _gitWorktrees[projectId] ?? const <GitWorktree>[];
+  List<GitWorktree> gitWorktrees(int projectId, {String? threadId}) =>
+      _gitWorktrees[_gitCacheKey(projectId, threadId)] ?? const <GitWorktree>[];
   @override
   List<GitConnection> get gitConnections {
     _gitConnectionsView ??= List.unmodifiable(_gitConnections);
@@ -146,12 +152,20 @@ mixin GitStore on AppStateBase {
   }
 
   @override
-  Future<void> loadGitRepoInfo(int projectId, {bool force = false}) async {
+  Future<void> loadGitRepoInfo(
+    int projectId, {
+    bool force = false,
+    String? threadId,
+  }) async {
     final gen = _serverSeq;
     try {
-      final info = await api.gitRepoStatus(projectId, force: force);
+      final info = await api.gitRepoStatus(
+        projectId,
+        force: force,
+        threadId: threadId,
+      );
       if (gen != _serverSeq) return;
-      _gitRepoInfo[projectId] = info;
+      _gitRepoInfo[_gitCacheKey(projectId, threadId)] = info;
       _globalError = '';
       _syncProjectBranch(projectId, info);
     } catch (e) {
@@ -159,7 +173,7 @@ mixin GitStore on AppStateBase {
       // 404 / not a repo is not an error; clear the state. Anything else
       // keeps the last known info so the branch toolbar survives a blip.
       if (e is ApiException && e.statusCode == 404) {
-        _gitRepoInfo.remove(projectId);
+        _gitRepoInfo.remove(_gitCacheKey(projectId, threadId));
       } else {
         debugLogFailure('git.loadRepoInfo', e);
       }
@@ -183,6 +197,7 @@ mixin GitStore on AppStateBase {
     int projectId, {
     String? query,
     bool force = false,
+    String? threadId,
   }) async {
     final gen = _serverSeq;
     try {
@@ -190,14 +205,15 @@ mixin GitStore on AppStateBase {
         projectId,
         query: query,
         force: force,
+        threadId: threadId,
       );
       if (gen != _serverSeq) return;
-      _gitBranches[projectId] = branches;
+      _gitBranches[_gitCacheKey(projectId, threadId)] = branches;
       _globalError = '';
     } catch (e) {
       if (gen != _serverSeq) return;
       if (e is ApiException && e.statusCode == 404) {
-        _gitBranches.remove(projectId);
+        _gitBranches.remove(_gitCacheKey(projectId, threadId));
       } else {
         debugLogFailure('git.loadBranches', e);
       }
@@ -206,17 +222,25 @@ mixin GitStore on AppStateBase {
   }
 
   @override
-  Future<void> loadGitWorktrees(int projectId, {bool force = false}) async {
+  Future<void> loadGitWorktrees(
+    int projectId, {
+    bool force = false,
+    String? threadId,
+  }) async {
     final gen = _serverSeq;
     try {
-      final worktrees = await api.gitWorktrees(projectId, force: force);
+      final worktrees = await api.gitWorktrees(
+        projectId,
+        force: force,
+        threadId: threadId,
+      );
       if (gen != _serverSeq) return;
-      _gitWorktrees[projectId] = worktrees;
+      _gitWorktrees[_gitCacheKey(projectId, threadId)] = worktrees;
       _globalError = '';
     } catch (e) {
       if (gen != _serverSeq) return;
       if (e is ApiException && e.statusCode == 404) {
-        _gitWorktrees.remove(projectId);
+        _gitWorktrees.remove(_gitCacheKey(projectId, threadId));
       } else {
         debugLogFailure('git.loadWorktrees', e);
       }
@@ -225,19 +249,22 @@ mixin GitStore on AppStateBase {
   }
 
   @override
-  Future<void> loadGitBranchData(int projectId) async {
+  Future<void> loadGitBranchData(int projectId, {String? threadId}) async {
     await Future.wait([
-      loadGitRepoInfo(projectId, force: true),
-      loadGitBranches(projectId, force: true),
-      loadGitWorktrees(projectId, force: true),
+      loadGitRepoInfo(projectId, force: true, threadId: threadId),
+      loadGitBranches(projectId, force: true, threadId: threadId),
+      loadGitWorktrees(projectId, force: true, threadId: threadId),
     ]);
   }
 
   @override
-  Future<void> _loadGitBranchesAndWorktrees(int projectId) async {
+  Future<void> _loadGitBranchesAndWorktrees(
+    int projectId, {
+    String? threadId,
+  }) async {
     await Future.wait([
-      loadGitBranches(projectId, force: true),
-      loadGitWorktrees(projectId, force: true),
+      loadGitBranches(projectId, force: true, threadId: threadId),
+      loadGitWorktrees(projectId, force: true, threadId: threadId),
     ]);
   }
 
@@ -247,6 +274,7 @@ mixin GitStore on AppStateBase {
     String name, {
     String? base,
     bool switchBranch = false,
+    String? threadId,
   }) async {
     final gen = _serverSeq;
     try {
@@ -255,6 +283,7 @@ mixin GitStore on AppStateBase {
         name,
         base: base,
         switchBranch: switchBranch,
+        threadId: threadId,
       );
       if (gen != _serverSeq) return false;
       _globalError = '';
@@ -263,8 +292,8 @@ mixin GitStore on AppStateBase {
         invalidateGitHistory();
         unawaited(refreshLinkedMergeRequest());
       }
-      await loadGitRepoInfo(projectId, force: true);
-      await _loadGitBranchesAndWorktrees(projectId);
+      await loadGitRepoInfo(projectId, force: true, threadId: threadId);
+      await _loadGitBranchesAndWorktrees(projectId, threadId: threadId);
       await loadProjects();
       return true;
     } catch (e) {
@@ -280,16 +309,22 @@ mixin GitStore on AppStateBase {
     int projectId,
     String refName, {
     bool track = false,
+    String? threadId,
   }) async {
     final gen = _serverSeq;
     try {
-      await api.gitCheckout(projectId, refName, track: track);
+      await api.gitCheckout(
+        projectId,
+        refName,
+        track: track,
+        threadId: threadId,
+      );
       if (gen != _serverSeq) return false;
       _globalError = '';
       // A checkout moves HEAD; the panel's loaded history is stale.
       invalidateGitHistory();
-      await loadGitRepoInfo(projectId, force: true);
-      await _loadGitBranchesAndWorktrees(projectId);
+      await loadGitRepoInfo(projectId, force: true, threadId: threadId);
+      await _loadGitBranchesAndWorktrees(projectId, threadId: threadId);
       await loadProjects();
       unawaited(refreshLinkedMergeRequest());
       return true;
@@ -302,15 +337,15 @@ mixin GitStore on AppStateBase {
   }
 
   @override
-  Future<bool> gitPull(int projectId) async {
+  Future<bool> gitPull(int projectId, {String? threadId}) async {
     final gen = _serverSeq;
     try {
-      await api.gitPull(projectId);
+      await api.gitPull(projectId, threadId: threadId);
       if (gen != _serverSeq) return false;
       _globalError = '';
       invalidateGitHistory();
-      await loadGitRepoInfo(projectId, force: true);
-      await _loadGitBranchesAndWorktrees(projectId);
+      await loadGitRepoInfo(projectId, force: true, threadId: threadId);
+      await _loadGitBranchesAndWorktrees(projectId, threadId: threadId);
       await loadProjects();
       unawaited(refreshLinkedMergeRequest());
       return true;
@@ -345,14 +380,14 @@ mixin GitStore on AppStateBase {
   }
 
   @override
-  Future<bool> gitPush(int projectId) async {
+  Future<bool> gitPush(int projectId, {String? threadId}) async {
     final gen = _serverSeq;
     try {
-      await api.gitPush(projectId);
+      await api.gitPush(projectId, threadId: threadId);
       if (gen != _serverSeq) return false;
       _globalError = '';
-      await loadGitRepoInfo(projectId, force: true);
-      await _loadGitBranchesAndWorktrees(projectId);
+      await loadGitRepoInfo(projectId, force: true, threadId: threadId);
+      await _loadGitBranchesAndWorktrees(projectId, threadId: threadId);
       await loadProjects();
       unawaited(refreshLinkedMergeRequest());
       return true;
@@ -370,6 +405,7 @@ mixin GitStore on AppStateBase {
     String name,
     String base, {
     bool newBranch = false,
+    String? threadId,
   }) async {
     final gen = _serverSeq;
     try {
@@ -378,11 +414,12 @@ mixin GitStore on AppStateBase {
         name,
         base,
         newBranch: newBranch,
+        threadId: threadId,
       );
       if (gen != _serverSeq) return null;
       _globalError = '';
-      await loadGitRepoInfo(projectId, force: true);
-      await _loadGitBranchesAndWorktrees(projectId);
+      await loadGitRepoInfo(projectId, force: true, threadId: threadId);
+      await _loadGitBranchesAndWorktrees(projectId, threadId: threadId);
       await loadProjects();
       return worktree;
     } catch (e) {
@@ -394,14 +431,18 @@ mixin GitStore on AppStateBase {
   }
 
   @override
-  Future<void> gitDeleteWorktree(int projectId, String worktreePath) async {
+  Future<void> gitDeleteWorktree(
+    int projectId,
+    String worktreePath, {
+    String? threadId,
+  }) async {
     final gen = _serverSeq;
     try {
-      await api.gitDeleteWorktree(projectId, worktreePath);
+      await api.gitDeleteWorktree(projectId, worktreePath, threadId: threadId);
       if (gen != _serverSeq) return;
       _globalError = '';
-      await loadGitRepoInfo(projectId, force: true);
-      await _loadGitBranchesAndWorktrees(projectId);
+      await loadGitRepoInfo(projectId, force: true, threadId: threadId);
+      await _loadGitBranchesAndWorktrees(projectId, threadId: threadId);
       await loadProjects();
     } catch (e) {
       if (gen != _serverSeq) return;
@@ -443,8 +484,11 @@ mixin GitStore on AppStateBase {
     try {
       current = await api.gitWorktrees(projectId, force: true);
       if (gen != _serverSeq) return;
-      _gitWorktrees[projectId] = current;
-      _gitBranches[projectId] = await api.gitBranches(projectId, force: true);
+      _gitWorktrees[_gitCacheKey(projectId, null)] = current;
+      _gitBranches[_gitCacheKey(projectId, null)] = await api.gitBranches(
+        projectId,
+        force: true,
+      );
       notifyListeners();
     } catch (e) {
       if (gen != _serverSeq) return;
@@ -575,7 +619,7 @@ mixin GitStore on AppStateBase {
     if (branch != null && branch.isNotEmpty) return branch;
     final projectId = _activeProjectId;
     if (projectId == null) return null;
-    final repo = _gitRepoInfo[projectId];
+    final repo = _gitRepoInfo[_gitCacheKey(projectId, activeThreadId)];
     return repo?.branch.isNotEmpty == true ? repo!.branch : null;
   }
 

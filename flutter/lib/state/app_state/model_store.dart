@@ -43,6 +43,10 @@ mixin ModelStore on AppStateBase {
   /// model switch does not refetch a provider once it is in here.
   @override
   final Map<String, List<ModelInfo>> _modelsByProvider = {};
+  @override
+  final Map<String, List<ProviderInfo>> _providersByMachine = {};
+  String _providersMachine = '';
+  int _providersRequestSeq = 0;
   final Set<String> _favoriteModelKeys = {};
   @override
   List<ModelInfo> get models => _models;
@@ -105,9 +109,35 @@ mixin ModelStore on AppStateBase {
     return const [];
   }
 
+  Future<void> _ensureProvidersForMachine(String? nodeId) async {
+    final machine = nodeId ?? '';
+    final cached = _providersByMachine[machine];
+    if (cached != null) {
+      if (_providersMachine == machine) return;
+      _providers = List.of(cached);
+      _providersMachine = machine;
+      notifyListeners();
+      return;
+    }
+    final seq = ++_providersRequestSeq;
+    try {
+      final providers = await api.listProviders(
+        nodeId: machine.isEmpty ? null : machine,
+      );
+      if (seq != _providersRequestSeq || _isDisposed) return;
+      _providersByMachine[machine] = providers;
+      if ((_activeProjectNodeId ?? '') == machine) {
+        _providers = providers;
+        _providersMachine = machine;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
   @override
   Future<void> preloadModelCatalogs() async {
     final nodeId = _activeProjectNodeId;
+    await _ensureProvidersForMachine(nodeId);
     final generation = _serverSeq;
     final requests = <Future<MapEntry<String, List<ModelInfo>>?>>[];
     for (final provider in _providers) {
@@ -312,25 +342,19 @@ mixin ModelStore on AppStateBase {
   }) async {
     if (providerId.isEmpty) return;
 
-    // A provider whose CLI is missing has no catalog to list. On a
-    // node-bound project the check is meaningless: availability was probed
-    // on the hub, and the satellite's CLI is a different install.
-    if (_activeProjectNodeId == null) {
-      for (final p in _providers) {
-        if (p.id == providerId && !p.isAvailable) {
-          ++_modelsRequestSeq;
-          _models = [];
-          _modelsProvider = providerId;
-          _modelsNode = _activeProjectNodeId ?? '';
-          notifyListeners();
-          return;
-        }
+    final nodeId = _activeProjectNodeId;
+    await _ensureProvidersForMachine(nodeId);
+    for (final p in _providers) {
+      if (p.id == providerId && !p.isAvailable) {
+        ++_modelsRequestSeq;
+        _models = [];
+        _modelsProvider = providerId;
+        _modelsNode = _activeProjectNodeId ?? '';
+        notifyListeners();
+        return;
       }
     }
 
-    // The catalog lives on the machine the project runs on; cache entries
-    // are keyed by provider+node so a node project never gets hub models.
-    final nodeId = _activeProjectNodeId;
     final key = _catalogKey(providerId, nodeId);
     final cached = _modelsByProvider[key];
     if (cached != null) {
@@ -479,9 +503,14 @@ mixin ModelStore on AppStateBase {
     final seq = ++_modelsRequestSeq;
 
     try {
-      final providers = await api.listProviders();
+      final machine = _activeProjectNodeId ?? '';
+      final providers = await api.listProviders(
+        nodeId: machine.isEmpty ? null : machine,
+      );
       if (seq != _modelsRequestSeq) return;
       _providers = providers;
+      _providersMachine = machine;
+      _providersByMachine[machine] = providers;
     } catch (_) {
       if (seq != _modelsRequestSeq) return;
       _providers = [];

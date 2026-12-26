@@ -45,6 +45,9 @@ async fn clone(
         Err(e) => return clone_error(e),
     };
     let root = clone_root(&state);
+    if let Err(e) = tokio::fs::create_dir_all(&root).await {
+        return internal(e).into_response();
+    }
     let target = root
         .join(&parsed.platform)
         .join(&parsed.owner)
@@ -57,6 +60,17 @@ async fn clone(
         .await
         .unwrap_or(false)
     {
+        if req.reuse_existing
+            && matches!(
+                state.git.repo_status(&resolved_target, false).await,
+                Ok(status) if status.is_repo
+            )
+        {
+            return Json(CloneNodeResponse {
+                path: resolved_target.to_string_lossy().to_string(),
+            })
+            .into_response();
+        }
         return clone_error(CloneError::AlreadyExists);
     }
     if let Some(parent) = resolved_target.parent() {
@@ -83,8 +97,9 @@ async fn clone(
     // Credentials embedded in the URL go into an env-only http.extraHeader
     // so they never reach .git/config or the HEAD reflog.
     let (clone_url, url_auth) = crate::git::clone::split_url_credentials(&parsed.clean_url);
+    let auth = url_auth.or(req.auth_header.clone());
     cmd.arg(&clone_url).arg(&resolved_target);
-    if let Some(header) = &url_auth {
+    if let Some(header) = &auth {
         let scheme = if clone_url.starts_with("http://") {
             "http"
         } else {

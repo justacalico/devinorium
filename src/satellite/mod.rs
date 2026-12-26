@@ -106,6 +106,7 @@ pub struct SatelliteState {
     state_file: PathBuf,
     /// Failed pairing attempts per client address.
     pair_attempts: Mutex<HashMap<IpAddr, PairAttempts>>,
+    control_token: String,
 }
 
 struct PairAttempts {
@@ -130,6 +131,35 @@ const RUN_BODY_LIMIT: usize = 128 * 1024 * 1024;
 /// The identity file: `~/.devinorium/satellite-state.json`.
 pub(crate) fn default_state_file(home_dir: &std::path::Path) -> PathBuf {
     home_dir.join(".devinorium").join("satellite-state.json")
+}
+
+pub(crate) fn default_control_token_file(home_dir: &std::path::Path) -> PathBuf {
+    home_dir.join(".devinorium").join("machine-control-token")
+}
+
+async fn load_control_token(home_dir: &std::path::Path) -> String {
+    let path = default_control_token_file(home_dir);
+    if let Ok(body) = tokio::fs::read_to_string(&path).await {
+        let token = body.trim();
+        if token.len() >= 32 && token.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return token.to_string();
+        }
+    }
+    let token = generate_node_token();
+    if let Some(parent) = path.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
+    let mut options = tokio::fs::OpenOptions::new();
+    options.create(true).write(true).truncate(true);
+    #[cfg(unix)]
+    {
+        options.mode(0o600);
+    }
+    if let Ok(mut file) = options.open(&path).await {
+        use tokio::io::AsyncWriteExt;
+        let _ = file.write_all(token.as_bytes()).await;
+    }
+    token
 }
 
 #[derive(Deserialize)]
@@ -205,6 +235,7 @@ impl SatelliteState {
             ),
             state_file,
             pair_attempts: Mutex::new(HashMap::new()),
+            control_token: load_control_token(&cfg.home_dir).await,
         });
         if saved.is_none() || identity_created {
             state.persist().await;
@@ -224,12 +255,18 @@ impl SatelliteState {
         }
         let tokens: Vec<String> = self.tokens.read().await.iter().cloned().collect();
         let hubs = self.hubs.read().await.clone();
+        let port = self
+            .bound_addr
+            .get()
+            .map(|addr| addr.port())
+            .unwrap_or(self.bind_port);
         let body = serde_json::json!({
             "node_id": self.node_id,
             "tokens": tokens,
             "identity_pkcs8": self.identity_private,
             "identity_public": self.identity_public,
             "hubs": hubs,
+            "port": port,
         });
         let tmp = self.state_file.with_extension("json.tmp");
         let mut options = tokio::fs::OpenOptions::new();
@@ -357,6 +394,14 @@ impl SatelliteState {
         pairing.short_code = generate_numeric_pairing_code();
         pairing.numeric_failures = 0;
         true
+    }
+
+    async fn force_pairing_codes(&self) -> (String, String) {
+        let mut pairing = self.pairing.write().await;
+        pairing.long_code = generate_pairing_code();
+        pairing.short_code = generate_numeric_pairing_code();
+        pairing.numeric_failures = 0;
+        (pairing.short_code.clone(), pairing.long_code.clone())
     }
 
     async fn rotate_pairing_codes(&self) -> bool {
@@ -516,6 +561,8 @@ pub fn build_app(state: Arc<SatelliteState>) -> Router {
     let public = Router::new()
         .route("/api/node/info", get(info))
         .route("/api/node/pair", post(pair))
+        .route("/api/node/pairing", get(pairing_codes))
+        .route("/api/node/pairing/reissue", post(reissue_pairing))
         .route(
             "/healthz",
             get(|| async { axum::Json(serde_json::json!({"status": "ok"})) }),
@@ -602,6 +649,55 @@ fn pair_hub_url(req: &PairRequest, ip: IpAddr) -> Option<String> {
     crate::federation::clean_node_base_url(&format!("http://{host}:{port}"))
 }
 
+fn control_token_valid(state: &SatelliteState, headers: &axum::http::HeaderMap) -> bool {
+    let Some(presented) = headers
+        .get("x-devinorium-machine-control")
+        .and_then(|v| v.to_str().ok())
+    else {
+        return false;
+    };
+    constant_time_eq::constant_time_eq(presented.as_bytes(), state.control_token.as_bytes())
+}
+
+async fn pairing_codes(
+    State(state): State<Arc<SatelliteState>>,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    if !control_token_valid(&state, &headers) {
+        return node_error(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "invalid machine credential",
+        );
+    }
+    let pairing = state.pairing.read().await;
+    Json(serde_json::json!({
+        "short_code": pairing.short_code,
+        "long_code": pairing.long_code,
+    }))
+    .into_response()
+}
+
+async fn reissue_pairing(
+    State(state): State<Arc<SatelliteState>>,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    if !control_token_valid(&state, &headers) {
+        return node_error(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "invalid machine credential",
+        );
+    }
+    let (short_code, long_code) = state.force_pairing_codes().await;
+    print_new_pairing_codes(&short_code, &long_code);
+    Json(serde_json::json!({
+        "short_code": short_code,
+        "long_code": long_code,
+    }))
+    .into_response()
+}
+
 /// Exchange the printed pairing code for a node token. Failed attempts are
 /// counted per source address and lock out after [`PAIR_MAX_FAILS`].
 async fn pair(
@@ -678,7 +774,7 @@ async fn pair(
             return node_error(
                 StatusCode::GONE,
                 "consumed",
-                "pairing code already used; restart the satellite for a new one",
+                "pairing code already used; restart machine sharing for a new one",
             );
         }
         return node_error(
@@ -821,6 +917,7 @@ pub async fn run(cfg: crate::config::Config) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     let addr = listener.local_addr()?;
     state.set_bound_addr(addr);
+    state.persist().await;
     spawn_discovery_responder(state.clone());
     spawn_pairing_rotation(state.clone());
     outbound::spawn_outbound_tunnels(state.clone()).await;
@@ -831,16 +928,14 @@ pub async fn run(cfg: crate::config::Config) -> anyhow::Result<()> {
     drop(pairing);
     let name = &state.node_name;
     eprintln!();
-    eprintln!("Devinorium satellite ({name}) listening on {addr}");
+    eprintln!("Devinorium machine ({name}) listening on {addr}");
     eprintln!();
     eprintln!("  Pairing code: {code} (valid for 10 minutes)");
     eprintln!("  Fallback pairing code: {fallback_code}");
     eprintln!();
-    eprintln!(
-        "  In your main instance go to Settings -> Servers -> Machines and pair this computer."
-    );
+    eprintln!("  In your main instance go to Settings -> Machines and pair this computer.");
     eprintln!();
-    tracing::info!(%addr, "satellite ready; pair it from a hub");
+    tracing::info!(%addr, "machine ready; pair it from a hub");
 
     axum::serve(
         listener,
@@ -893,6 +988,7 @@ mod tests {
             browser_feeds: Mutex::new(HashMap::new()),
             state_file: dir.path().join("state.json"),
             pair_attempts: Mutex::new(HashMap::new()),
+            control_token: "test-control-token".into(),
         })
     }
 

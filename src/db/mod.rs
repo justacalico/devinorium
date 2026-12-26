@@ -306,6 +306,14 @@ pub struct ThreadRow {
     /// Newest message id the user has seen. Zero means never opened, so
     /// every existing message counts as unseen until the first view.
     pub viewed_message_id: i64,
+    /// Machine the thread runs on: NULL follows the project's machine,
+    /// `local` pins the hub, otherwise a federation node id.
+    #[sqlx(default)]
+    pub node_id: Option<String>,
+    /// Repository mirror used when the selected machine differs from the
+    /// project's home machine.
+    #[sqlx(default)]
+    pub mirror_path: Option<String>,
     /// Per-thread output token cap. `None` means the model's advertised
     /// default applies.
     #[sqlx(default)]

@@ -1578,6 +1578,41 @@ void main() {
     expect(find.text('p'), findsOneWidget);
   });
 
+  testWidgets('Sidebar labels projects with their machine', (tester) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(
+          id: 1,
+          name: 'remote-project',
+          path: '/opt/remote-project',
+          isRepo: true,
+          gitBranch: 'main',
+          nodeId: 'node-b',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ],
+      federationNodes: [
+        FederationNode(id: 'node-b', name: 'Office PC', online: true),
+      ],
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+
+    expect(find.text('Office PC · main'), findsOneWidget);
+    expect(find.byIcon(Icons.computer_outlined), findsOneWidget);
+  });
+
   testWidgets('Sidebar shows project git branch', (tester) async {
     final state = AppState.test(
       user: User(

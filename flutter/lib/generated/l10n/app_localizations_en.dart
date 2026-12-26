@@ -1831,7 +1831,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get federationNodesHint =>
-      'Machines paired with this server. Projects created on a machine run their agents, files, git and terminals there.';
+      'Machines paired with this server. Projects created on a machine use it for agents, files, Git, and terminals.';
 
   @override
   String get noNodesRegistered => 'No machines paired yet.';
@@ -2492,7 +2492,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pairNodeHint =>
-      'Select a nearby machine and enter the 6 digit code shown on it. The longer fallback code also works. Manual pairing is available for machines outside this network.';
+      'Select a nearby machine and enter the pairing code shown on it.';
 
   @override
   String get nodeUrl => 'Machine URL';
@@ -2514,6 +2514,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get machinesNearby => 'Machines nearby';
 
   @override
+  String get scanPairingQrCode => 'Scan pairing QR code';
+
+  @override
+  String get invalidPairingQrCode =>
+      'This QR code is not a Devinorium pairing code';
+
+  @override
+  String get pairingCameraUnavailable =>
+      'The camera is unavailable. Check camera permission, then try again.';
+
+  @override
   String get scanningMachines => 'Looking for machines...';
 
   @override
@@ -2523,7 +2534,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get machineAlreadyPaired => 'Already paired';
 
   @override
-  String get advancedPairing => 'Advanced manual pairing';
+  String get advancedPairing => 'Manual pairing';
 
   @override
   String get machineDiscoveryFailed => 'Machine discovery failed.';
@@ -2907,7 +2918,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get machineSharingHint =>
-      'Let this computer run agents for a paired hub. The machine keeps an outbound connection, so the hub does not need inbound access after pairing.';
+      'Let another Devinorium server use this computer to run agents. After pairing, the server does not need direct network access to this computer.';
 
   @override
   String get machineSharingEnable => 'Let this computer run agents';
@@ -2926,4 +2937,62 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get apply => 'Apply';
+
+  @override
+  String get machinePairingReady =>
+      'Enter this code on the server that should use this computer.';
+
+  @override
+  String get machinePairingNewCode => 'New code';
+
+  @override
+  String get machinePairingShowCode => 'Show pairing code';
+
+  @override
+  String get machineSharingReadyToPair => 'Ready to pair';
+
+  @override
+  String get stop => 'Stop';
+
+  @override
+  String get sshSetupTitle => 'Set up with SSH';
+
+  @override
+  String get sshSetupHint =>
+      'Install or update Devinorium on a Linux or Mac you control, then pair it here.';
+
+  @override
+  String get sshHost => 'Machine address';
+
+  @override
+  String get sshUsername => 'Username';
+
+  @override
+  String get sshPassword => 'Password';
+
+  @override
+  String get sshPrivateKey => 'Private key (optional)';
+
+  @override
+  String get sshCheckMachine => 'Check machine';
+
+  @override
+  String get sshFingerprintHelp =>
+      'Confirm this host key belongs to the machine, then install and pair.';
+
+  @override
+  String get sshInstallPair => 'Install and pair';
+
+  @override
+  String get thisComputer => 'This computer';
+
+  @override
+  String get threadMachine => 'Machine';
+
+  @override
+  String get threadMachineLocked =>
+      'Machine cannot be changed after the conversation starts';
+
+  @override
+  String get machineOffline => 'Offline';
 }

@@ -73,6 +73,48 @@ pub(super) async fn create(
     }
 }
 
+async fn validate_thread_machine(
+    state: &AppState,
+    user: &crate::db::UserRow,
+    selection: &str,
+) -> Result<String, Box<Response>> {
+    let selection = selection.trim();
+    if !crate::thread_machines::valid_thread_node_selection(selection) {
+        return Err(Box::new(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(crate::api::ApiError::new("invalid machine")),
+            )
+                .into_response(),
+        ));
+    }
+    if selection != crate::thread_machines::THREAD_NODE_LOCAL {
+        if !user.is_owner {
+            return Err(Box::new(
+                (
+                    StatusCode::FORBIDDEN,
+                    Json(crate::api::ApiError::new("paired machines are owner-only")),
+                )
+                    .into_response(),
+            ));
+        }
+        match state.db.get_federation_node(selection).await {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                return Err(Box::new(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(crate::api::ApiError::new("unknown machine")),
+                    )
+                        .into_response(),
+                ));
+            }
+            Err(e) => return Err(Box::new(map_err_internal(e).into_response())),
+        }
+    }
+    Ok(selection.to_string())
+}
+
 pub(crate) async fn create_thread_for_user(
     state: &AppState,
     user: &crate::db::UserRow,
@@ -189,6 +231,15 @@ pub(crate) async fn create_thread_for_user_with_id(
         .filter(|s| !s.is_empty())
         .unwrap_or("")
         .to_string();
+    let node_id = match req
+        .node_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(selection) => Some(validate_thread_machine(state, user, selection).await?),
+        None => None,
+    };
     let env_mode = env_mode_for_project(state, &project).await;
     let title = req.title.unwrap_or_else(|| "New thread".into());
     let title_user_set = title != "New thread";
@@ -208,6 +259,7 @@ pub(crate) async fn create_thread_for_user_with_id(
         worktree_path: req.worktree_path,
         env_mode,
         linked_mr: None,
+        node_id,
     };
     state
         .db
@@ -529,6 +581,33 @@ pub(super) async fn rename(
         }
     }
 
+    let node_update = match &req.node_id {
+        None => None,
+        Some(None) if thread.node_id.is_none() => None,
+        Some(None) => Some(None),
+        Some(Some(selection)) => {
+            let selection = selection.trim();
+            if thread.node_id.as_deref() == Some(selection) {
+                None
+            } else {
+                match validate_thread_machine(&state, &user, selection).await {
+                    Ok(selection) => Some(Some(selection)),
+                    Err(resp) => return *resp,
+                }
+            }
+        }
+    };
+
+    if node_update.is_some() && thread.devin_session_id.is_some() {
+        return (
+            StatusCode::CONFLICT,
+            Json(crate::api::ApiError::new(
+                "machine cannot be changed once the conversation has started",
+            )),
+        )
+            .into_response();
+    }
+
     // Resolve and validate a linked merge request URL against the thread's
     // project remote. An empty string or JSON null clears the stored link.
     let linked_mr_json = match &req.linked_mr {
@@ -570,6 +649,7 @@ pub(super) async fn rename(
         || req.permissions.is_some()
         || linked_mr_json.is_some()
         || req.max_output_tokens.is_some()
+        || node_update.is_some()
     {
         // Treat an empty permissions string as a request to clear the field.
         let permissions = req
@@ -594,8 +674,16 @@ pub(super) async fn rename(
             env_mode: None,
             linked_mr: linked_mr_json,
             max_output_tokens: req.max_output_tokens,
+            node_id: node_update,
         };
         if let Err(e) = state.db.update_thread_settings(&id, user.id, update).await {
+            if e.to_string() == "machine cannot be changed once the conversation has started" {
+                return (
+                    StatusCode::CONFLICT,
+                    Json(crate::api::ApiError::new(e.to_string())),
+                )
+                    .into_response();
+            }
             return map_err_internal(e).into_response();
         }
     }

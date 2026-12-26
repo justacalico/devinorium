@@ -826,6 +826,7 @@ dev_dependencies:
     String? query,
     int limit = 100,
     bool force = false,
+    String? threadId,
   }) async {
     return [
       GitBranch(
@@ -849,6 +850,7 @@ dev_dependencies:
   Future<List<GitWorktree>> gitWorktrees(
     int projectId, {
     bool force = false,
+    String? threadId,
   }) async {
     return [
       GitWorktree(

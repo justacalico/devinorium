@@ -238,10 +238,12 @@ class ApiService {
     String? query,
     int limit = 100,
     bool force = false,
+    String? threadId,
   }) async {
     final params = <String, String>{'limit': limit.toString()};
     if (query != null && query.isNotEmpty) params['query'] = query;
     if (force) params['force'] = 'true';
+    if (threadId != null && threadId.isNotEmpty) params['thread_id'] = threadId;
     final uri = _buildPath('/api/projects/$projectId/git/branches', params);
     final j = await _client.get(uri);
     final list = (j['branches'] as List<dynamic>? ?? [])
@@ -254,11 +256,13 @@ class ApiService {
     String name, {
     String? base,
     bool switchBranch = false,
+    String? threadId,
   }) async {
     final j = await _client.post('/api/projects/$projectId/git/branches', {
       'name': name,
       'base': base,
       'switch': switchBranch,
+      if (threadId != null && threadId.isNotEmpty) 'thread_id': threadId,
     });
     return j['name'] as String;
   }
@@ -267,10 +271,12 @@ class ApiService {
     int projectId,
     String refName, {
     bool track = false,
+    String? threadId,
   }) async {
     await _client.post('/api/projects/$projectId/git/checkout', {
       'ref_name': refName,
       'track': track,
+      if (threadId != null && threadId.isNotEmpty) 'thread_id': threadId,
     });
   }
 
@@ -300,9 +306,11 @@ class ApiService {
   Future<List<GitWorktree>> gitWorktrees(
     int projectId, {
     bool force = false,
+    String? threadId,
   }) async {
     final params = <String, String>{};
     if (force) params['force'] = 'true';
+    if (threadId != null && threadId.isNotEmpty) params['thread_id'] = threadId;
     final uri = _buildPath('/api/projects/$projectId/git/worktrees', params);
     final list = await _client.getList(uri);
     return list.map(GitWorktree.fromJson).toList();
@@ -313,18 +321,25 @@ class ApiService {
     String name,
     String base, {
     bool newBranch = false,
+    String? threadId,
   }) async {
     final j = await _client.post('/api/projects/$projectId/git/worktrees', {
       'name': name,
       'base': base,
       'new_branch': newBranch,
+      if (threadId != null && threadId.isNotEmpty) 'thread_id': threadId,
     });
     return GitWorktree.fromJson(j);
   }
 
-  Future<void> gitDeleteWorktree(int projectId, String worktreePath) async {
+  Future<void> gitDeleteWorktree(
+    int projectId,
+    String worktreePath, {
+    String? threadId,
+  }) async {
     await _client.deleteWithBody('/api/projects/$projectId/git/worktrees', {
       'worktree_path': worktreePath,
+      if (threadId != null && threadId.isNotEmpty) 'thread_id': threadId,
     });
   }
 
@@ -682,6 +697,10 @@ class ApiService {
     return '$path$shareId';
   }
 
+  Future<void> updateThreadMachine(String id, String? nodeId) async {
+    await _client.patch('/api/threads/$id', {'node_id': nodeId});
+  }
+
   Future<void> updateThreadSettings(
     String id, {
     String? provider,
@@ -847,8 +866,12 @@ class ApiService {
 
   // ---- Providers ----
 
-  Future<List<ProviderInfo>> listProviders() async {
-    final list = await _client.getList('/api/provider-instances');
+  Future<List<ProviderInfo>> listProviders({String? nodeId}) async {
+    final params = <String, String>{};
+    if (nodeId != null && nodeId.isNotEmpty) params['node_id'] = nodeId;
+    final list = await _client.getList(
+      _buildPath('/api/provider-instances', params),
+    );
     return list.map(ProviderInfo.fromJson).toList();
   }
 
@@ -1714,6 +1737,11 @@ class ApiService {
     return MachineSharingStatus.fromJson(j);
   }
 
+  Future<MachineSharingStatus> issueMachinePairingCode() async {
+    final j = await _client.post('/api/machine-sharing/pairing-code', const {});
+    return MachineSharingStatus.fromJson(j);
+  }
+
   Future<MachineSharingStartupStatus> machineSharingStartup() async {
     final j = await _client.get('/api/machine-sharing/startup');
     return MachineSharingStartupStatus.fromJson(j);
@@ -1756,6 +1784,40 @@ class ApiService {
       body['hub_url'] = hubUrl.trim();
     }
     final j = await _client.post('/api/federation/nodes/pair', body);
+    return FederationNode.fromJson(j);
+  }
+
+  Future<String> probeSshMachine({required String host, int port = 22}) async {
+    final j = await _client.post('/api/federation/ssh/probe', {
+      'host': host.trim(),
+      'port': port,
+    });
+    return j['fingerprint'] as String? ?? '';
+  }
+
+  Future<FederationNode> pairSshFederationNode({
+    required String host,
+    required int port,
+    required String username,
+    required String fingerprint,
+    String password = '',
+    String privateKey = '',
+    String? name,
+    String? hubUrl,
+  }) async {
+    final body = <String, dynamic>{
+      'host': host.trim(),
+      'port': port,
+      'username': username.trim(),
+      'fingerprint': fingerprint,
+    };
+    if (password.isNotEmpty) body['password'] = password;
+    if (privateKey.trim().isNotEmpty) body['private_key'] = privateKey;
+    if (name != null && name.trim().isNotEmpty) body['name'] = name.trim();
+    if (hubUrl != null && hubUrl.trim().isNotEmpty) {
+      body['hub_url'] = hubUrl.trim();
+    }
+    final j = await _client.post('/api/federation/nodes/pair-ssh', body);
     return FederationNode.fromJson(j);
   }
 

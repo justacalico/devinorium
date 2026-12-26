@@ -160,6 +160,27 @@ pub struct WireProvider {
     pub display_name: String,
 }
 
+pub fn wire_provider(launch: &crate::providers::ProviderLaunch) -> WireProvider {
+    WireProvider {
+        id: launch.instance_id.clone(),
+        command: launch.command_path.clone(),
+        default_model: launch.default_model.clone(),
+        driver: launch.driver.clone(),
+        command_args: launch.command_args.clone(),
+        command_args_present: true,
+        environment: launch
+            .env
+            .iter()
+            .map(|(name, value)| WireEnvironment {
+                name: name.clone(),
+                value: value.clone(),
+            })
+            .collect(),
+        custom_models: launch.custom_models.clone(),
+        display_name: launch.display_name.clone(),
+    }
+}
+
 impl WireProvider {
     pub fn launch(&self) -> crate::providers::ProviderLaunch {
         let driver = if self.driver.is_empty() {
@@ -407,6 +428,10 @@ pub struct CreateNodeTerminal {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloneNodeRequest {
     pub url: String,
+    #[serde(default)]
+    pub reuse_existing: bool,
+    #[serde(default)]
+    pub auth_header: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

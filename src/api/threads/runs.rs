@@ -901,6 +901,8 @@ mod tests {
             pinned: false,
             title_user_set: false,
             linked_mr: None,
+            node_id: None,
+            mirror_path: None,
             viewed_message_id: 0,
             max_output_tokens: None,
             context_cleared_seq: 0,

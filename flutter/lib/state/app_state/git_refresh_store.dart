@@ -12,11 +12,13 @@ mixin GitRefreshStore on AppStateBase {
       _refreshGitState();
     });
   }
+
   @override
   void stopGitRefresh() {
     _gitRefreshTimer?.cancel();
     _gitRefreshTimer = null;
   }
+
   @override
   Future<void> _refreshGitState() async {
     if (_authRequired || _refreshingGit) return;
@@ -33,13 +35,19 @@ mixin GitRefreshStore on AppStateBase {
       _refreshingGit = false;
     }
   }
+
   @override
   Future<void> _refreshGitForProject(int projectId) async {
     final gen = _serverSeq;
+    final threadId = activeThreadId;
     try {
-      final info = await api.gitRepoStatus(projectId, force: true);
+      final info = await api.gitRepoStatus(
+        projectId,
+        force: true,
+        threadId: threadId,
+      );
       if (gen != _serverSeq) return;
-      _gitRepoInfo[projectId] = info;
+      _gitRepoInfo[_gitCacheKey(projectId, threadId)] = info;
       _syncProjectBranch(projectId, info);
       _clearKeyedError('gitRefresh');
     } catch (e) {
@@ -48,7 +56,7 @@ mixin GitRefreshStore on AppStateBase {
       // Only a real "not a repo" answer clears the state; a transient
       // failure keeps the last known info so the branch toolbar stays put.
       if (e is ApiException && e.statusCode == 404) {
-        _gitRepoInfo.remove(projectId);
+        _gitRepoInfo.remove(_gitCacheKey(projectId, threadId));
       } else {
         debugLogFailure('gitRefresh.repoStatus', e);
       }

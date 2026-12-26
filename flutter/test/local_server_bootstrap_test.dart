@@ -38,7 +38,7 @@ class _FakeApi extends ApiService {
   );
 
   @override
-  Future<List<ProviderInfo>> listProviders() async => [
+  Future<List<ProviderInfo>> listProviders({String? nodeId}) async => [
     ProviderInfo(id: 'devin-cli', name: 'Devin CLI'),
   ];
 

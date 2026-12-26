@@ -117,12 +117,17 @@ impl NodeClient {
     /// minute ceiling). Returns `None` when the row has no token
     /// (pre-pairing rows cannot exist in this model, so this is defensive).
     /// Runs and other long-lived streams use [`for_node_stream`].
-    pub fn for_node(state: &crate::AppState, node: &FederationNodeRow) -> Option<Self> {
-        let token = node.token.as_deref().filter(|t| !t.is_empty())?;
-        let base_url = state
+    fn runtime_base_url(state: &crate::AppState, node: &FederationNodeRow) -> String {
+        state
             .tunnels
             .proxy_base_url_blocking(&node.id)
-            .unwrap_or_else(|| node.base_url.clone());
+            .or_else(|| state.ssh_transports.base_url(&node.id))
+            .unwrap_or_else(|| node.base_url.clone())
+    }
+
+    pub fn for_node(state: &crate::AppState, node: &FederationNodeRow) -> Option<Self> {
+        let token = node.token.as_deref().filter(|t| !t.is_empty())?;
+        let base_url = Self::runtime_base_url(state, node);
         Some(Self::new(
             crate::federation::bounded_http_client(),
             &base_url,
@@ -134,20 +139,14 @@ impl NodeClient {
     /// for the life of a turn and must never hit a total timeout.
     pub fn for_node_stream(state: &crate::AppState, node: &FederationNodeRow) -> Option<Self> {
         let token = node.token.as_deref().filter(|t| !t.is_empty())?;
-        let base_url = state
-            .tunnels
-            .proxy_base_url_blocking(&node.id)
-            .unwrap_or_else(|| node.base_url.clone());
+        let base_url = Self::runtime_base_url(state, node);
         Some(Self::new(state.http_client.clone(), &base_url, token))
     }
 
     /// Same but on the short-timeout client for lightweight calls.
     pub fn for_node_short(state: &crate::AppState, node: &FederationNodeRow) -> Option<Self> {
         let token = node.token.as_deref().filter(|t| !t.is_empty())?;
-        let base_url = state
-            .tunnels
-            .proxy_base_url_blocking(&node.id)
-            .unwrap_or_else(|| node.base_url.clone());
+        let base_url = Self::runtime_base_url(state, node);
         Some(Self::new(
             crate::federation::short_http_client(),
             &base_url,
@@ -544,6 +543,28 @@ impl NodeClient {
         let resp = self
             .authed(self.client.post(self.url("clone")).json(&CloneNodeRequest {
                 url: url.to_string(),
+                reuse_existing: false,
+                auth_header: None,
+            }))
+            .send()
+            .await
+            .map_err(NodeCallError::transport)?;
+        if !resp.status().is_success() {
+            return Err(NodeCallError::from_response(resp).await);
+        }
+        Ok(json_capped::<CloneNodeResponse>(resp).await?.path)
+    }
+
+    pub async fn ensure_clone_repo(
+        &self,
+        url: &str,
+        auth_header: Option<&str>,
+    ) -> Result<String, NodeCallError> {
+        let resp = self
+            .authed(self.client.post(self.url("clone")).json(&CloneNodeRequest {
+                url: url.to_string(),
+                reuse_existing: true,
+                auth_header: auth_header.map(str::to_string),
             }))
             .send()
             .await
@@ -574,6 +595,28 @@ impl NodeClient {
             return Err(NodeCallError::from_response(resp).await);
         }
         json_capped(resp).await
+    }
+
+    pub async fn provider_probe(
+        &self,
+        provider: &crate::node::WireProvider,
+    ) -> Result<crate::providers::status::ProviderStatus, NodeCallError> {
+        let resp = self
+            .authed(
+                self.client
+                    .post(self.url("provider/probe"))
+                    .json(&ProviderOpRequest {
+                        provider: provider.clone(),
+                    }),
+            )
+            .send()
+            .await
+            .map_err(NodeCallError::transport)?;
+        if !resp.status().is_success() {
+            return Err(NodeCallError::from_response(resp).await);
+        }
+        let wire: WireProviderStatus = json_capped(resp).await?;
+        Ok(wire.into_status())
     }
 
     /// `POST /api/node/provider/health`.
@@ -647,6 +690,29 @@ fn relay_response(resp: reqwest::Response) -> Response {
 }
 
 /// A failed node call: transport errors and structured [`NodeError`]s.
+#[derive(serde::Deserialize)]
+struct WireProviderStatus {
+    installed: bool,
+    version: Option<String>,
+    status: String,
+    message: Option<String>,
+}
+
+impl WireProviderStatus {
+    fn into_status(self) -> crate::providers::status::ProviderStatus {
+        crate::providers::status::ProviderStatus {
+            installed: self.installed,
+            version: self.version,
+            status: match self.status.as_str() {
+                "ready" => "ready",
+                "disabled" => "disabled",
+                _ => "error",
+            },
+            message: self.message,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum NodeCallError {
     Transport(reqwest::Error),

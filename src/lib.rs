@@ -40,8 +40,11 @@ pub mod shutdown;
 pub mod skills;
 pub mod speech;
 pub mod ssh;
+pub mod ssh_provision;
+pub mod ssh_transport;
 pub mod tailscale;
 pub mod terminal;
+pub mod thread_machines;
 pub mod thread_runner;
 pub mod tunnel;
 pub mod update;
@@ -122,6 +125,7 @@ pub struct AppState {
     /// token browser-mcp posts back with plus the viewer broadcast.
     pub browser_feeds: browser_feed::Feeds,
     pub tunnels: federation_tunnel::TunnelRegistry,
+    pub ssh_transports: ssh_transport::SshTransportRegistry,
     pub machine_sharing: machine_sharing::MachineSharing,
     pub local_webui: local_webui::LocalWebuiControl,
     pub speech: speech::SpeechService,

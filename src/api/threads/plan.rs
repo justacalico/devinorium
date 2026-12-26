@@ -91,10 +91,10 @@ pub(crate) struct ThreadTarget {
 
 /// Resolve a thread's working directory and the machine it lives on.
 ///
-/// For a node-bound project the path is a satellite path; the worktree
-/// sanity check runs against the node's git service instead of the local
-/// one. A missing node row or unreachable node degrades to the project
-/// root, never to a local path that would silently run on the wrong host.
+/// The path comes from the thread's effective machine: the project's home
+/// machine by default, or the thread's repository mirror when it was pinned
+/// somewhere else. The worktree sanity check runs against that machine's
+/// git service, never a same-spelled path on the wrong host.
 pub(crate) async fn thread_target(
     state: &AppState,
     thread: &ThreadRow,
@@ -112,72 +112,42 @@ pub(crate) async fn thread_target(
         });
     };
 
-    if let Some(node_id) = project.node_id.as_deref() {
-        let node = state.db.get_federation_node(node_id).await.ok().flatten();
-        let Some(node) = node else {
-            anyhow::bail!("project is bound to a node that is no longer paired");
-        };
-        let Some(client) = crate::node_client::NodeClient::for_node(state, &node) else {
-            anyhow::bail!("node has no pairing credential");
-        };
-        let git =
-            crate::node_client::GitBackend::Remote(crate::node_client::RemoteGit::new(client));
-        let project_path = PathBuf::from(&project.path);
-        if thread.env_mode == "worktree" {
-            if let Some(wt) = &thread.worktree_path {
-                let path = PathBuf::from(wt);
-                if path.is_absolute() {
-                    if let (Ok(project_repo), Ok(worktree_repo)) = (
-                        git.repo_status(&project_path, false).await,
-                        git.repo_status(&path, false).await,
-                    ) {
-                        if project_repo.is_repo
-                            && worktree_repo.is_repo
-                            && project_repo.common_dir == worktree_repo.common_dir
-                        {
-                            return Ok(ThreadTarget {
-                                node: Some(node),
-                                dir: path,
-                            });
-                        }
-                    }
-                }
-            }
-        }
-        return Ok(ThreadTarget {
-            node: Some(node),
-            dir: project_path,
-        });
-    }
-
-    let project_path = tokio::fs::canonicalize(&project.path)
-        .await
-        .unwrap_or_else(|_| PathBuf::from(&project.path));
+    let execution =
+        crate::thread_machines::execution_project(state, thread.user_id, thread, &project).await?;
+    let git = crate::thread_machines::git_backend_for_execution(state, &execution).await?;
+    let node = execution.node;
+    let project_path = if node.is_some() {
+        execution.path.clone()
+    } else {
+        tokio::fs::canonicalize(&execution.path)
+            .await
+            .unwrap_or_else(|_| execution.path.clone())
+    };
     if thread.env_mode == "worktree" {
         if let Some(wt) = &thread.worktree_path {
             let path = PathBuf::from(wt);
             if path.is_absolute() {
-                if let Ok(canonical) = tokio::fs::canonicalize(&path).await {
-                    if let (Ok(project_repo), Ok(worktree_repo)) = (
-                        state.git.repo_status(&project_path, false).await,
-                        state.git.repo_status(&canonical, false).await,
-                    ) {
-                        if project_repo.is_repo
-                            && worktree_repo.is_repo
-                            && project_repo.common_dir == worktree_repo.common_dir
-                        {
-                            return Ok(ThreadTarget {
-                                node: None,
-                                dir: canonical,
-                            });
-                        }
+                let path = if node.is_some() {
+                    path
+                } else {
+                    tokio::fs::canonicalize(&path).await.unwrap_or(path)
+                };
+                if let (Ok(project_repo), Ok(worktree_repo)) = (
+                    git.repo_status(&project_path, false).await,
+                    git.repo_status(&path, false).await,
+                ) {
+                    if project_repo.is_repo
+                        && worktree_repo.is_repo
+                        && project_repo.common_dir == worktree_repo.common_dir
+                    {
+                        return Ok(ThreadTarget { node, dir: path });
                     }
                 }
             }
         }
     }
     Ok(ThreadTarget {
-        node: None,
+        node,
         dir: project_path,
     })
 }

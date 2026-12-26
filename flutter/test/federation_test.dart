@@ -1,14 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:devinorium_frontend/api/api_client.dart';
 import 'package:devinorium_frontend/api/api_service.dart';
 import 'package:devinorium_frontend/generated/l10n/app_localizations.dart';
 import 'package:devinorium_frontend/models/models.dart';
+import 'package:devinorium_frontend/servers/multi_server_state.dart';
+import 'package:devinorium_frontend/servers/server_profile.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/theme/theme.dart';
 import 'package:devinorium_frontend/views/settings_page.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -221,11 +223,54 @@ void main() {
         mock.requests.where((r) => r.$2 == '/api/federation/nodes/pair'),
         hasLength(1),
       );
+      expect(
+        (jsonDecode(mock.pairBody!) as Map<String, dynamic>)['hub_url'],
+        'http://test',
+      );
       // The refresh after pairing picks the node up.
       expect(state.federationNodes.map((n) => n.id), isEmpty);
       mock.nodes = [_node('new')];
       await state.refreshFederationNodes();
       expect(state.federationNodes.single.id, 'new');
+    });
+
+    test('pair omits a loopback hub address', () async {
+      final mock = _HubMock()..pairResponse = _node('new');
+      final servers = MultiServerState();
+      servers.addTestConnection(
+        ServerProfile(
+          id: 'loopback',
+          label: 'loopback',
+          baseUrl: 'http://127.0.0.1:7878',
+          token: 'token',
+          username: 'owner',
+          createdAt: DateTime.now().toUtc(),
+          isPrimary: true,
+        ),
+        ApiService(client: ApiClient.withClient(mock.client)),
+      );
+      final state = AppState.test(
+        multiServerState: servers,
+        user: User(
+          id: 1,
+          username: 'owner',
+          role: 'user',
+          totpEnabled: false,
+          isOwner: true,
+          providerId: 'devin-cli',
+          providerCommand: 'devin',
+        ),
+      );
+      addTearDown(state.dispose);
+
+      final error = await state.pairFederationNode(
+        url: 'http://10.0.0.9:7878',
+        code: '123456',
+      );
+
+      expect(error, isNull);
+      final body = jsonDecode(mock.pairBody!) as Map<String, dynamic>;
+      expect(body.containsKey('hub_url'), isFalse);
     });
 
     test('pair surfaces the server error message', () async {
@@ -416,6 +461,42 @@ void main() {
 
       expect(mock.pairBody, contains('http://192.168.1.20:7878'));
       expect(mock.pairBody, contains('123456'));
+    });
+
+    testWidgets('pair dialog offers qr scanning on supported platforms', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final mock = _HubMock();
+      await pumpSection(tester, mock);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('node_pair_button')).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('node_pair_button')).first);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('pair_scan_qr')), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('pair dialog hides qr scanning where cameras are unsupported', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final mock = _HubMock();
+      await pumpSection(tester, mock);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('node_pair_button')).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('node_pair_button')).first);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('pair_scan_qr')), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('pair dialog calls the pair endpoint', (tester) async {
