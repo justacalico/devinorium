@@ -665,6 +665,56 @@ async fn launch_batch_send_read_delegate_and_stop_are_audited() {
     assert!(actions.contains(&"orchestration.delegate_task".to_string()));
 }
 
+#[tokio::test]
+async fn completed_delegation_is_redelivered_when_delivery_was_missed() {
+    let (state, database) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let (owner, _, _, token) = seed_parent(&state, "smart", "code").await;
+    let arguments = serde_json::json!({
+        "objective": "finish before registration",
+        "mode": "wait",
+        "timeout_ms": 2000,
+        "idempotency_key": "delegate-redelivery"
+    });
+
+    let (status, delegated) =
+        orchestrate(&app, &token, "devinorium_delegate_task", arguments.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{delegated}");
+    let task_id = delegated["task"]["id"].as_str().unwrap().to_string();
+    let thread_id = delegated["task"]["thread_id"].as_str().unwrap().to_string();
+    state
+        .thread_runner
+        .wait_finished(&thread_id, std::time::Duration::from_secs(2))
+        .await;
+
+    sqlx::query(
+        "UPDATE orchestration_tasks SET result_delivery_state = 'available', result_message_id = NULL WHERE id = ?",
+    )
+    .bind(&task_id)
+    .execute(database.pool())
+    .await
+    .unwrap();
+    sqlx::query(
+        "DELETE FROM orchestration_requests WHERE user_id = ? AND tool = 'devinorium_delegate_task' AND idempotency_key = ?",
+    )
+    .bind(owner.id)
+    .bind("delegate-redelivery")
+    .execute(database.pool())
+    .await
+    .unwrap();
+
+    let (status, retried) = orchestrate(&app, &token, "devinorium_delegate_task", arguments).await;
+    assert_eq!(status, StatusCode::OK, "{retried}");
+    assert_eq!(retried["task"]["result_delivery_state"], "delivered");
+    let task = database
+        .orchestration_task(&task_id, owner.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(task.result_delivery_state, "delivered");
+    assert!(task.result_message_id.is_some());
+}
+
 fn multipart(uri: String, cookie: &str, fields: &[(&str, &str)]) -> Request<Body> {
     let boundary = "----orchestrationboundary";
     let mut body = String::new();

@@ -447,6 +447,7 @@ pub async fn delegate_task(
     let mut task = crate::orchestration::read_service::task_json(ctx, row).await?;
     if wait_requested {
         task["wait"] = wait_for_thread(ctx, &thread_id, args.timeout_ms).await?;
+        deliver_terminal_delegation_if_needed(ctx, &thread_id).await;
         task = crate::orchestration::read_service::task_status(
             ctx,
             crate::orchestration::types::TaskArgs {
@@ -693,7 +694,13 @@ fn send_input(prompt: String, mode: String, client_message_id: Option<String>) -
 }
 
 async fn deliver_terminal_delegation_if_needed(ctx: &OrchestrationContext, thread_id: &str) {
-    if ctx.state.thread_runner.get(thread_id).await.is_some() {
+    if ctx
+        .state
+        .thread_runner
+        .get(thread_id)
+        .await
+        .is_some_and(|run| !run.task_finished())
+    {
         return;
     }
     let Ok(thread) = load_thread(ctx, thread_id).await else {
