@@ -250,7 +250,7 @@ async fn main() -> Result<()> {
         ),
     };
 
-    if database
+    if state.db
         .get_machine_sharing_enabled()
         .await
         .unwrap_or(false)
