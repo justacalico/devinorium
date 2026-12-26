@@ -608,6 +608,24 @@ abstract class AppLocalizations {
   /// **'Provider'**
   String get provider;
 
+  /// No description provided for @providersDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage the coding agents available on this server.'**
+  String get providersDescription;
+
+  /// No description provided for @noProvidersConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'No providers configured'**
+  String get noProvidersConfigured;
+
+  /// No description provided for @noProvidersDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a provider instance to use another coding agent.'**
+  String get noProvidersDescription;
+
   /// No description provided for @personalization.
   ///
   /// In en, this message translates to:

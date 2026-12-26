@@ -16,6 +16,19 @@ List<GoldenScenario> buildGoldenSettingsScenarios() {
       },
     ),
     for (final topic in SettingsTopic.values) settingsScenario(topic),
+    GoldenScenario(
+      id: 'settings-providers-narrow',
+      size: const Size(430, 860),
+      build: (api, locale) => goldenBaseState(
+        api,
+        locale,
+        detail: goldenThreadDetail(),
+        settingsTopicIndex: goldenTopicIndex(SettingsTopic.providers),
+      ),
+      arrange: (state, tester) {
+        state.setPage(MainPage.settings);
+      },
+    ),
     settingsDropdownScenario(
       id: 'settings-theme-menu',
       key: 'settings_theme_dropdown',
@@ -27,11 +40,6 @@ List<GoldenScenario> buildGoldenSettingsScenarios() {
     settingsDropdownScenario(
       id: 'settings-default-permission-menu',
       key: 'settings_default_permission_dropdown',
-    ),
-    settingsDropdownScenario(
-      id: 'settings-provider-menu',
-      key: 'settings_provider_dropdown',
-      topic: SettingsTopic.providers,
     ),
     GoldenScenario(
       id: 'settings-usage-empty',

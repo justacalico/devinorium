@@ -34,7 +34,8 @@ import 'settings/topics.dart';
 import 'window_title_drag.dart';
 
 part 'settings/account_section.dart';
-part 'settings/provider_card.dart';
+part 'settings/providers_section.dart';
+part 'settings/provider_tile.dart';
 part 'settings/provider_instance_editor.dart';
 part 'settings/personalization_section.dart';
 part 'settings/accounts_section.dart';
@@ -60,7 +61,7 @@ part 'settings/settings_row.dart';
 /// [settingsTopics] so the sidebar list and this page always agree.
 Widget _sectionFor(SettingsTopic topic, AppState state) => switch (topic) {
   SettingsTopic.account => _AccountSection(state: state),
-  SettingsTopic.providers => _ProviderCard(state: state),
+  SettingsTopic.providers => _ProvidersSection(state: state),
   SettingsTopic.personalization => _PersonalizationSection(state: state),
   SettingsTopic.git => _GitSection(state: state),
   SettingsTopic.directories => _DirectoriesSection(state: state),

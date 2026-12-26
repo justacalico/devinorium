@@ -313,13 +313,23 @@ dev_dependencies:
   Future<String?> getProjectRoot() async => '/srv/devinorium/projects';
 
   @override
-  Future<ProviderVersion> providerVersion({String? provider}) async =>
-      const ProviderVersion(
-        providerId: 'devin-cli',
-        providerName: 'Devin CLI',
-        installedVersion: '3000.17.27',
-        latestVersion: '3000.17.27',
+  Future<ProviderVersion> providerVersion({String? provider}) async {
+    if (provider == 'codex') {
+      return const ProviderVersion(
+        providerId: 'codex',
+        providerName: 'Codex',
+        installedVersion: '0.102.0',
+        latestVersion: '0.102.0',
       );
+    }
+    if (provider == 'gemini') throw StateError('CLI not found');
+    return const ProviderVersion(
+      providerId: 'devin-cli',
+      providerName: 'Devin CLI',
+      installedVersion: '3000.17.27',
+      latestVersion: '3000.17.27',
+    );
+  }
 
   @override
   Future<TailscaleInfo> tailscaleStatus() async => const TailscaleInfo(
