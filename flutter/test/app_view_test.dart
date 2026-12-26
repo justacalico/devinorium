@@ -206,7 +206,7 @@ void main() {
       expect(find.byType(Drawer), findsNothing);
     });
 
-    testWidgets('the review tab replaces the git panel', (tester) async {
+    testWidgets('the git tab replaces the changes panel', (tester) async {
       final state = _baseState(
         api: _clientFor([
           _json(404, {'error': 'not a git repository'}),
@@ -218,7 +218,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Review'));
+      await tester.tap(find.byTooltip('Git'));
       await tester.pumpAndSettle();
 
       expect(state.reviewPanelOpen, isTrue);
@@ -233,7 +233,7 @@ void main() {
       );
       expect(find.byType(GitPanel), findsNothing);
 
-      await tester.tap(find.byTooltip('Git'));
+      await tester.tap(find.byTooltip('Changes'));
       await tester.pumpAndSettle();
 
       expect(state.gitPanelOpen, isTrue);
@@ -248,7 +248,7 @@ void main() {
       );
       expect(find.byType(ReviewPanel), findsNothing);
 
-      await tester.tap(find.byTooltip('Review'));
+      await tester.tap(find.byTooltip('Git'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Chat'));
       await tester.pumpAndSettle();

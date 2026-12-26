@@ -507,13 +507,13 @@ class _ActivityBar extends StatelessWidget {
               ),
               _ActivityIcon(
                 icon: Icons.account_tree_outlined,
-                tooltip: l.git,
+                tooltip: l.changes,
                 active: gitOpen,
                 onPressed: () => unawaited(state.openGitPanel()),
               ),
               _ActivityIcon(
                 icon: Icons.merge_type,
-                tooltip: l.review,
+                tooltip: l.git,
                 active: reviewOpen,
                 onPressed: () => unawaited(state.openReviewPanel()),
               ),

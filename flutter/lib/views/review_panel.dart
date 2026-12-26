@@ -112,7 +112,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
                 children: [
                   Expanded(
                     child: Text(
-                      l.review.toUpperCase(),
+                      l.git.toUpperCase(),
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: theme.colorScheme.onSurfaceVariant,
