@@ -121,6 +121,7 @@ pub struct ThreadOut {
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
     pub env_mode: String,
+    pub node_id: Option<String>,
     pub pinned: bool,
     pub created_at: String,
     pub updated_at: String,
@@ -159,6 +160,7 @@ impl From<ThreadRow> for ThreadOut {
             branch: t.branch,
             worktree_path: t.worktree_path,
             env_mode: t.env_mode,
+            node_id: t.node_id,
             pinned: t.pinned,
             created_at: t.created_at,
             updated_at: t.updated_at,
@@ -289,6 +291,8 @@ pub struct CreateThread {
     pub worktree_path: Option<String>,
     /// Accepted for older clients. The server derives env mode from the project.
     pub env_mode: Option<String>,
+    /// `local` pins this server, a node id pins a paired machine, absent follows the project.
+    pub node_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -392,6 +396,10 @@ pub struct UpdateThread {
     ///   - field is a number: set the output token cap
     #[serde(default, deserialize_with = "deserialize_optional_field")]
     pub max_output_tokens: Option<Option<i64>>,
+    /// Absent leaves the machine unchanged, null follows the project machine,
+    /// `local` pins this server, and a node id pins a paired machine.
+    #[serde(default, deserialize_with = "deserialize_optional_string")]
+    pub node_id: Option<Option<String>>,
 }
 
 /// Custom deserializer that maps `null` -> `Some(None)` and a number -> `Some(Some(n))`.
@@ -440,6 +448,8 @@ mod tests {
             pinned: true,
             title_user_set: true,
             linked_mr: None,
+            node_id: None,
+            mirror_path: None,
             viewed_message_id: 0,
             max_output_tokens: None,
             context_cleared_seq: 0,

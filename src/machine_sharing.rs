@@ -172,6 +172,41 @@ impl MachineSharing {
         }
     }
 
+    pub async fn reissue_pairing_code(&self) -> Result<(String, String)> {
+        let port = self.inner.lock().await.port;
+        if port == 0 {
+            return Err(anyhow!("machine sharing is not running"));
+        }
+        let Some(home) = crate::config::default_home_dir() else {
+            return Err(anyhow!("no home directory"));
+        };
+        let token = tokio::fs::read_to_string(crate::satellite::default_control_token_file(&home))
+            .await
+            .map_err(|_| anyhow!("machine credential is not available yet"))?;
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(5))
+            .build()?;
+        let resp = client
+            .post(format!("http://127.0.0.1:{port}/api/node/pairing/reissue"))
+            .header("x-devinorium-machine-control", token.trim())
+            .send()
+            .await?;
+        if !resp.status().is_success() {
+            return Err(anyhow!("machine did not issue a pairing code"));
+        }
+        let body: serde_json::Value = resp.json().await?;
+        let short = body["short_code"].as_str().unwrap_or_default().to_string();
+        let long = body["long_code"].as_str().unwrap_or_default().to_string();
+        if short.is_empty() || long.is_empty() {
+            return Err(anyhow!("machine returned an invalid pairing code"));
+        }
+        let mut inner = self.inner.lock().await;
+        inner.pairing_code = short.clone();
+        inner.fallback_pairing_code = long.clone();
+        Self::record_inner(&mut inner, "new pairing code issued");
+        Ok((short, long))
+    }
+
     pub async fn disable(&self) {
         let mut inner = self.inner.lock().await;
         if let Some(mut child) = inner.child.take() {
@@ -225,10 +260,9 @@ impl MachineSharing {
             None
         };
         let paired = running
-            && (pairing_code.is_empty()
-                || persisted
-                    .as_ref()
-                    .is_some_and(|state| !state.tokens.is_empty() || !state.hubs.is_empty()));
+            && persisted
+                .as_ref()
+                .is_some_and(|state| !state.tokens.is_empty() || !state.hubs.is_empty());
         let (health, detail) = if !running {
             (
                 "off",

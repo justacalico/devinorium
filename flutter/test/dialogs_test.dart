@@ -14,19 +14,21 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 
 http.Response _json(int status, Object body) => http.Response(
-      jsonEncode(body),
-      status,
-      headers: {'content-type': 'application/json'},
-    );
+  jsonEncode(body),
+  status,
+  headers: {'content-type': 'application/json'},
+);
 
 ApiClient _clientFor(List<http.Response> responses) {
   var index = 0;
-  return ApiClient.withClient(MockClient((req) async {
-    if (index >= responses.length) {
-      return _json(404, {'error': 'unexpected request to ${req.url.path}'});
-    }
-    return responses[index++];
-  }));
+  return ApiClient.withClient(
+    MockClient((req) async {
+      if (index >= responses.length) {
+        return _json(404, {'error': 'unexpected request to ${req.url.path}'});
+      }
+      return responses[index++];
+    }),
+  );
 }
 
 void main() {
@@ -56,8 +58,9 @@ void main() {
       expect(find.text('Clone from a remote URL'), findsOneWidget);
     });
 
-    testWidgets('local folder source opens the new project form',
-        (tester) async {
+    testWidgets('local folder source opens the new project form', (
+      tester,
+    ) async {
       final client = _clientFor([_json(200, [])]);
       final state = AppState.test(
         api: ApiService(client: client),
@@ -86,8 +89,7 @@ void main() {
       );
     });
 
-    testWidgets('clone source opens the clone repository form',
-        (tester) async {
+    testWidgets('clone source opens the clone repository form', (tester) async {
       final state = AppState.test(dialog: DialogKind.addProject);
 
       await tester.pumpWidget(
@@ -112,8 +114,9 @@ void main() {
       );
     });
 
-    testWidgets('sub-dialogs navigate back to the source picker',
-        (tester) async {
+    testWidgets('sub-dialogs navigate back to the source picker', (
+      tester,
+    ) async {
       final client = _clientFor([_json(200, [])]);
       final state = AppState.test(
         api: ApiService(client: client),
@@ -146,36 +149,38 @@ void main() {
       expect(state.dialog, DialogKind.addProject);
     });
 
-    testWidgets('a finished clone result does not leak into a reopened dialog',
-        (tester) async {
-      final state = AppState.test(
-        dialog: DialogKind.addProject,
-        cloneRepoResult: '/cloned/repo',
-      );
+    testWidgets(
+      'a finished clone result does not leak into a reopened dialog',
+      (tester) async {
+        final state = AppState.test(
+          dialog: DialogKind.addProject,
+          cloneRepoResult: '/cloned/repo',
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ChangeNotifierProvider<AppState>.value(
-            value: state,
-            child: const DialogLayer(),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ChangeNotifierProvider<AppState>.value(
+              value: state,
+              child: const DialogLayer(),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Clone repository'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Clone repository'));
+        await tester.pumpAndSettle();
 
-      expect(state.dialog, DialogKind.cloneRepo);
-      expect(state.cloneRepoResult, isNull);
-      expect(find.text('/cloned/repo'), findsNothing);
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is TextField && w.decoration?.labelText == 'Remote URL',
-        ),
-        findsOneWidget,
-      );
-    });
+        expect(state.dialog, DialogKind.cloneRepo);
+        expect(state.cloneRepoResult, isNull);
+        expect(find.text('/cloned/repo'), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is TextField && w.decoration?.labelText == 'Remote URL',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('escape closes the source picker', (tester) async {
       final state = AppState.test(dialog: DialogKind.addProject);
@@ -198,8 +203,9 @@ void main() {
       expect(find.text('Add project'), findsNothing);
     });
 
-    testWidgets('sub-dialog fields do not take focus when they open',
-        (tester) async {
+    testWidgets('sub-dialog fields do not take focus when they open', (
+      tester,
+    ) async {
       final client = _clientFor([
         _json(200, []),
         _json(200, {'path': '/srv/projects'}),
@@ -298,7 +304,9 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('select current folder fills name with folder name', (tester) async {
+    testWidgets('select current folder fills name with folder name', (
+      tester,
+    ) async {
       final client = _clientFor([
         _json(200, [
           {'name': 'devinorium', 'is_dir': true, 'size': 0},
@@ -533,6 +541,71 @@ void main() {
       expect(state.activeProjectId, 7);
     });
 
+    testWidgets('machine picker targets project creation at a paired machine', (
+      tester,
+    ) async {
+      Object? createBody;
+      final client = ApiClient.withClient(
+        MockClient((req) async {
+          if (req.url.path == '/api/projects/new') {
+            createBody = jsonDecode(req.body);
+            return _json(201, {
+              'id': 7,
+              'name': 'my-app',
+              'path': '/remote/projects/my-app',
+              'node_id': 'node-b',
+              'created_at': '',
+              'updated_at': '',
+            });
+          }
+          if (req.url.path == '/api/projects') return _json(200, []);
+          return _json(200, []);
+        }),
+      );
+      final state = AppState.test(
+        api: ApiService(client: client),
+        dialog: DialogKind.createProject,
+        projectRoot: '/srv/projects',
+        federationNodes: [
+          FederationNode(id: 'node-b', name: 'Office PC', online: true),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChangeNotifierProvider<AppState>.value(
+            value: state,
+            child: const DialogLayer(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Machine'), findsOneWidget);
+      final nameField = find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == 'Name',
+      );
+      await tester.enterText(nameField, 'my-app');
+      await tester.pump();
+      await tester.tap(find.byType(DropdownButtonFormField<String?>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Office PC').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Will be created under ~/.devinorium/projects/my-app on Office PC',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Create'));
+      await tester.pumpAndSettle();
+
+      expect((createBody as Map<String, dynamic>)['node_id'], 'node-b');
+      expect(state.projects.single.nodeId, 'node-b');
+    });
+
     testWidgets('server error keeps the dialog open', (tester) async {
       final client = _clientFor([
         _json(200, {'path': '/srv/projects'}),
@@ -589,8 +662,9 @@ void main() {
   });
 
   group('RenameDialog', () {
-    testWidgets('pre-fills project name and disables save when unchanged',
-        (tester) async {
+    testWidgets('pre-fills project name and disables save when unchanged', (
+      tester,
+    ) async {
       final client = _clientFor([
         _json(200, {
           'id': 1,
@@ -626,10 +700,7 @@ void main() {
         (w) => w is TextField && w.decoration?.labelText == 'New name',
       );
       expect(nameField, findsOneWidget);
-      expect(
-        tester.widget<TextField>(nameField).controller?.text,
-        'old',
-      );
+      expect(tester.widget<TextField>(nameField).controller?.text, 'old');
 
       final save = find.widgetWithText(FilledButton, 'Save');
       expect(save, findsOneWidget);
@@ -721,8 +792,9 @@ void main() {
   });
 
   group('Escape dismissal', () {
-    testWidgets('escape closes rename dialog while its field has focus',
-        (tester) async {
+    testWidgets('escape closes rename dialog while its field has focus', (
+      tester,
+    ) async {
       final state = AppState.test(
         projects: [
           Project(id: 1, name: 'old', path: '/x', createdAt: '', updatedAt: ''),
@@ -748,8 +820,9 @@ void main() {
       expect(find.text('Rename project'), findsNothing);
     });
 
-    testWidgets('autofocused field keeps focus when the dialog opens',
-        (tester) async {
+    testWidgets('autofocused field keeps focus when the dialog opens', (
+      tester,
+    ) async {
       final state = AppState.test(
         projects: [
           Project(id: 1, name: 'old', path: '/x', createdAt: '', updatedAt: ''),
@@ -775,8 +848,9 @@ void main() {
       );
     });
 
-    testWidgets('escape pops a covering route before the dialog',
-        (tester) async {
+    testWidgets('escape pops a covering route before the dialog', (
+      tester,
+    ) async {
       final state = AppState.test(
         projects: [
           Project(id: 1, name: 'old', path: '/x', createdAt: '', updatedAt: ''),

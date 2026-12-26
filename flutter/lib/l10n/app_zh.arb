@@ -1861,7 +1861,7 @@
   "@pairNodeTitle": {
     "description": "配对机器"
   },
-  "pairNodeHint": "选择附近发现的机器，然后输入机器上显示的 6 位配对码。较长的备用配对码也可以使用。网络外的机器可以使用手动配对。",
+  "pairNodeHint": "选择附近发现的机器，然后输入机器上显示的配对码。",
   "@pairNodeHint": {
     "description": "说明配对码来自哪里"
   },
@@ -1889,6 +1889,12 @@
   "@machinesNearby": {
     "description": "Label for machines found by local network discovery"
   },
+  "scanPairingQrCode": "扫描配对二维码",
+  "@scanPairingQrCode": {},
+  "invalidPairingQrCode": "此二维码不是 Devinorium 配对码",
+  "@invalidPairingQrCode": {},
+  "pairingCameraUnavailable": "相机不可用。请检查相机权限，然后重试。",
+  "@pairingCameraUnavailable": {},
   "scanningMachines": "正在查找机器...",
   "@scanningMachines": {
     "description": "Shown while scanning the local network for machines"
@@ -1943,7 +1949,6 @@
   "browserStop": "停止加载",
   "browserAddressHint": "搜索或输入网址",
   "browserOpenExternal": "在系统浏览器中打开",
-
   "@browserHide": {
     "description": "Tooltip for hiding the browser panel"
   },
@@ -2223,7 +2228,7 @@
   },
   "machineSharingTitle": "这台电脑",
   "@machineSharingTitle": {},
-  "machineSharingHint": "让这台电脑为已配对的服务器运行代理。机器会保持出站连接，配对后服务器无需入站访问。",
+  "machineSharingHint": "让另一台 Devinorium 服务器使用这台电脑运行代理。配对后，服务器无需直接访问这台电脑的网络。",
   "@machineSharingHint": {},
   "machineSharingEnable": "让这台电脑运行代理",
   "@machineSharingEnable": {},
@@ -2236,5 +2241,39 @@
   "setPassword": "设置密码",
   "@setPassword": {},
   "apply": "应用",
-  "@apply": {}
+  "@apply": {},
+  "machinePairingReady": "在需要使用这台电脑的服务器上输入此配对码。",
+  "@machinePairingReady": {},
+  "machinePairingNewCode": "新配对码",
+  "@machinePairingNewCode": {},
+  "machinePairingShowCode": "显示配对码",
+  "@machinePairingShowCode": {},
+  "stop": "停止",
+  "@stop": {},
+  "sshSetupTitle": "通过 SSH 设置",
+  "@sshSetupTitle": {},
+  "sshSetupHint": "在你控制的 Linux 或 Mac 上安装或更新 Devinorium，然后在这里配对。",
+  "@sshSetupHint": {},
+  "sshHost": "机器地址",
+  "@sshHost": {},
+  "sshUsername": "用户名",
+  "@sshUsername": {},
+  "sshPassword": "密码",
+  "@sshPassword": {},
+  "sshPrivateKey": "私钥（可选）",
+  "@sshPrivateKey": {},
+  "sshCheckMachine": "检查机器",
+  "@sshCheckMachine": {},
+  "sshFingerprintHelp": "确认此主机密钥属于这台机器，然后安装并配对。",
+  "@sshFingerprintHelp": {},
+  "sshInstallPair": "安装并配对",
+  "@sshInstallPair": {},
+  "thisComputer": "这台电脑",
+  "@thisComputer": {},
+  "threadMachine": "机器",
+  "@threadMachine": {},
+  "threadMachineLocked": "对话开始后无法更改机器",
+  "@threadMachineLocked": {},
+  "machineOffline": "离线",
+  "@machineOffline": {}
 }

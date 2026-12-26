@@ -94,6 +94,7 @@ pub async fn thread_launch(
         branch: args.branch.clone(),
         worktree_path: args.worktree_path.clone(),
         env_mode: None,
+        node_id: None,
     };
     let thread = match routes::create_thread_for_user_with_id(
         &ctx.state,

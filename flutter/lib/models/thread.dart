@@ -183,6 +183,7 @@ class Thread {
   final String? branch;
   final String? worktreePath;
   final String envMode;
+  final String? nodeId;
   final bool pinned;
   final String createdAt;
   final String updatedAt;
@@ -224,6 +225,7 @@ class Thread {
     this.branch,
     this.worktreePath,
     this.envMode = 'local',
+    this.nodeId,
     this.pinned = false,
     required this.createdAt,
     required this.updatedAt,
@@ -249,6 +251,7 @@ class Thread {
     branch: j['branch'] as String?,
     worktreePath: j['worktree_path'] as String?,
     envMode: j['env_mode'] as String? ?? 'local',
+    nodeId: j['node_id'] as String?,
     pinned: j['pinned'] as bool? ?? false,
     createdAt: j['created_at'] as String? ?? '',
     updatedAt: j['updated_at'] as String? ?? '',
@@ -290,6 +293,7 @@ class Thread {
     Object? linkedMrOrNull = const _Unset(),
     Object? branch = const _Unset(),
     Object? worktreePath = const _Unset(),
+    Object? nodeId = const _Unset(),
     Object? maxOutputTokens = const _Unset(),
     Object? shareId = const _Unset(),
   }) => Thread(
@@ -308,6 +312,7 @@ class Thread {
         ? this.worktreePath
         : (worktreePath as String?),
     envMode: envMode ?? this.envMode,
+    nodeId: nodeId is _Unset ? this.nodeId : (nodeId as String?),
     pinned: pinned ?? this.pinned,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -340,6 +345,7 @@ class Thread {
         branch == other.branch &&
         worktreePath == other.worktreePath &&
         envMode == other.envMode &&
+        nodeId == other.nodeId &&
         pinned == other.pinned &&
         createdAt == other.createdAt &&
         updatedAt == other.updatedAt &&
@@ -366,6 +372,7 @@ class Thread {
     branch,
     worktreePath,
     envMode,
+    nodeId,
     pinned,
     createdAt,
     updatedAt,

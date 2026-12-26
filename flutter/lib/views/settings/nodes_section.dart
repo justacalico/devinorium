@@ -73,8 +73,9 @@ class _NodesSection extends StatelessWidget {
                     entries.reversed
                         .map((e) => '${e.at}  ${e.message}')
                         .join('\n'),
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(fontFamily: 'monospace'),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
                   ),
                 ),
         ),
@@ -115,134 +116,142 @@ class _NodesSection extends StatelessWidget {
           return const SizedBox.shrink();
         }
 
-        return _SectionCard(
-          title: l.federationNodes,
+        return Column(
           children: [
-            Text(
-              l.federationNodesHint,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-            if (model.nodes.isEmpty)
-              Text(l.noNodesRegistered, style: theme.textTheme.bodyMedium)
-            else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: model.nodes.length,
-                separatorBuilder: (context, index) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final node = model.nodes[index];
-                  return ListTile(
-                    key: Key('node_${node.id}'),
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.dns_outlined),
-                    title: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            node.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          node.online ? l.nodeOnline : l.nodeOffline,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: node.online
-                                ? SemanticColors.of(context).success
-                                : theme.colorScheme.error,
-                          ),
-                        ),
-                      ],
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Tooltip(
-                          message: node.baseUrl,
-                          child: Text(
-                            [
-                              node.baseUrl,
-                              if (node.transport.isNotEmpty) node.transport,
-                              if (node.version.isNotEmpty) 'v${node.version}',
-                              if (!node.online && node.lastSeenAt.isNotEmpty)
-                                _lastSeen(node.lastSeenAt, l),
-                            ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            softWrap: false,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontFamily: 'monospace',
+            const _MachineSharingSection(),
+            _SectionCard(
+              title: l.federationNodes,
+              children: [
+                Text(
+                  l.federationNodesHint,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (model.nodes.isEmpty)
+                  Text(l.noNodesRegistered, style: theme.textTheme.bodyMedium)
+                else
+                  ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: model.nodes.length,
+                    separatorBuilder: (context, index) =>
+                        const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final node = model.nodes[index];
+                      return ListTile(
+                        key: Key('node_${node.id}'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.dns_outlined),
+                        title: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                node.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                        ),
-                        if (node.healthDetail.isNotEmpty)
-                          Text(
-                            node.healthDetail,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: node.online
-                                  ? theme.colorScheme.onSurfaceVariant
-                                  : theme.colorScheme.error,
+                            const SizedBox(width: 6),
+                            Text(
+                              node.online ? l.nodeOnline : l.nodeOffline,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: node.online
+                                    ? SemanticColors.of(context).success
+                                    : theme.colorScheme.error,
+                              ),
                             ),
-                          ),
-                        if (!node.online)
-                          Text(
-                            l.nodeOfflineHint,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                          ],
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Tooltip(
+                              message: node.baseUrl,
+                              child: Text(
+                                [
+                                  node.baseUrl,
+                                  if (node.transport.isNotEmpty) node.transport,
+                                  if (node.version.isNotEmpty)
+                                    'v${node.version}',
+                                  if (!node.online &&
+                                      node.lastSeenAt.isNotEmpty)
+                                    _lastSeen(node.lastSeenAt, l),
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                softWrap: false,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
                             ),
-                          ),
-                        if (!node.compatible)
-                          Text(
-                            l.nodeUpdateRecommended,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.error,
+                            if (node.healthDetail.isNotEmpty)
+                              Text(
+                                node.healthDetail,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: node.online
+                                      ? theme.colorScheme.onSurfaceVariant
+                                      : theme.colorScheme.error,
+                                ),
+                              ),
+                            if (!node.online)
+                              Text(
+                                l.nodeOfflineHint,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            if (!node.compatible)
+                              Text(
+                                l.nodeUpdateRecommended,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.error,
+                                ),
+                              ),
+                          ],
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              key: Key('node_repair_${node.id}'),
+                              icon: const Icon(Icons.build_outlined),
+                              tooltip: l.machineSharingRepair,
+                              onPressed: () =>
+                                  unawaited(_repair(context, state, node)),
                             ),
-                          ),
-                      ],
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          key: Key('node_repair_${node.id}'),
-                          icon: const Icon(Icons.build_outlined),
-                          tooltip: l.machineSharingRepair,
-                          onPressed: () =>
-                              unawaited(_repair(context, state, node)),
+                            IconButton(
+                              key: Key('node_log_${node.id}'),
+                              icon: const Icon(Icons.receipt_long_outlined),
+                              tooltip: l.machineSharingLogs,
+                              onPressed: () =>
+                                  unawaited(_showLog(context, state, node)),
+                            ),
+                            IconButton(
+                              key: Key('node_remove_${node.id}'),
+                              icon: const Icon(Icons.delete_outline),
+                              tooltip: l.removeNode,
+                              onPressed: () =>
+                                  unawaited(_remove(context, state, node)),
+                            ),
+                          ],
                         ),
-                        IconButton(
-                          key: Key('node_log_${node.id}'),
-                          icon: const Icon(Icons.receipt_long_outlined),
-                          tooltip: l.machineSharingLogs,
-                          onPressed: () =>
-                              unawaited(_showLog(context, state, node)),
-                        ),
-                        IconButton(
-                          key: Key('node_remove_${node.id}'),
-                          icon: const Icon(Icons.delete_outline),
-                          tooltip: l.removeNode,
-                          onPressed: () =>
-                              unawaited(_remove(context, state, node)),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.tonalIcon(
-                key: const Key('node_pair_button'),
-                icon: const Icon(Icons.link),
-                label: Text(l.pairNode),
-                onPressed: () => unawaited(_openPairDialog(context, state)),
-              ),
+                      );
+                    },
+                  ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonalIcon(
+                    key: const Key('node_pair_button'),
+                    icon: const Icon(Icons.link),
+                    label: Text(l.pairNode),
+                    onPressed: () => unawaited(_openPairDialog(context, state)),
+                  ),
+                ),
+              ],
             ),
           ],
         );
@@ -271,10 +280,16 @@ class _PairNodeDialog extends StatefulWidget {
 class _PairNodeDialogState extends State<_PairNodeDialog> {
   final _urlController = TextEditingController();
   final _codeController = TextEditingController();
-  final _nameController = TextEditingController();
+  final _sshHostController = TextEditingController();
+  final _sshUserController = TextEditingController();
+  final _sshPasswordController = TextEditingController();
+  final _sshKeyController = TextEditingController();
   var _submitting = false;
   var _scanning = true;
   var _manual = false;
+  var _sshOpen = false;
+  var _sshBusy = false;
+  String? _sshFingerprint;
   var _machines = <DiscoveredMachine>[];
   String? _selectedNodeId;
   String? _error;
@@ -290,7 +305,10 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
   void dispose() {
     _urlController.dispose();
     _codeController.dispose();
-    _nameController.dispose();
+    _sshHostController.dispose();
+    _sshUserController.dispose();
+    _sshPasswordController.dispose();
+    _sshKeyController.dispose();
     super.dispose();
   }
 
@@ -335,12 +353,46 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
     });
   }
 
+  void _urlChanged(String raw) {
+    final payload = parseMachinePairingPayload(raw);
+    if (payload != null) {
+      _urlController.text = payload.url;
+      _codeController.text = payload.code;
+    }
+    setState(() => _error = null);
+  }
+
+  void _codeChanged(String raw) {
+    final payload = parseMachinePairingPayload(raw);
+    if (payload != null) {
+      _urlController.text = payload.url;
+      _codeController.text = payload.code;
+    }
+    setState(() => _error = null);
+  }
+
+  Future<void> _scanQr() async {
+    final raw = await showPairingScanner(context);
+    if (!mounted || raw == null) return;
+    final scan = parseMachinePairingScan(raw);
+    if (scan == null) return;
+    setState(() {
+      if (scan.url != null) _urlController.text = scan.url!;
+      _codeController.text = scan.code;
+      _error = null;
+    });
+  }
+
   Future<void> _submit() async {
     var url = _urlController.text.trim();
+    final pasted = parseMachinePairingPayload(url);
+    if (pasted != null) url = pasted.url;
     if (url.isNotEmpty && !url.contains('://')) {
       url = 'http://$url';
     }
-    final code = _codeController.text.trim();
+    final pastedCode = parseMachinePairingPayload(_codeController.text.trim());
+    final code =
+        pasted?.code ?? pastedCode?.code ?? _codeController.text.trim();
     final l = l10n(context);
     if (url.isEmpty || code.isEmpty) {
       setState(() => _error = l.nodePairFieldsRequired);
@@ -350,13 +402,7 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
       _submitting = true;
       _error = null;
     });
-    final error = await widget.state.pairFederationNode(
-      url: url,
-      code: code,
-      name: _nameController.text.trim().isEmpty
-          ? null
-          : _nameController.text.trim(),
-    );
+    final error = await widget.state.pairFederationNode(url: url, code: code);
     if (!mounted) return;
     if (error == null) {
       Navigator.of(context).pop();
@@ -364,6 +410,68 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
     }
     setState(() {
       _submitting = false;
+      _error = error;
+    });
+  }
+
+  void _sshChanged(String _) {
+    if (_sshFingerprint == null && _error == null) return;
+    setState(() {
+      _sshFingerprint = null;
+      _error = null;
+    });
+  }
+
+  Future<void> _probeSsh() async {
+    final address = parseSshAddress(_sshHostController.text);
+    if (address.host.isEmpty) return;
+    setState(() {
+      _sshBusy = true;
+      _error = null;
+      _sshFingerprint = null;
+    });
+    try {
+      final fingerprint = await widget.state.sshMachineFingerprint(
+        host: address.host,
+        port: address.port,
+      );
+      if (!mounted) return;
+      setState(() {
+        _sshBusy = false;
+        _sshFingerprint = fingerprint;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _sshBusy = false;
+        _error = '$e';
+      });
+    }
+  }
+
+  Future<void> _pairSsh() async {
+    final address = parseSshAddress(_sshHostController.text);
+    final fingerprint = _sshFingerprint;
+    if (address.host.isEmpty || fingerprint == null) return;
+    setState(() {
+      _sshBusy = true;
+      _error = null;
+    });
+    final error = await widget.state.pairSshFederationNode(
+      host: address.host,
+      port: address.port,
+      username: _sshUserController.text,
+      fingerprint: fingerprint,
+      password: _sshPasswordController.text,
+      privateKey: _sshKeyController.text,
+    );
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _sshBusy = false;
       _error = error;
     });
   }
@@ -407,12 +515,15 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
               dense: true,
               contentPadding: EdgeInsets.zero,
               enabled: !machine.paired,
-              leading: Icon(
-                _selectedNodeId == machine.nodeId
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_off,
-                size: 20,
-              ),
+              leading: const Icon(Icons.computer_outlined, size: 22),
+              trailing: machine.paired
+                  ? const Icon(Icons.check_circle_outline, size: 20)
+                  : Icon(
+                      _selectedNodeId == machine.nodeId
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                      size: 20,
+                    ),
               title: Text(machine.name),
               subtitle: Text(
                 [
@@ -447,6 +558,151 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
           ],
         ),
         content,
+      ],
+    );
+  }
+
+  Widget _sshSection(BuildContext context) {
+    final l = l10n(context);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 24),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('pair_ssh_toggle'),
+            icon: Icon(_sshOpen ? Icons.expand_less : Icons.terminal, size: 18),
+            label: Text(l.sshSetupTitle),
+            onPressed: () => setState(() => _sshOpen = !_sshOpen),
+          ),
+        ),
+        if (_sshOpen) ...[
+          Text(
+            l.sshSetupHint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('pair_ssh_host'),
+            controller: _sshHostController,
+            enabled: !_sshBusy,
+            decoration: InputDecoration(
+              labelText: l.sshHost,
+              hintText: '192.168.1.20',
+              border: const OutlineInputBorder(),
+            ),
+            autocorrect: false,
+            onChanged: _sshChanged,
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const Key('pair_ssh_user'),
+            controller: _sshUserController,
+            enabled: !_sshBusy,
+            decoration: InputDecoration(
+              labelText: l.sshUsername,
+              border: const OutlineInputBorder(),
+            ),
+            autocorrect: false,
+            onChanged: _sshChanged,
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const Key('pair_ssh_password'),
+            controller: _sshPasswordController,
+            enabled: !_sshBusy,
+            obscureText: true,
+            decoration: InputDecoration(
+              labelText: l.sshPassword,
+              border: const OutlineInputBorder(),
+            ),
+            autocorrect: false,
+            onChanged: _sshChanged,
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const Key('pair_ssh_key'),
+            controller: _sshKeyController,
+            enabled: !_sshBusy,
+            minLines: 2,
+            maxLines: 4,
+            decoration: InputDecoration(
+              labelText: l.sshPrivateKey,
+              border: const OutlineInputBorder(),
+            ),
+            autocorrect: false,
+            onChanged: _sshChanged,
+          ),
+          const SizedBox(height: 12),
+          if (_sshFingerprint != null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l.sshFingerprintHelp,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    _sshFingerprint!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Row(
+            children: [
+              if (_sshFingerprint == null)
+                FilledButton.tonal(
+                  key: const Key('pair_ssh_probe'),
+                  onPressed: _sshBusy || _sshHostController.text.trim().isEmpty
+                      ? null
+                      : _probeSsh,
+                  child: Text(l.sshCheckMachine),
+                )
+              else ...[
+                TextButton(
+                  key: const Key('pair_ssh_probe_again'),
+                  onPressed: _sshBusy ? null : _probeSsh,
+                  child: Text(l.sshCheckMachine),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  key: const Key('pair_ssh_submit'),
+                  onPressed: _sshBusy || _sshUserController.text.trim().isEmpty
+                      ? null
+                      : _pairSsh,
+                  child: Text(l.sshInstallPair),
+                ),
+              ],
+              if (_sshBusy) ...[
+                const SizedBox(width: 12),
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ],
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -501,7 +757,7 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
                   ),
                   keyboardType: TextInputType.url,
                   autocorrect: false,
-                  onChanged: (_) => setState(() => _error = null),
+                  onChanged: _urlChanged,
                 ),
               ],
               const SizedBox(height: 12),
@@ -513,20 +769,19 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
                   labelText: l.pairingCode,
                   hintText: '123456',
                   border: const OutlineInputBorder(),
+                  suffixIcon: pairingScannerSupported()
+                      ? IconButton(
+                          key: const Key('pair_scan_qr'),
+                          tooltip: l.scanPairingQrCode,
+                          onPressed: _submitting ? null : _scanQr,
+                          icon: const Icon(Icons.qr_code_scanner),
+                        )
+                      : null,
                 ),
                 autocorrect: false,
-                onChanged: (_) => setState(() => _error = null),
+                onChanged: _codeChanged,
               ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('pair_name'),
-                controller: _nameController,
-                enabled: !_submitting,
-                decoration: InputDecoration(
-                  labelText: l.nodeNameOptional,
-                  border: const OutlineInputBorder(),
-                ),
-              ),
+              _sshSection(context),
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 Text(_error!, style: TextStyle(color: theme.colorScheme.error)),

@@ -75,7 +75,24 @@ pub struct ExecOutput {
 }
 
 pub struct SshSession {
-    handle: Handle<PinnedHostKey>,
+    handle: Arc<Handle<PinnedHostKey>>,
+}
+
+pub struct SshLocalForward {
+    local_port: u16,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl SshLocalForward {
+    pub fn local_port(&self) -> u16 {
+        self.local_port
+    }
+}
+
+impl Drop for SshLocalForward {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 
 impl SshSession {
@@ -175,7 +192,43 @@ impl SshSession {
         if !authenticated {
             bail!("ssh authentication failed for {user}@{host}:{port}");
         }
-        Ok(Self { handle })
+        Ok(Self {
+            handle: Arc::new(handle),
+        })
+    }
+
+    pub fn local_forward(&self, remote_port: u16) -> anyhow::Result<SshLocalForward> {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+        listener.set_nonblocking(true)?;
+        let listener = tokio::net::TcpListener::from_std(listener)?;
+        let local_port = listener.local_addr()?.port();
+        let handle = self.handle.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                let (stream, peer) = match listener.accept().await {
+                    Ok(v) => v,
+                    Err(_) => break,
+                };
+                let handle = handle.clone();
+                tokio::spawn(async move {
+                    let Ok(channel) = handle
+                        .channel_open_direct_tcpip(
+                            "127.0.0.1",
+                            u32::from(remote_port),
+                            peer.ip().to_string(),
+                            u32::from(peer.port()),
+                        )
+                        .await
+                    else {
+                        return;
+                    };
+                    let mut ssh_stream = channel.into_stream();
+                    let mut tcp_stream = stream;
+                    let _ = tokio::io::copy_bidirectional(&mut tcp_stream, &mut ssh_stream).await;
+                });
+            }
+        });
+        Ok(SshLocalForward { local_port, task })
     }
 
     /// Run `command` on a fresh session channel and collect its output.
@@ -210,6 +263,49 @@ impl SshSession {
                 _ => {}
             }
         }
+        Ok(out)
+    }
+
+    /// Run `command` while streaming `input` to its standard input.
+    pub async fn exec_with_input(
+        &mut self,
+        command: &str,
+        input: Vec<u8>,
+    ) -> anyhow::Result<ExecOutput> {
+        let channel = self.handle.channel_open_session().await?;
+        channel
+            .exec(true, command)
+            .await
+            .context("ssh exec request failed")?;
+        let (mut read, write) = channel.split();
+        let writer = tokio::spawn(async move {
+            write.data(std::io::Cursor::new(input)).await?;
+            write.eof().await
+        });
+
+        let mut out = ExecOutput::default();
+        while let Some(msg) = read.wait().await {
+            match msg {
+                ChannelMsg::Data { data } => {
+                    push_capped(&mut out.stdout, &data, &mut out.truncated);
+                }
+                ChannelMsg::ExtendedData { data, ext: 1 } => {
+                    push_capped(&mut out.stderr, &data, &mut out.truncated);
+                }
+                ChannelMsg::ExitStatus { exit_status } => {
+                    out.code = Some(exit_status);
+                }
+                ChannelMsg::ExitSignal { signal_name, .. } => {
+                    out.signal = Some(sig_name(&signal_name));
+                }
+                ChannelMsg::Failure => {
+                    writer.abort();
+                    bail!("ssh server rejected the exec request");
+                }
+                _ => {}
+            }
+        }
+        writer.await.context("ssh input writer failed")??;
         Ok(out)
     }
 

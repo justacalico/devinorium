@@ -1273,6 +1273,7 @@ mixin AuthStore on AppStateBase {
     _modelsNode = '';
     _models = [];
     _modelsByProvider.clear();
+    _providersByMachine.clear();
     _providers = [];
     _providerDrivers = [];
     ++_modelsRequestSeq;

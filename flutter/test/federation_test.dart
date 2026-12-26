@@ -9,6 +9,7 @@ import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/theme/theme.dart';
 import 'package:devinorium_frontend/views/settings_page.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -416,6 +417,42 @@ void main() {
 
       expect(mock.pairBody, contains('http://192.168.1.20:7878'));
       expect(mock.pairBody, contains('123456'));
+    });
+
+    testWidgets('pair dialog offers qr scanning on supported platforms', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final mock = _HubMock();
+      await pumpSection(tester, mock);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('node_pair_button')).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('node_pair_button')).first);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('pair_scan_qr')), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('pair dialog hides qr scanning where cameras are unsupported', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final mock = _HubMock();
+      await pumpSection(tester, mock);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('node_pair_button')).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('node_pair_button')).first);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('pair_scan_qr')), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('pair dialog calls the pair endpoint', (tester) async {

@@ -90,6 +90,7 @@ abstract class AppStateBase extends ChangeNotifier {
   List<ModelInfo> get _models;
   set _models(List<ModelInfo> value);
   Map<String, List<ModelInfo>> get _modelsByProvider;
+  Map<String, List<ProviderInfo>> get _providersByMachine;
   List<ProviderInfo> get _providers;
   set _providers(List<ProviderInfo> value);
   List<ProviderDriverInfo> get _providerDrivers;
@@ -285,9 +286,9 @@ abstract class AppStateBase extends ChangeNotifier {
   Set<String> get _notifiedRunKeys;
   Map<String, Set<String>> get _runAttentionNotified;
   void _maybeNotifyRunEvent(Map<String, dynamic> j);
-  Map<int, GitRepoInfo> get _gitRepoInfo;
-  Map<int, List<GitBranch>> get _gitBranches;
-  Map<int, List<GitWorktree>> get _gitWorktrees;
+  Map<String, GitRepoInfo> get _gitRepoInfo;
+  Map<String, List<GitBranch>> get _gitBranches;
+  Map<String, List<GitWorktree>> get _gitWorktrees;
   MergeRequestLink? get _linkedMergeRequest;
   set _linkedMergeRequest(MergeRequestLink? value);
   bool get _loadingLinkedMergeRequest;
@@ -462,6 +463,7 @@ abstract class AppStateBase extends ChangeNotifier {
   bool get machineSharingBusy;
   Future<void> refreshMachineSharing();
   Future<String?> setMachineSharingEnabled(bool enabled);
+  Future<String?> issueMachinePairingCode();
   Future<String?> repairMachineSharing();
   Future<String?> setMachineSharingStartup(bool enabled);
   List<FederationNode> get federationNodes;
@@ -477,6 +479,17 @@ abstract class AppStateBase extends ChangeNotifier {
   });
   Future<String?> removeFederationNode(String nodeId);
   Future<List<FederationNodeLogEntry>> federationNodeLog(String nodeId);
+  Future<String> sshMachineFingerprint({required String host, int port = 22});
+
+  Future<String?> pairSshFederationNode({
+    required String host,
+    required int port,
+    required String username,
+    required String fingerprint,
+    String password,
+    String privateKey,
+  });
+
   Future<String?> repairFederationNode(String nodeId);
   String get selectedModel;
   String get selectedReasoning;
@@ -551,9 +564,9 @@ abstract class AppStateBase extends ChangeNotifier {
     String? selectedProvider,
   });
   String? _threadTitle(String id);
-  GitRepoInfo? gitRepoInfo(int projectId);
-  List<GitBranch> gitBranches(int projectId);
-  List<GitWorktree> gitWorktrees(int projectId);
+  GitRepoInfo? gitRepoInfo(int projectId, {String? threadId});
+  List<GitBranch> gitBranches(int projectId, {String? threadId});
+  List<GitWorktree> gitWorktrees(int projectId, {String? threadId});
   List<GitConnection> get gitConnections;
   bool get loadingGitConnections;
   void setView(AppView v);
@@ -810,33 +823,53 @@ abstract class AppStateBase extends ChangeNotifier {
   Future<void> disableTotp(String proof);
   Future<void> respondToPermissionRequest(String? optionId);
   Future<void> respondToAskRequest(Map<String, dynamic>? answers);
-  Future<void> loadGitRepoInfo(int projectId, {bool force = false});
+  Future<void> loadGitRepoInfo(
+    int projectId, {
+    bool force = false,
+    String? threadId,
+  });
   void _syncProjectBranch(int projectId, GitRepoInfo info);
   Future<void> loadGitBranches(
     int projectId, {
     String? query,
     bool force = false,
+    String? threadId,
   });
-  Future<void> loadGitWorktrees(int projectId, {bool force = false});
-  Future<void> loadGitBranchData(int projectId);
-  Future<void> _loadGitBranchesAndWorktrees(int projectId);
+  Future<void> loadGitWorktrees(
+    int projectId, {
+    bool force = false,
+    String? threadId,
+  });
+  Future<void> loadGitBranchData(int projectId, {String? threadId});
+  Future<void> _loadGitBranchesAndWorktrees(int projectId, {String? threadId});
   Future<bool> gitCreateBranch(
     int projectId,
     String name, {
     String? base,
     bool switchBranch = false,
+    String? threadId,
   });
-  Future<bool> gitCheckout(int projectId, String refName, {bool track = false});
-  Future<bool> gitPull(int projectId);
+  Future<bool> gitCheckout(
+    int projectId,
+    String refName, {
+    bool track = false,
+    String? threadId,
+  });
+  Future<bool> gitPull(int projectId, {String? threadId});
   Future<bool> gitPullBranch(int projectId, String name);
-  Future<bool> gitPush(int projectId);
+  Future<bool> gitPush(int projectId, {String? threadId});
   Future<GitWorktree?> gitCreateWorktree(
     int projectId,
     String name,
     String base, {
     bool newBranch = false,
+    String? threadId,
   });
-  Future<void> gitDeleteWorktree(int projectId, String worktreePath);
+  Future<void> gitDeleteWorktree(
+    int projectId,
+    String worktreePath, {
+    String? threadId,
+  });
   Future<List<Thread>?> threadsUsingWorktree(
     int projectId,
     String worktreePath,

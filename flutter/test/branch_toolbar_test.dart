@@ -5,6 +5,7 @@ import 'package:devinorium_frontend/api/api_service.dart';
 import 'package:devinorium_frontend/generated/l10n/app_localizations.dart';
 import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
+import 'package:devinorium_frontend/state/thread_store.dart';
 import 'package:devinorium_frontend/views/branch_toolbar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,6 +139,7 @@ class _FakeApiService extends ApiService {
   String? threadBranch;
   String? threadWorktreePath;
   String? threadEnvMode;
+  String? threadNodeId;
 
   @override
   Future<GitRepoInfo> gitRepoStatus(
@@ -163,6 +165,7 @@ class _FakeApiService extends ApiService {
     String? query,
     int limit = 100,
     bool force = false,
+    String? threadId,
   }) async {
     calls.add('gitBranches:$projectId');
     return branches;
@@ -172,6 +175,7 @@ class _FakeApiService extends ApiService {
   Future<List<GitWorktree>> gitWorktrees(
     int projectId, {
     bool force = false,
+    String? threadId,
   }) async {
     calls.add('gitWorktrees:$projectId');
     return worktrees;
@@ -182,6 +186,7 @@ class _FakeApiService extends ApiService {
     int projectId,
     String refName, {
     bool track = false,
+    String? threadId,
   }) async {
     calls.add('gitCheckout:$refName:$track');
     if (track) {
@@ -208,6 +213,7 @@ class _FakeApiService extends ApiService {
     String name, {
     String? base,
     bool switchBranch = false,
+    String? threadId,
   }) async {
     calls.add('gitCreateBranch:$name:$base:$switchBranch');
     if (failCreateBranch) throw Exception('create branch failed');
@@ -249,6 +255,26 @@ class _FakeApiService extends ApiService {
   }
 
   @override
+  Future<List<ProviderInfo>> listProviders({String? nodeId}) async {
+    calls.add('listProviders:${nodeId ?? ''}');
+    return [ProviderInfo(id: 'devin-cli', name: 'Devin')];
+  }
+
+  @override
+  Future<List<ModelInfo>> listModels({String? provider, String? nodeId}) async {
+    calls.add('listModels:$provider:${nodeId ?? ''}');
+    return [
+      ModelInfo(id: 'devin', label: 'Devin', costTier: 'free', family: 'devin'),
+    ];
+  }
+
+  @override
+  Future<void> updateThreadMachine(String id, String? nodeId) async {
+    calls.add('updateThreadMachine:$id:$nodeId');
+    threadNodeId = nodeId;
+  }
+
+  @override
   Future<void> updateThreadGit(
     String id, {
     String? branch,
@@ -276,6 +302,7 @@ class _FakeApiService extends ApiService {
         branch: threadBranch,
         worktreePath: threadWorktreePath,
         envMode: threadEnvMode ?? 'local',
+        nodeId: threadNodeId,
         createdAt: '',
         updatedAt: '',
       ),
@@ -344,14 +371,20 @@ class _FakeApiService extends ApiService {
   }
 }
 
-Widget _buildWithState(AppState state) => MaterialApp(
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
-  supportedLocales: AppLocalizations.supportedLocales,
-  home: ChangeNotifierProvider<AppState>.value(
-    value: state,
-    child: const Scaffold(body: BranchToolbar()),
-  ),
-);
+Widget _buildWithState(AppState state) {
+  final store = state.activeThreadStore;
+  final body = store == null
+      ? const Scaffold(body: BranchToolbar())
+      : Provider<ThreadStore>.value(
+          value: store,
+          child: const Scaffold(body: BranchToolbar()),
+        );
+  return MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: ChangeNotifierProvider<AppState>.value(value: state, child: body),
+  );
+}
 
 AppState _testState(_FakeApiService api) => AppState.test(
   api: api,
@@ -905,6 +938,144 @@ void main() {
         tester.getRect(find.byKey(const Key('branch_toolbar_branch'))).right,
         lessThanOrEqualTo(430),
       );
+    });
+    testWidgets('machine menu selects a paired machine before the run', (
+      tester,
+    ) async {
+      final api = _FakeApiService();
+      final state = AppState.test(
+        api: api,
+        projects: [
+          Project(
+            id: 1,
+            name: 'p',
+            path: '/x',
+            isRepo: true,
+            gitBranch: 'main',
+            createdAt: '',
+            updatedAt: '',
+          ),
+        ],
+        activeProjectId: 1,
+        activeThreadId: 't1',
+        activeThreadDetail: ThreadDetail(
+          thread: Thread(
+            id: 't1',
+            title: 'Test',
+            projectId: 1,
+            model: '',
+            permissionMode: 'normal',
+            createdAt: '',
+            updatedAt: '',
+          ),
+          messages: const [],
+        ),
+        federationSupported: true,
+        federationSelfName: 'server a',
+        federationNodes: [
+          FederationNode(id: 'node-b', name: 'server b', online: true),
+        ],
+      );
+
+      await tester.pumpWidget(_buildWithState(state));
+      await tester.pumpAndSettle();
+
+      expect(find.text('server a'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('thread_machine_menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread_machine_node-b')));
+      await tester.pumpAndSettle();
+
+      expect(api.calls, contains('updateThreadMachine:t1:node-b'));
+      expect(api.calls, contains('listProviders:node-b'));
+      expect(api.calls, contains('listModels:devin-cli:node-b'));
+      expect(find.text('server b'), findsOneWidget);
+    });
+
+    testWidgets('machine menu is disabled after the conversation starts', (
+      tester,
+    ) async {
+      final api = _FakeApiService();
+      final state = AppState.test(
+        api: api,
+        projects: [
+          Project(
+            id: 1,
+            name: 'p',
+            path: '/x',
+            isRepo: true,
+            gitBranch: 'main',
+            createdAt: '',
+            updatedAt: '',
+          ),
+        ],
+        activeProjectId: 1,
+        activeThreadId: 't1',
+        activeThreadDetail: ThreadDetail(
+          thread: Thread(
+            id: 't1',
+            title: 'Test',
+            projectId: 1,
+            devinSessionId: 'session',
+            model: '',
+            permissionMode: 'normal',
+            createdAt: '',
+            updatedAt: '',
+          ),
+          messages: const [],
+        ),
+        federationSupported: true,
+        federationSelfName: 'server a',
+      );
+
+      await tester.pumpWidget(_buildWithState(state));
+      await tester.pumpAndSettle();
+      final menu = tester.widget<PopupMenuButton<String>>(
+        find.byKey(const Key('thread_machine_menu')),
+      );
+      expect(menu.enabled, isFalse);
+    });
+
+    testWidgets('machine menu is disabled once messages exist', (tester) async {
+      final api = _FakeApiService();
+      final state = AppState.test(
+        api: api,
+        projects: [
+          Project(
+            id: 1,
+            name: 'p',
+            path: '/x',
+            isRepo: true,
+            gitBranch: 'main',
+            createdAt: '',
+            updatedAt: '',
+          ),
+        ],
+        activeProjectId: 1,
+        activeThreadId: 't1',
+        activeThreadDetail: ThreadDetail(
+          thread: Thread(
+            id: 't1',
+            title: 'Test',
+            projectId: 1,
+            model: '',
+            permissionMode: 'normal',
+            createdAt: '',
+            updatedAt: '',
+          ),
+          messages: const [],
+          totalMessages: 1,
+        ),
+        federationSupported: true,
+        federationSelfName: 'server a',
+      );
+
+      await tester.pumpWidget(_buildWithState(state));
+      await tester.pumpAndSettle();
+      final menu = tester.widget<PopupMenuButton<String>>(
+        find.byKey(const Key('thread_machine_menu')),
+      );
+      expect(menu.enabled, isFalse);
     });
   });
 }

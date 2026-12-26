@@ -20,6 +20,23 @@ class _ProjectTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = _projectColor(project.name);
+    final machineName = project.nodeId == null
+        ? null
+        : context.select<AppState, String?>((s) {
+            for (final machine in s.federationNodes) {
+              if (machine.id == project.nodeId) return machine.name;
+            }
+            return null;
+          });
+    final machineLabel = project.nodeId == null
+        ? null
+        : (machineName ?? l10n(context).machineOffline);
+    final locationLabel = project.isRepo && project.gitBranch.isNotEmpty
+        ? project.gitBranch
+        : project.path;
+    final subtitleLabel = machineLabel == null
+        ? locationLabel
+        : '$machineLabel · $locationLabel';
 
     final tile = Material(
       color: Colors.transparent,
@@ -38,7 +55,9 @@ class _ProjectTile extends StatelessWidget {
           child: _ProjectIcon(project: project),
         ),
         title: Tooltip(
-          message: project.path,
+          message: machineLabel == null
+              ? project.path
+              : '$machineLabel · ${project.path}',
           // The default long-press trigger would win the gesture arena
           // over the delayed reorder drag. Hover still shows the tooltip.
           triggerMode: TooltipTriggerMode.manual,
@@ -51,23 +70,28 @@ class _ProjectTile extends StatelessWidget {
             ),
           ),
         ),
-        subtitle: project.isRepo && project.gitBranch.isNotEmpty
-            ? Text(
-                project.gitBranch,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              )
-            : Text(
-                project.path,
+        subtitle: Row(
+          children: [
+            if (machineLabel != null) ...[
+              Icon(
+                Icons.computer_outlined,
+                size: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 4),
+            ],
+            Flexible(
+              child: Text(
+                subtitleLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+            ),
+          ],
+        ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

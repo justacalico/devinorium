@@ -4361,7 +4361,7 @@ abstract class AppLocalizations {
   /// Explains where the pairing code comes from
   ///
   /// In en, this message translates to:
-  /// **'Select a nearby machine and enter the 6 digit code shown on it. The longer fallback code also works. Manual pairing is available for machines outside this network.'**
+  /// **'Select a nearby machine and enter the pairing code shown on it.'**
   String get pairNodeHint;
 
   /// Server URL
@@ -4399,6 +4399,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Machines nearby'**
   String get machinesNearby;
+
+  /// No description provided for @scanPairingQrCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan pairing QR code'**
+  String get scanPairingQrCode;
+
+  /// No description provided for @invalidPairingQrCode.
+  ///
+  /// In en, this message translates to:
+  /// **'This QR code is not a Devinorium pairing code'**
+  String get invalidPairingQrCode;
+
+  /// No description provided for @pairingCameraUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera is unavailable. Check camera permission, then try again.'**
+  String get pairingCameraUnavailable;
 
   /// Shown while scanning the local network for machines
   ///
@@ -5129,7 +5147,7 @@ abstract class AppLocalizations {
   /// No description provided for @machineSharingHint.
   ///
   /// In en, this message translates to:
-  /// **'Let this computer run agents for a paired hub. The machine keeps an outbound connection, so the hub does not need inbound access after pairing.'**
+  /// **'Let another Devinorium server use this computer to run agents. After pairing, the server does not need direct network access to this computer.'**
   String get machineSharingHint;
 
   /// No description provided for @machineSharingEnable.
@@ -5167,6 +5185,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Apply'**
   String get apply;
+
+  /// No description provided for @machinePairingReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter this code on the server that should use this computer.'**
+  String get machinePairingReady;
+
+  /// No description provided for @machinePairingNewCode.
+  ///
+  /// In en, this message translates to:
+  /// **'New code'**
+  String get machinePairingNewCode;
+
+  /// No description provided for @machinePairingShowCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Show pairing code'**
+  String get machinePairingShowCode;
+
+  /// No description provided for @stop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get stop;
+
+  /// No description provided for @sshSetupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up with SSH'**
+  String get sshSetupTitle;
+
+  /// No description provided for @sshSetupHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Install or update Devinorium on a Linux or Mac you control, then pair it here.'**
+  String get sshSetupHint;
+
+  /// No description provided for @sshHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Machine address'**
+  String get sshHost;
+
+  /// No description provided for @sshUsername.
+  ///
+  /// In en, this message translates to:
+  /// **'Username'**
+  String get sshUsername;
+
+  /// No description provided for @sshPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get sshPassword;
+
+  /// No description provided for @sshPrivateKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Private key (optional)'**
+  String get sshPrivateKey;
+
+  /// No description provided for @sshCheckMachine.
+  ///
+  /// In en, this message translates to:
+  /// **'Check machine'**
+  String get sshCheckMachine;
+
+  /// No description provided for @sshFingerprintHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm this host key belongs to the machine, then install and pair.'**
+  String get sshFingerprintHelp;
+
+  /// No description provided for @sshInstallPair.
+  ///
+  /// In en, this message translates to:
+  /// **'Install and pair'**
+  String get sshInstallPair;
+
+  /// No description provided for @thisComputer.
+  ///
+  /// In en, this message translates to:
+  /// **'This computer'**
+  String get thisComputer;
+
+  /// No description provided for @threadMachine.
+  ///
+  /// In en, this message translates to:
+  /// **'Machine'**
+  String get threadMachine;
+
+  /// No description provided for @threadMachineLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Machine cannot be changed after the conversation starts'**
+  String get threadMachineLocked;
+
+  /// No description provided for @machineOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get machineOffline;
 }
 
 class _AppLocalizationsDelegate

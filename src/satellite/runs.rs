@@ -37,6 +37,7 @@ pub fn router() -> Router<Arc<SatelliteState>> {
         .route("/api/node/runs/:id/cancel", post(cancel_run))
         .route("/api/node/provider/models", post(models))
         .route("/api/node/provider/health", post(health))
+        .route("/api/node/provider/probe", post(probe))
         .route("/api/node/skills/list", post(skills_list))
 }
 
@@ -582,6 +583,35 @@ async fn models(
         Ok(models) => Json(models).into_response(),
         Err(e) => internal(e).into_response(),
     }
+}
+
+async fn probe(
+    State(_state): State<Arc<SatelliteState>>,
+    Json(req): Json<ProviderOpRequest>,
+) -> Response {
+    let launch = req.provider.launch();
+    if launch.command_path.trim().is_empty() {
+        return Json(crate::providers::status::ProviderStatus::ready()).into_response();
+    }
+    let mut status =
+        crate::providers::status::probe_command_with_env(&launch.command_path, &launch.env).await;
+    if status.installed && status.status == "error" {
+        if let Ok(provider) = crate::providers::build_launch_provider(launch) {
+            let healthy =
+                tokio::time::timeout(std::time::Duration::from_secs(4), provider.health_check())
+                    .await
+                    .is_ok_and(|result| result.is_ok());
+            if healthy {
+                status = crate::providers::status::ProviderStatus {
+                    installed: true,
+                    version: status.version,
+                    status: "ready",
+                    message: None,
+                };
+            }
+        }
+    }
+    Json(status).into_response()
 }
 
 async fn health(

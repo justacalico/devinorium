@@ -47,9 +47,8 @@ class _ServersSection extends StatelessWidget {
               const _ServerConfigSection(),
               const _ServerUpdateSection(),
               const _TailscaleSection(),
-              const _MachinesSection(),
-              const _MachineSharingSection(),
               const _NodesSection(),
+              const _MachinesSection(),
             ],
           );
         }
@@ -151,9 +150,8 @@ class _ServersSection extends StatelessWidget {
               const _ServerUpdateSection(),
             ],
             const _TailscaleSection(),
-            const _MachinesSection(),
-            const _MachineSharingSection(),
             const _NodesSection(),
+            const _MachinesSection(),
           ],
         );
       },

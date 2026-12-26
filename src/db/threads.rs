@@ -19,6 +19,7 @@ pub struct NewThread {
     pub worktree_path: Option<String>,
     pub env_mode: String,
     pub linked_mr: Option<String>,
+    pub node_id: Option<String>,
 }
 
 /// Fields a `PATCH /threads/:id` may update. `None` leaves a column alone;
@@ -34,13 +35,15 @@ pub struct ThreadSettingsUpdate {
     pub linked_mr: Option<Option<String>>,
     /// `Some(Some(n))` sets the output token cap, `Some(None)` clears it.
     pub max_output_tokens: Option<Option<i64>>,
+    /// `Some(Some(machine))` pins a machine, `Some(None)` follows the project.
+    pub node_id: Option<Option<String>>,
 }
 
 impl super::Db {
     pub async fn create_thread(&self, new: NewThread) -> anyhow::Result<ThreadRow> {
         sqlx::query_as::<_, ThreadRow>(
-            "INSERT INTO threads (id, user_id, project_id, thread_group_id, title, title_user_set, provider_id, model, permission_mode, reasoning_effort, permissions, branch, worktree_path, env_mode, linked_mr)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            "INSERT INTO threads (id, user_id, project_id, thread_group_id, title, title_user_set, provider_id, model, permission_mode, reasoning_effort, permissions, branch, worktree_path, env_mode, linked_mr, node_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              RETURNING *",
         )
         .bind(&new.id)
@@ -58,6 +61,7 @@ impl super::Db {
         .bind(&new.worktree_path)
         .bind(&new.env_mode)
         .bind(&new.linked_mr)
+        .bind(&new.node_id)
         .fetch_one(self.pool())
         .await
         .map_err(Into::into)
@@ -266,6 +270,23 @@ impl super::Db {
         Ok(())
     }
 
+    pub async fn update_thread_mirror_path(
+        &self,
+        id: &str,
+        user_id: i64,
+        mirror_path: &str,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE threads SET mirror_path = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND user_id = ?",
+        )
+        .bind(mirror_path)
+        .bind(id)
+        .bind(user_id)
+        .execute(self.pool())
+        .await?;
+        Ok(())
+    }
+
     pub async fn update_thread_settings(
         &self,
         id: &str,
@@ -344,6 +365,20 @@ impl super::Db {
                     .bind(id)
                     .bind(user_id)
                     .execute(&mut *tx).await?;
+            }
+        }
+        if let Some(node_id) = update.node_id {
+            let changed = sqlx::query(
+                "UPDATE threads SET node_id = ?, mirror_path = NULL, worktree_path = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND user_id = ? AND devin_session_id IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE messages.thread_id = ?)",
+            )
+            .bind(node_id)
+            .bind(id)
+            .bind(user_id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            if changed.rows_affected() == 0 {
+                anyhow::bail!("machine cannot be changed once the conversation has started");
             }
         }
         if let Some(max_output) = update.max_output_tokens {
@@ -547,6 +582,7 @@ mod tests {
             worktree_path: None,
             env_mode: "local".into(),
             linked_mr: None,
+            node_id: None,
         })
         .await
         .unwrap();

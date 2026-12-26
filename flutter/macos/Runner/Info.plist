@@ -37,6 +37,8 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Devinorium needs to connect to the self-hosted server you configure.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Devinorium needs camera access so you can scan pairing QR codes.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Devinorium needs microphone access for voice input.</string>
 </dict>

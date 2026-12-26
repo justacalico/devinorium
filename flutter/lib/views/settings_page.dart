@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../api/api_service.dart';
 import '../l10n/l10n.dart';
@@ -20,6 +21,7 @@ import '../services/version_checker.dart';
 import '../state/app_state.dart';
 import '../theme/theme.dart';
 import '../utils/link_opener.dart';
+import '../utils/pairing_payload.dart';
 import '../utils/permission_modes.dart';
 import '../utils/time_ago.dart';
 import '../widgets/git_provider_icons.dart';
@@ -30,6 +32,7 @@ import '../widgets/provider_icons.dart';
 import 'create_user_dialog.dart';
 import 'folder_picker_dialog.dart';
 import 'password_dialogs.dart';
+import 'pairing_scanner.dart';
 import 'settings/topics.dart';
 import 'window_title_drag.dart';
 

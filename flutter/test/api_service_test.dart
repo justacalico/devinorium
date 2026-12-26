@@ -1002,6 +1002,19 @@ void main() {
       expect(providers.first.name, 'Devin CLI');
     });
 
+    test('listProviders can target a paired machine', () async {
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('GET', '/api/provider-instances'));
+        expect(req.url.queryParameters['node_id'], 'n1');
+        return _json(200, [
+          {'id': 'devin-cli', 'name': 'Devin CLI'},
+        ]);
+      });
+      final service = _serviceFor(mock);
+      final providers = await service.listProviders(nodeId: 'n1');
+      expect(providers.single.id, 'devin-cli');
+    });
+
     test('listProviderDrivers returns driver metadata', () async {
       final mock = MockClient((req) async {
         expect(req, _requestTo('GET', '/api/provider-drivers'));

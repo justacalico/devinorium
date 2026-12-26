@@ -151,6 +151,7 @@ mod tests {
             worktree_path: None,
             env_mode: "local".into(),
             linked_mr: None,
+            node_id: None,
         })
         .await
         .unwrap();

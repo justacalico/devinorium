@@ -57,7 +57,7 @@ class _DraftApi extends ApiService {
   );
 
   @override
-  Future<List<ProviderInfo>> listProviders() =>
+  Future<List<ProviderInfo>> listProviders({String? nodeId}) =>
       Future.value([ProviderInfo(id: 'devin-cli', name: 'Devin CLI')]);
 
   @override
@@ -210,7 +210,8 @@ Future<Map<String, dynamic>> _storedDrafts() async {
 }
 
 /// Give the debounced SharedPreferences write a chance to land.
-Future<void> _flush() => Future<void>.delayed(const Duration(milliseconds: 600));
+Future<void> _flush() =>
+    Future<void>.delayed(const Duration(milliseconds: 600));
 
 AppState _state(_DraftApi api) => AppState.test(
   api: api,
@@ -237,8 +238,7 @@ void main() {
     expect(drafts['test:t1'], 'first draft');
   });
 
-  test('draft writes throttle rapid typing to one write per window',
-      () async {
+  test('draft writes throttle rapid typing to one write per window', () async {
     final state = _state(_DraftApi());
     addTearDown(state.dispose);
 

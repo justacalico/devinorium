@@ -115,25 +115,7 @@ impl RemoteProvider {
     }
 
     fn wire_provider(&self) -> WireProvider {
-        WireProvider {
-            id: self.launch.instance_id.clone(),
-            command: self.launch.command_path.clone(),
-            default_model: self.launch.default_model.clone(),
-            driver: self.launch.driver.clone(),
-            command_args: self.launch.command_args.clone(),
-            command_args_present: true,
-            environment: self
-                .launch
-                .env
-                .iter()
-                .map(|(name, value)| crate::node::WireEnvironment {
-                    name: name.clone(),
-                    value: value.clone(),
-                })
-                .collect(),
-            custom_models: self.launch.custom_models.clone(),
-            display_name: self.launch.display_name.clone(),
-        }
+        crate::node::wire_provider(&self.launch)
     }
 
     fn wire_options(&self, options: &SendOptions, expand_skills: bool) -> WireSendOptions {

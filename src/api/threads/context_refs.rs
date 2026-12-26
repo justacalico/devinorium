@@ -16,7 +16,6 @@ use crate::db::ThreadRow;
 use crate::security::paths;
 use crate::AppState;
 
-use super::plan::project_working_dir_for_thread;
 use super::send::SendInput;
 
 /// Maximum number of context references accepted per message.
@@ -103,31 +102,6 @@ fn resolve_context_path(
         }
     }
     Some(resolved)
-}
-
-/// The directory context paths resolve against: the thread's working
-/// directory — its worktree in worktree mode, the project root otherwise.
-/// Project-less threads fall back to the owner's home directory, or the
-/// managed project root for non-owners; a thread whose project row is gone
-/// resolves nothing (`None`).
-async fn context_root(
-    state: &AppState,
-    user: &crate::db::UserRow,
-    thread: &ThreadRow,
-) -> Option<PathBuf> {
-    if let Some(pid) = thread.project_id {
-        // Keep the "project row gone means no refs" behavior; the helper
-        // falls back to home_dir, so gate on the project lookup first.
-        state.db.get_project(pid, thread.user_id).await.ok()??;
-        return project_working_dir_for_thread(state, thread).await.ok();
-    }
-    if user.is_owner {
-        Some(state.config.home_dir.clone())
-    } else {
-        crate::api::settings::project_root(state, user.id)
-            .await
-            .ok()
-    }
 }
 
 /// Resolve `input.context_paths` for a node-bound thread: paths are
@@ -232,28 +206,18 @@ pub(crate) async fn resolve_context_refs(
     if input.context_paths.is_empty() {
         return;
     }
-    match crate::node_client::bound_node_for_thread(state, thread).await {
-        Ok(Some(node)) => {
-            let target = match super::plan::thread_target(state, thread).await {
-                Ok(t) => t,
-                Err(_) => {
-                    input.context_paths.clear();
-                    return;
-                }
-            };
-            resolve_refs_remote(state, user, &node, &target.dir, input).await;
-            return;
-        }
+    let target = match super::plan::thread_target(state, thread).await {
+        Ok(t) => t,
         Err(_) => {
             input.context_paths.clear();
             return;
         }
-        Ok(None) => {}
-    }
-    let Some(root) = context_root(state, user, thread).await else {
-        input.context_paths.clear();
-        return;
     };
+    if let Some(node) = target.node {
+        resolve_refs_remote(state, user, &node, &target.dir, input).await;
+        return;
+    }
+    let root = target.dir;
     let allowed = if user.is_owner {
         None
     } else {

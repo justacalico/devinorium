@@ -95,6 +95,7 @@ async fn make_state() -> (AppState, db::Db) {
         ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
+        ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
         local_webui: devinorium::local_webui::LocalWebuiControl::default(),
     };
@@ -1211,4 +1212,312 @@ async fn machine_sharing_and_node_repair_require_an_existing_node() {
 
 fn urlencoding(s: &str) -> String {
     s.replace('/', "%2F")
+}
+
+fn git_cli(repo: &std::path::Path, args: &[&str]) {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .current_dir(repo)
+        .output()
+        .expect("git runs");
+    assert!(
+        output.status.success(),
+        "git {:?}: {}",
+        args,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[tokio::test]
+async fn thread_machine_mirrors_project_git_repo_on_selected_machine() {
+    let sat = start_satellite().await;
+    let (state, db) = make_state().await;
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let pair_body = format!(r#"{{"url":"{}","code":"{}"}}"#, sat.url, sat.short_code);
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/federation/nodes/pair",
+            &cookie,
+            &pair_body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let root = std::env::temp_dir().join(format!(
+        "devinorium-mirror-test-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let repo = root.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    git_cli(&repo, &["init", "-q"]);
+    git_cli(&repo, &["config", "user.email", "test@example.com"]);
+    git_cli(&repo, &["config", "user.name", "Test"]);
+    std::fs::write(repo.join("hello.txt"), "hello\n").unwrap();
+    git_cli(&repo, &["add", "hello.txt"]);
+    git_cli(&repo, &["commit", "-q", "-m", "init"]);
+    let origin = repo.to_string_lossy().to_string();
+    git_cli(&repo, &["remote", "add", "origin", &origin]);
+
+    let user_id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'owner'")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    let project = db
+        .create_project(devinorium::db::projects::NewProject {
+            user_id,
+            name: "mirror-source".into(),
+            path: origin.clone(),
+            position: 0,
+            project_type: "local".into(),
+            node_id: None,
+        })
+        .await
+        .unwrap();
+    let thread = db
+        .create_thread(devinorium::db::NewThread {
+            id: "thread-remote-machine".into(),
+            user_id,
+            project_id: project.id,
+            thread_group_id: None,
+            title: "remote".into(),
+            title_user_set: false,
+            provider_id: "devin-cli".into(),
+            model: "stub-1".into(),
+            permission_mode: "normal".into(),
+            reasoning_effort: String::new(),
+            permissions: None,
+            branch: None,
+            worktree_path: None,
+            env_mode: "local".into(),
+            linked_mr: None,
+            node_id: Some(sat.state.node_id.clone()),
+        })
+        .await
+        .unwrap();
+
+    let git_url = format!("/api/projects/{}/git?thread_id={}", project.id, thread.id);
+    let branches_url = format!(
+        "/api/projects/{}/git/branches?thread_id={}",
+        project.id, thread.id
+    );
+    let worktrees_url = format!(
+        "/api/projects/{}/git/worktrees?thread_id={}",
+        project.id, thread.id
+    );
+    let (repo_resp, branches_resp, worktrees_resp) = tokio::join!(
+        app.clone().oneshot(authed("GET", &git_url, &cookie, "")),
+        app.clone()
+            .oneshot(authed("GET", &branches_url, &cookie, "")),
+        app.clone()
+            .oneshot(authed("GET", &worktrees_url, &cookie, "")),
+    );
+    let resp = repo_resp.unwrap();
+    assert_eq!(branches_resp.unwrap().status(), StatusCode::OK);
+    assert_eq!(worktrees_resp.unwrap().status(), StatusCode::OK);
+    let status = resp.status();
+    let body: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    assert_eq!(status, StatusCode::OK, "body: {body}");
+    assert_eq!(body["is_repo"], true);
+
+    let stored = db.get_thread(&thread.id, user_id).await.unwrap().unwrap();
+    let mirror = stored.mirror_path.expect("mirror path is stored");
+    assert_ne!(mirror, origin);
+    assert!(
+        mirror.starts_with(
+            &sat.state
+                .home_dir
+                .join(".devinorium/clones")
+                .to_string_lossy()
+                .to_string()
+        ),
+        "mirror outside satellite clone root: {mirror}"
+    );
+    assert!(std::path::Path::new(&mirror).join("hello.txt").exists());
+
+    let movable_thread = db
+        .create_thread(devinorium::db::NewThread {
+            id: "thread-machine-worktree-reset".into(),
+            user_id,
+            project_id: project.id,
+            thread_group_id: None,
+            title: "movable".into(),
+            title_user_set: false,
+            provider_id: "devin-cli".into(),
+            model: "stub-1".into(),
+            permission_mode: "normal".into(),
+            reasoning_effort: String::new(),
+            permissions: None,
+            branch: None,
+            worktree_path: Some("/old/machine/worktree".into()),
+            env_mode: "worktree".into(),
+            linked_mr: None,
+            node_id: Some(sat.state.node_id.clone()),
+        })
+        .await
+        .unwrap();
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            &format!("/api/threads/{}", movable_thread.id),
+            &cookie,
+            r#"{"node_id":"local"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let moved = db
+        .get_thread(&movable_thread.id, user_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(moved.node_id.as_deref(), Some("local"));
+    assert_eq!(moved.mirror_path, None);
+    assert_eq!(moved.worktree_path, None);
+
+    db.update_thread_session(&thread.id, "devin-cli", "provider-session", None)
+        .await
+        .unwrap();
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            &format!("/api/threads/{}", thread.id),
+            &cookie,
+            r#"{"node_id":"local"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+
+    let started_thread = db
+        .create_thread(devinorium::db::NewThread {
+            id: "thread-started-no-session".into(),
+            user_id,
+            project_id: project.id,
+            thread_group_id: None,
+            title: "started".into(),
+            title_user_set: false,
+            provider_id: "devin-cli".into(),
+            model: "stub-1".into(),
+            permission_mode: "normal".into(),
+            reasoning_effort: String::new(),
+            permissions: None,
+            branch: None,
+            worktree_path: None,
+            env_mode: "local".into(),
+            linked_mr: None,
+            node_id: Some(sat.state.node_id.clone()),
+        })
+        .await
+        .unwrap();
+    db.add_message(devinorium::db::messages::NewMessage {
+        thread_id: started_thread.id.clone(),
+        role: "user".into(),
+        content: "hello".into(),
+        thinking: None,
+        parts: "[]".into(),
+        attachments: "[]".into(),
+        model: String::new(),
+        client_message_id: None,
+    })
+    .await
+    .unwrap();
+    let resp = app
+        .oneshot(authed(
+            "PATCH",
+            &format!("/api/threads/{}", started_thread.id),
+            &cookie,
+            r#"{"node_id":"local"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn paired_machine_provider_inventory_probes_that_machine() {
+    let sat = start_satellite().await;
+    let (state, db) = make_state().await;
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let pair_body = format!(r#"{{"url":"{}","code":"{}"}}"#, sat.url, sat.short_code);
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/federation/nodes/pair",
+            &cookie,
+            &pair_body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let dir = tempfile::tempdir().unwrap();
+    let tool = dir.path().join("fake-devin");
+    std::fs::write(&tool, "#!/bin/sh\necho 'devin 9.9.9'\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    sqlx::query("UPDATE provider_instances SET command_path = ? WHERE id = 'devin-cli'")
+        .bind(tool.to_string_lossy().to_string())
+        .execute(db.pool())
+        .await
+        .unwrap();
+    db.create_provider_instance(&devinorium::db::provider_instances::ProviderInstanceWrite {
+        id: "secret-agent".into(),
+        driver: "devin".into(),
+        display_name: "Secret Agent".into(),
+        enabled: true,
+        command_path: tool.to_string_lossy().to_string(),
+        command_args: "[]".into(),
+        environment: r#"[{"name":"TOKEN","value":"secret","sensitive":true}]"#.into(),
+        config: r#"{"customModels":[]}"#.into(),
+        icon: String::new(),
+        accent_color: String::new(),
+        sort_order: 99,
+    })
+    .await
+    .unwrap();
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "GET",
+            &format!("/api/provider-instances?node_id={}", sat.state.node_id),
+            &cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    let status = resp.status();
+    let body: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    assert_eq!(status, StatusCode::OK, "body: {body}");
+    let rows = body.as_array().unwrap();
+    let devin = rows.iter().find(|row| row["id"] == "devin-cli").unwrap();
+    assert_eq!(devin["status"], "ready");
+    assert_eq!(devin["installed"], true);
+    let secret = rows.iter().find(|row| row["id"] == "secret-agent").unwrap();
+    assert_eq!(secret["status"], "error");
+    assert!(secret["message"].as_str().unwrap().contains("hub-only"));
+
+    let resp = app
+        .oneshot(authed(
+            "GET",
+            "/api/provider-instances?node_id=missing",
+            &cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 }

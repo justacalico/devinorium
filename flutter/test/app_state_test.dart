@@ -91,6 +91,8 @@ class _StreamableApiService extends ApiService {
 
   @override
   Future<List<String>> getThreadRuns() async => [];
+  @override
+  Future<List<ProviderInfo>> listProviders({String? nodeId}) async => [];
 
   @override
   Future<List<Thread>> listThreads({int? limit, int? offset}) {
@@ -4940,6 +4942,38 @@ void main() {
         expect(state.gitWorktrees(1), isEmpty);
       },
     );
+
+    test('git branch data is cached separately for thread machines', () async {
+      final client = ApiClient.withClient(
+        MockClient((req) async {
+          final path = req.url.path;
+          final threadId = req.url.queryParameters['thread_id'];
+          if (path == '/api/projects/1/git') {
+            return _json(200, {
+              'is_repo': true,
+              'branch': threadId == 'thread-b' ? 'machine' : 'main',
+              'worktree_path': '/x',
+              'toplevel': '/x',
+              'common_dir': '/x/.git',
+            });
+          }
+          if (path == '/api/projects/1/git/branches') {
+            return _json(200, {'branches': []});
+          }
+          if (path == '/api/projects/1/git/worktrees') {
+            return _json(200, []);
+          }
+          return _json(404, {'error': 'unexpected request'});
+        }),
+      );
+
+      final state = AppState.test(api: ApiService(client: client));
+      await state.loadGitBranchData(1);
+      await state.loadGitBranchData(1, threadId: 'thread-b');
+
+      expect(state.gitRepoInfo(1)?.branch, 'main');
+      expect(state.gitRepoInfo(1, threadId: 'thread-b')?.branch, 'machine');
+    });
 
     test('gitCheckout refreshes project branch and project list', () async {
       final requests = <String>[];

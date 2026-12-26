@@ -643,6 +643,7 @@ mod tests {
             state_file: dir.path().join("state.json"),
             pair_attempts: Mutex::new(HashMap::new()),
             orchestration_pending: Mutex::new(HashMap::new()),
+            control_token: "test-control-token".into(),
         }
     }
 

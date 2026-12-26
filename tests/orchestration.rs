@@ -167,6 +167,7 @@ async fn app_state(delay_ms: u64) -> (AppState, db::Db) {
         rate_limiter: devinorium::security::RateLimiter::new(500, 2.0),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
+        ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
         local_webui: devinorium::local_webui::LocalWebuiControl::default(),
         speech: devinorium::speech::SpeechService::production(
@@ -224,6 +225,7 @@ async fn seed_parent(
             worktree_path: None,
             env_mode: "local".into(),
             linked_mr: None,
+            node_id: None,
         })
         .await
         .unwrap();
@@ -352,6 +354,7 @@ async fn create_thread_for(
         worktree_path: None,
         env_mode: "local".into(),
         linked_mr: None,
+        node_id: None,
     })
     .await
     .unwrap()

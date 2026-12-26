@@ -150,6 +150,62 @@ void main() {
     },
   );
 
+  test(
+    'machine sharing falls back to the active server without self pairing',
+    () async {
+      var sharingEnabled = false;
+      var pairCalls = 0;
+      final serverClient = MockClient((req) async {
+        if (req.url.path == '/api/machine-sharing' && req.method == 'POST') {
+          sharingEnabled = true;
+        }
+        if (req.url.path == '/api/machine-sharing') {
+          return _json(200, {
+            'enabled': sharingEnabled,
+            'running': sharingEnabled,
+            'paired': false,
+            'node_id': 'server-node',
+            'url': 'http://192.168.1.30:41000',
+            'pairing_code': sharingEnabled ? '123456' : '',
+            'fallback_pairing_code': '',
+            'health': sharingEnabled ? 'ready' : 'off',
+            'detail': 'ready',
+            'events': const [],
+          });
+        }
+        if (req.url.path == '/api/federation/nodes/pair') {
+          pairCalls += 1;
+          return _json(500, {'error': 'must not self pair'});
+        }
+        return _json(404, {'error': 'not found'});
+      });
+      final servers = MultiServerState();
+      servers.addTestConnection(
+        _profile('server'),
+        ApiService(client: ApiClient.withClient(serverClient)),
+      );
+      final state = AppState.test(
+        multiServerState: servers,
+        user: User(
+          id: 1,
+          username: 'owner',
+          role: 'user',
+          totpEnabled: false,
+          isOwner: true,
+          providerId: 'devin-cli',
+          providerCommand: 'devin',
+        ),
+      );
+      addTearDown(state.dispose);
+
+      final error = await state.setMachineSharingEnabled(true);
+
+      expect(error, isNull);
+      expect(state.machineSharing?.running, isTrue);
+      expect(pairCalls, 0);
+    },
+  );
+
   test('startup lifecycle state parses', () {
     final status = MachineSharingStartupStatus.fromJson({
       'enabled': true,

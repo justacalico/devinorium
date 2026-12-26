@@ -665,6 +665,17 @@ class ThreadStore {
     }
   }
 
+  Future<void> setMachine(String? nodeId) async {
+    try {
+      await api.updateThreadMachine(threadId, nodeId);
+      await reloadDetail();
+    } catch (e) {
+      debugLogFailure('thread.setMachine', e, threadId: threadId);
+      _globalError = '$e';
+      _emit();
+    }
+  }
+
   /// Update the draft text and notify the persistence hook. Writes that keep
   /// the current value are dropped so notification listeners are not woken
   /// for no-ops.

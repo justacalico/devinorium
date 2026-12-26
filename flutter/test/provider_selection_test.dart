@@ -24,6 +24,8 @@ class _ProviderApi extends ApiService {
   String? lastSettingsReasoning;
   final modelsProviders = <String?>[];
   final modelsNodeIds = <String?>[];
+  final providersNodeIds = <String?>[];
+  final providersByNode = <String?, List<ProviderInfo>>{};
   List<ModelInfo> modelsToReturn = const [];
   String threadProviderId = 'devin-cli';
   Thread? createdThread;
@@ -109,6 +111,12 @@ class _ProviderApi extends ApiService {
     modelsProviders.add(provider);
     modelsNodeIds.add(nodeId);
     return Future.value(modelsToReturn);
+  }
+
+  @override
+  Future<List<ProviderInfo>> listProviders({String? nodeId}) {
+    providersNodeIds.add(nodeId);
+    return Future.value(providersByNode[nodeId] ?? const []);
   }
 
   @override
@@ -683,5 +691,57 @@ void main() {
     await state.selectProject(1);
     await state.ensureModelsFor('opencode');
     expect(api.modelsNodeIds, [null, 'n1']);
+  });
+
+  test('provider availability is scoped to the execution machine', () async {
+    final api = _ProviderApi()
+      ..modelsToReturn = [
+        ModelInfo(id: 'm1', label: 'm1', costTier: 'free', family: 'f'),
+      ];
+    api.providersByNode[null] = [
+      ProviderInfo(
+        id: 'opencode',
+        name: 'OpenCode',
+        installed: false,
+        status: 'error',
+      ),
+    ];
+    api.providersByNode['n1'] = [
+      ProviderInfo(id: 'opencode', name: 'OpenCode'),
+    ];
+    final state = AppState.test(
+      api: api,
+      selectedProvider: 'opencode',
+      projects: [
+        Project(
+          id: 1,
+          name: 'remote',
+          path: '/remote',
+          nodeId: 'n1',
+          createdAt: '',
+          updatedAt: '',
+        ),
+        Project(
+          id: 2,
+          name: 'local',
+          path: '/local',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ],
+      activeProjectId: 2,
+    );
+    addTearDown(state.dispose);
+
+    await state.ensureModelsFor('opencode');
+    expect(api.providersNodeIds, [null]);
+    expect(api.modelsNodeIds, isEmpty);
+    expect(state.models, isEmpty);
+
+    await state.selectProject(1);
+    await state.ensureModelsFor('opencode');
+    expect(api.providersNodeIds, [null, 'n1']);
+    expect(api.modelsNodeIds, ['n1']);
+    expect(state.models.map((model) => model.id), ['m1']);
   });
 }

@@ -124,6 +124,46 @@ mixin NodeStore on AppStateBase {
   }
 
   @override
+  Future<String> sshMachineFingerprint({
+    required String host,
+    int port = 22,
+  }) async {
+    try {
+      return await hubApi.probeSshMachine(host: host, port: port);
+    } on ApiException catch (e) {
+      throw StateError(e.message);
+    }
+  }
+
+  @override
+  Future<String?> pairSshFederationNode({
+    required String host,
+    required int port,
+    required String username,
+    required String fingerprint,
+    String password = '',
+    String privateKey = '',
+  }) async {
+    try {
+      await hubApi.pairSshFederationNode(
+        host: host,
+        port: port,
+        username: username,
+        fingerprint: fingerprint,
+        password: password,
+        privateKey: privateKey,
+        hubUrl: multiServerState.activeProfile?.baseUrl,
+      );
+      await refreshFederationNodes();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
+  @override
   Future<String?> repairFederationNode(String nodeId) async {
     try {
       await hubApi.repairFederationNode(nodeId);
@@ -155,6 +195,9 @@ mixin NodeStore on AppStateBase {
   /// Used for node-scoped calls like listing models on that machine.
   @override
   String? get _activeProjectNodeId {
+    final threadNode = _activeStore?.displayDetail?.thread.nodeId;
+    if (threadNode == 'local') return null;
+    if (threadNode != null && threadNode.isNotEmpty) return threadNode;
     final id = _activeProjectId;
     if (id == null) return null;
     for (final p in _projects) {
