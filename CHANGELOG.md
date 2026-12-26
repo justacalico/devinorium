@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.142.0 - 2026-12-26
+#### Features
+- 重新设计提供商设置页面 - (1f171db) - HttpAnimations
+
+- - -
+
 ## v0.141.0 - 2026-12-26
 #### Features
 - 配对机器使用出站连接 - (99e0099) - HttpAnimations
