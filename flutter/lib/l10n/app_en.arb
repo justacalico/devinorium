@@ -1022,7 +1022,6 @@
   "threadStatusFailed": "Failed",
   "threadStatusApproval": "Approval",
   "threadStatusInput": "Input",
-  "threadSectionNow": "Now",
   "threadSectionNeedsReview": "Needs review",
   "threadSectionRecent": "Recent",
   "threadBranchUnassigned": "Unassigned",

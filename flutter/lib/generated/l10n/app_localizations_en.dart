@@ -1750,9 +1750,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get threadStatusInput => 'Input';
 
   @override
-  String get threadSectionNow => 'Now';
-
-  @override
   String get threadSectionNeedsReview => 'Needs review';
 
   @override

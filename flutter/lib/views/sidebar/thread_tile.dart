@@ -756,6 +756,7 @@ class _ThreadOptionsMenu extends StatelessWidget {
           width: 24,
           height: 20,
           child: IconButton(
+            key: Key('thread_options_${thread.id}'),
             tooltip: l.options,
             style: IconButton.styleFrom(
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,

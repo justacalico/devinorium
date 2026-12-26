@@ -171,10 +171,12 @@ Future<void> _openDrawer(WidgetTester tester) async {
 }
 
 Future<void> _selectFilter(WidgetTester tester, String key) async {
-  final chip = find.byKey(Key('status_filter_$key'));
-  await tester.ensureVisible(chip);
+  final dropdown = find.byKey(const Key('status_filter'));
+  await tester.ensureVisible(dropdown);
   await tester.pumpAndSettle();
-  await tester.tap(chip);
+  await tester.tap(dropdown);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(Key('status_filter_$key')));
   await tester.pumpAndSettle();
 }
 
@@ -195,7 +197,19 @@ void main() {
     await _openDrawer(tester);
 
     expect(find.byKey(const Key('status_filter')), findsOneWidget);
+    expect(find.byKey(const Key('status_filter_running')), findsNothing);
     expect(find.text('All'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('status_filter')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('status_filter_all')), findsOneWidget);
+    expect(find.byKey(const Key('status_filter_running')), findsOneWidget);
+    expect(find.byKey(const Key('status_filter_done')), findsOneWidget);
+    expect(find.byKey(const Key('status_filter_failed')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('status_filter_all')));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('p1'));
     await tester.pumpAndSettle();
@@ -224,29 +238,26 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await _openDrawer(tester);
 
-    final now = find.byKey(const Key('thread_section_now'));
     final review = find.byKey(const Key('thread_section_needsReview'));
     final recent = find.byKey(const Key('thread_section_recent'));
-    expect(now, findsOneWidget);
+    expect(find.byKey(const Key('thread_section_now')), findsNothing);
     expect(review, findsOneWidget);
     expect(recent, findsOneWidget);
-    expect(find.descendant(of: now, matching: find.text('2')), findsOneWidget);
     expect(
       find.descendant(of: review, matching: find.text('1')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: recent, matching: find.text('1')),
+      find.descendant(of: recent, matching: find.text('3')),
       findsOneWidget,
     );
-    expect(tester.getTopLeft(now).dy, lessThan(tester.getTopLeft(review).dy));
     expect(
       tester.getTopLeft(review).dy,
       lessThan(tester.getTopLeft(recent).dy),
     );
   });
 
-  testWidgets('Smart sections follow live run status changes', (tester) async {
+  testWidgets('Running threads stay in the recent section', (tester) async {
     final state = AppState.test(
       api: _FakeApiService(),
       user: _user(),
@@ -266,8 +277,9 @@ void main() {
     state.handleRunEventForTest(_runStatus('run', 'running'));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('thread_section_now')), findsOneWidget);
-    expect(find.byKey(const Key('thread_section_recent')), findsNothing);
+    expect(find.byKey(const Key('thread_section_now')), findsNothing);
+    expect(find.byKey(const Key('thread_section_recent')), findsOneWidget);
+    expect(find.text('Thread run'), findsOneWidget);
   });
 
   testWidgets('Thread actions stay quiet until hover or selection', (

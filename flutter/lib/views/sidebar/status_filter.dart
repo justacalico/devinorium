@@ -24,81 +24,74 @@ class _StatusFilter extends StatelessWidget {
     };
   }
 
+  Widget _dot(Color color) {
+    return Container(
+      width: 7,
+      height: 7,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l = l10n(context);
 
-    Widget chip(_ThreadStatusFilter filter) {
-      final color = _color(theme, filter);
-      final selected = value == filter;
-      return Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: Material(
-          color: selected
-              ? color.withValues(alpha: 0.14)
-              : theme.colorScheme.surfaceContainer,
-          shape: StadiumBorder(
-            side: BorderSide(
-              color: selected
-                  ? color.withValues(alpha: 0.75)
-                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
-            ),
+    return MenuAnchor(
+      onClose: () => _clearMenuFocus(context),
+      menuChildren: [
+        for (final filter in _ThreadStatusFilter.values)
+          MenuItemButton(
+            key: Key('status_filter_${filter.name}'),
+            leadingIcon: _dot(_color(theme, filter)),
+            trailingIcon: value == filter
+                ? const Icon(Icons.check, size: 18)
+                : null,
+            onPressed: () => onChanged(filter),
+            child: Text(_label(l, filter)),
           ),
+      ],
+      builder: (context, controller, child) {
+        return Material(
+          color: theme.colorScheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(8),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            key: Key('status_filter_${filter.name}'),
-            onTap: () => onChanged(filter),
+            key: const Key('status_filter'),
+            onTap: () {
+              if (controller.isOpen) {
+                controller.close();
+              } else {
+                controller.open();
+              }
+            },
             child: SizedBox(
-              height: 28,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                      ),
+              height: 36,
+              child: Row(
+                children: [
+                  const SizedBox(width: 12),
+                  _dot(_color(theme, value)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _label(l, value),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _label(l, filter),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: selected
-                            ? theme.colorScheme.onSurface
-                            : theme.colorScheme.onSurfaceVariant,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  Icon(
+                    Icons.arrow_drop_down,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                ],
               ),
             ),
           ),
-        ),
-      );
-    }
-
-    return SizedBox(
-      key: const Key('status_filter'),
-      height: 30,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            chip(_ThreadStatusFilter.all),
-            chip(_ThreadStatusFilter.running),
-            chip(_ThreadStatusFilter.done),
-            chip(_ThreadStatusFilter.failed),
-          ],
-        ),
-      ),
+        );
+      },
     );
   }
 }

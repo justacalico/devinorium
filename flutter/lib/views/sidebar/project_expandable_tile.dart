@@ -117,18 +117,10 @@ class _ProjectTile extends StatelessWidget {
   }
 }
 
-enum _SmartThreadSection { now, needsReview, recent }
+enum _SmartThreadSection { needsReview, recent }
 
-_SmartThreadSection _smartThreadSection(
-  AppState state,
-  Thread thread,
-  String? activeThreadId,
-) {
-  if (thread.id == activeThreadId) return _SmartThreadSection.now;
+_SmartThreadSection _smartThreadSection(AppState state, Thread thread) {
   final tag = _threadTag(state, thread);
-  if (_matchesStatusFilter(tag, _ThreadStatusFilter.running)) {
-    return _SmartThreadSection.now;
-  }
   if (thread.unread && (tag == 'done' || tag == 'failed' || tag == 'stopped')) {
     return _SmartThreadSection.needsReview;
   }
@@ -140,7 +132,6 @@ String _smartThreadSectionLabel(
   _SmartThreadSection section,
 ) {
   return switch (section) {
-    _SmartThreadSection.now => l.threadSectionNow,
     _SmartThreadSection.needsReview => l.threadSectionNeedsReview,
     _SmartThreadSection.recent => l.threadSectionRecent,
   };
@@ -148,7 +139,6 @@ String _smartThreadSectionLabel(
 
 Color _smartThreadSectionColor(ThemeData theme, _SmartThreadSection section) {
   return switch (section) {
-    _SmartThreadSection.now => threadStatusStyle(theme, 'running').color,
     _SmartThreadSection.needsReview => threadStatusStyle(
       theme,
       'needs approval',
@@ -264,7 +254,7 @@ class _ThreadList extends StatelessWidget {
       for (final section in _SmartThreadSection.values) section: [],
     };
     for (final thread in threads) {
-      grouped[_smartThreadSection(state, thread, activeThreadId)]!.add(thread);
+      grouped[_smartThreadSection(state, thread)]!.add(thread);
     }
 
     final children = <Widget>[];

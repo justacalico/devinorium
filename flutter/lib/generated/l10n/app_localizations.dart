@@ -3140,12 +3140,6 @@ abstract class AppLocalizations {
   /// **'Input'**
   String get threadStatusInput;
 
-  /// No description provided for @threadSectionNow.
-  ///
-  /// In en, this message translates to:
-  /// **'Now'**
-  String get threadSectionNow;
-
   /// No description provided for @threadSectionNeedsReview.
   ///
   /// In en, this message translates to:
