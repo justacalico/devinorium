@@ -171,20 +171,23 @@ mod platform {
             .with_context(|| format!("opening lock file at {}", path.display()))
     }
 
-    fn lock_file(file: &File, flags: u32) -> bool {
+    fn lock_file(file: &File, flags: u32) -> Option<LockGuard> {
         let handle = file.as_raw_handle() as HANDLE;
         let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
         overlapped.Anonymous.Anonymous.Offset = LOCK_OFFSET;
-        unsafe { LockFileEx(handle, flags, 0, 1, 0, &mut overlapped) != 0 }
+        if unsafe { LockFileEx(handle, flags, 0, 1, 0, &mut overlapped) != 0 } {
+            Some(LockGuard { handle })
+        } else {
+            None
+        }
     }
 
     pub fn acquire_blocking(path: &Path) -> Result<BlockingFileLock> {
         let file = open_lock_file(path)?;
-        if lock_file(&file, LOCKFILE_EXCLUSIVE_LOCK) {
-            let handle = file.as_raw_handle() as HANDLE;
+        if let Some(guard) = lock_file(&file, LOCKFILE_EXCLUSIVE_LOCK) {
             return Ok(BlockingFileLock {
                 _file: file,
-                _guard: LockGuard { handle },
+                _guard: guard,
             });
         }
         let err = std::io::Error::last_os_error();
@@ -194,13 +197,13 @@ mod platform {
     pub fn acquire(path: &Path) -> Result<SingleInstance> {
         let mut file = open_lock_file(path)?;
 
-        let locked = lock_file(&file, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY);
+        let guard = lock_file(&file, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY);
 
-        if locked {
+        if let Some(guard) = guard {
             write_pid(&mut file)?;
             return Ok(SingleInstance {
                 _file: file,
-                _guard: LockGuard { handle },
+                _guard: guard,
             });
         }
 
