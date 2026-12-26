@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.142.1 - 2026-12-26
+#### Bug Fixes
+- 修复委托完成等待竞态 - (6239658) - HttpAnimations
+- 修复 Windows 文件锁编译 - (1da1df5) - HttpAnimations
+
+- - -
+
 ## v0.142.0 - 2026-12-26
 #### Features
 - 重新设计提供商设置页面 - (1f171db) - HttpAnimations
