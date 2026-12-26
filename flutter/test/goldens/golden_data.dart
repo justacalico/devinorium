@@ -35,11 +35,25 @@ final goldenUsers = [
 ];
 
 final goldenProviders = [
-  ProviderInfo(id: 'devin-cli', name: 'Devin CLI', version: '3000.17.27'),
-  ProviderInfo(id: 'codex', name: 'Codex', version: '0.102.0'),
+  ProviderInfo(
+    id: 'devin-cli',
+    name: 'Devin CLI',
+    commandPath: 'devin',
+    builtin: true,
+    version: '3000.17.27',
+  ),
+  ProviderInfo(
+    id: 'codex',
+    name: 'Codex',
+    commandPath: 'codex',
+    builtin: true,
+    version: '0.102.0',
+  ),
   ProviderInfo(
     id: 'gemini',
     name: 'Gemini',
+    commandPath: 'gemini',
+    builtin: true,
     installed: false,
     status: 'error',
     message: 'CLI not found',

@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -280,6 +279,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get provider => 'Provider';
+
+  @override
+  String get providersDescription =>
+      'Manage the coding agents available on this server.';
+
+  @override
+  String get noProvidersConfigured => 'No providers configured';
+
+  @override
+  String get noProvidersDescription =>
+      'Add a provider instance to use another coding agent.';
 
   @override
   String get personalization => 'Personalization';

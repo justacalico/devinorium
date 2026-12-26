@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -277,6 +276,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get provider => '提供商';
+
+  @override
+  String get providersDescription => '管理此服务器上可用的编程代理。';
+
+  @override
+  String get noProvidersConfigured => '尚未配置提供商';
+
+  @override
+  String get noProvidersDescription => '添加提供商实例后即可使用其他编程代理。';
 
   @override
   String get personalization => '个性化';

@@ -450,7 +450,11 @@ void main() {
     state.setSettingsTopicIndex(1);
     await tester.pumpAndSettle();
 
-    expect(find.text('Provider'), findsNWidgets(2));
+    expect(find.text('Providers'), findsOneWidget);
+    expect(
+      find.text('Manage the coding agents available on this server.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('New thread workspace setting is not shown', (tester) async {
@@ -477,10 +481,11 @@ void main() {
     expect(find.byKey(const Key('default_thread_env_mode')), findsNothing);
   });
 
-  testWidgets('Provider command field saves on submit', (tester) async {
-    final fake = _FakeApiService();
+  testWidgets('Provider page omits legacy picker and inline command fields', (
+    tester,
+  ) async {
     final state = AppState.test(
-      api: fake,
+      api: _FakeApiService(),
       user: User(
         id: 1,
         username: 'owner',
@@ -501,22 +506,46 @@ void main() {
     state.setSettingsTopicIndex(1);
     await tester.pumpAndSettle();
 
-    final field = find.widgetWithText(TextField, 'Command');
-    expect(field, findsOneWidget);
-
-    await tester.enterText(field, 'devin-cli');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-
-    expect(fake.updateProviderInstanceCalls, 1);
-    expect(fake.updatedProviderInstanceId, 'devin-cli');
-    expect(fake.savedInstanceCommand, 'devin-cli');
+    expect(find.byKey(const Key('settings_provider_dropdown')), findsNothing);
+    expect(find.widgetWithText(TextField, 'Command'), findsNothing);
+    expect(find.byKey(const Key('add_provider_instance')), findsOneWidget);
+    expect(find.text('Devin CLI'), findsOneWidget);
+    expect(find.text('devin'), findsOneWidget);
   });
 
-  testWidgets('Provider test button rejects an empty command', (tester) async {
-    final fake = _FakeApiService();
+  testWidgets('Provider page shows an empty state', (tester) async {
     final state = AppState.test(
-      api: fake,
+      api: _FakeApiService(),
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+
+    state.setSettingsTopicIndex(1);
+    await tester.pumpAndSettle();
+
+    expect(find.text('No providers configured'), findsOneWidget);
+    expect(
+      find.text('Add a provider instance to use another coding agent.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('add_provider_instance')), findsOneWidget);
+  });
+
+  testWidgets('Provider tiles show unavailable and disabled states', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      api: _FakeApiService(),
       user: User(
         id: 1,
         username: 'owner',
@@ -527,23 +556,111 @@ void main() {
         providerCommand: 'devin',
       ),
       providers: [
-        ProviderInfo(id: 'devin-cli', name: 'Devin CLI', commandPath: 'devin'),
+        ProviderInfo(
+          id: 'missing',
+          name: 'Missing CLI',
+          commandPath: 'missing',
+          installed: false,
+          status: 'error',
+          message: 'CLI not found',
+        ),
+        ProviderInfo(
+          id: 'paused',
+          name: 'Paused CLI',
+          commandPath: 'paused',
+          enabled: false,
+        ),
       ],
     );
 
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
-
     state.setSettingsTopicIndex(1);
     await tester.pumpAndSettle();
 
-    final field = find.widgetWithText(TextField, 'Command');
-    await tester.enterText(field, '   ');
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Test'));
+    expect(find.text('missing · CLI not found'), findsOneWidget);
+    expect(find.text('paused · Disabled'), findsOneWidget);
+  });
+
+  testWidgets('Builtin providers do not show a delete action', (tester) async {
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      providers: [
+        ProviderInfo(
+          id: 'devin-cli',
+          name: 'Devin CLI',
+          commandPath: 'devin',
+          builtin: true,
+        ),
+        ProviderInfo(id: 'my-agent', name: 'My Agent', commandPath: 'agent'),
+      ],
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    state.setSettingsTopicIndex(1);
     await tester.pumpAndSettle();
 
-    expect(fake.updateProviderInstanceCalls, 0);
-    expect(fake.testProviderInstanceCalls, 0);
+    expect(
+      find.byKey(const Key('provider_instance_delete_devin-cli')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('provider_instance_delete_my-agent')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Provider actions wrap on narrow screens', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      providers: [
+        ProviderInfo(id: 'my-agent', name: 'My Agent', commandPath: 'agent'),
+      ],
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    state.setSettingsTopicIndex(1);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('add_provider_instance')), findsOneWidget);
+    expect(
+      find.byKey(const Key('provider_instance_test_my-agent')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('provider_instance_edit_my-agent')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('provider_instance_delete_my-agent')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Provider test button shows snackbar on success', (tester) async {
@@ -570,7 +687,7 @@ void main() {
     state.setSettingsTopicIndex(1);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Test'));
+    await tester.tap(find.byKey(const Key('provider_instance_test_devin-cli')));
     await tester.pumpAndSettle();
 
     expect(find.text('Provider is reachable'), findsOneWidget);
@@ -602,13 +719,13 @@ void main() {
     state.setSettingsTopicIndex(1);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Test'));
+    await tester.tap(find.byKey(const Key('provider_instance_test_devin-cli')));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Provider test failed'), findsOneWidget);
   });
 
-  testWidgets('Provider card shows installed version', (tester) async {
+  testWidgets('Provider tile shows installed version', (tester) async {
     final api = _FakeApiService()
       ..providerVersionToReturn = const ProviderVersion(
         providerId: 'devin-cli',
@@ -638,12 +755,11 @@ void main() {
     state.setSettingsTopicIndex(1);
     await tester.pumpAndSettle();
 
-    expect(find.text('Version'), findsOneWidget);
-    expect(find.text('3000.6.14'), findsOneWidget);
-    expect(find.text('Up to date'), findsOneWidget);
+    expect(find.textContaining('3000.6.14'), findsOneWidget);
+    expect(find.textContaining('Up to date'), findsOneWidget);
   });
 
-  testWidgets('Provider card flags an available update', (tester) async {
+  testWidgets('Provider tile flags an available update', (tester) async {
     final api = _FakeApiService()
       ..providerVersionToReturn = const ProviderVersion(
         providerId: 'devin-cli',
@@ -674,14 +790,12 @@ void main() {
     state.setSettingsTopicIndex(1);
     await tester.pumpAndSettle();
 
-    expect(find.text('3000.6.13'), findsOneWidget);
-    expect(find.text('Update available: 3000.6.14'), findsOneWidget);
-    expect(find.text('Up to date'), findsNothing);
+    expect(find.textContaining('3000.6.13'), findsOneWidget);
+    expect(find.textContaining('Update available: 3000.6.14'), findsOneWidget);
+    expect(find.textContaining('Up to date'), findsNothing);
   });
 
-  testWidgets('Provider card shows a version row for each provider', (
-    tester,
-  ) async {
+  testWidgets('Provider tiles show versions for each provider', (tester) async {
     final api = _FakeApiService()
       ..providerVersionsToReturn = const {
         'devin-cli': ProviderVersion(
@@ -725,14 +839,13 @@ void main() {
       api.providerVersionArgs,
       containsAll(<String>['devin-cli', 'opencode']),
     );
-    expect(find.text('Version'), findsNWidgets(2));
-    expect(find.text('3000.6.14'), findsOneWidget);
-    expect(find.text('Up to date'), findsOneWidget);
-    expect(find.text('1.18.27'), findsOneWidget);
-    expect(find.text('Update available: 1.19.0'), findsOneWidget);
+    expect(find.textContaining('3000.6.14'), findsOneWidget);
+    expect(find.textContaining('Up to date'), findsOneWidget);
+    expect(find.textContaining('1.18.27'), findsOneWidget);
+    expect(find.textContaining('Update available: 1.19.0'), findsOneWidget);
   });
 
-  testWidgets('Provider version row repaints when the fetch resolves', (
+  testWidgets('Provider version details repaint when the fetch resolves', (
     tester,
   ) async {
     final gate = Completer<ProviderVersion>();
@@ -759,9 +872,8 @@ void main() {
     state.setSettingsTopicIndex(1);
     await tester.pumpAndSettle();
 
-    // The request is still in flight: the row shows the placeholder.
-    expect(find.text('—'), findsOneWidget);
-    expect(find.text('Up to date'), findsNothing);
+    expect(find.text('devin'), findsOneWidget);
+    expect(find.textContaining('Up to date'), findsNothing);
 
     gate.complete(
       const ProviderVersion(
@@ -773,11 +885,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('3000.6.14'), findsOneWidget);
-    expect(find.text('Up to date'), findsOneWidget);
+    expect(find.textContaining('3000.6.14'), findsOneWidget);
+    expect(find.textContaining('Up to date'), findsOneWidget);
   });
 
-  testWidgets('Provider card shows placeholder when version is unknown', (
+  testWidgets('Provider tile omits version status when version is unknown', (
     tester,
   ) async {
     final state = AppState.test(
@@ -803,9 +915,8 @@ void main() {
     state.setSettingsTopicIndex(1);
     await tester.pumpAndSettle();
 
-    expect(find.text('Version'), findsOneWidget);
-    expect(find.text('—'), findsOneWidget);
-    expect(find.text('Up to date'), findsNothing);
+    expect(find.text('devin'), findsOneWidget);
+    expect(find.textContaining('Up to date'), findsNothing);
     expect(find.textContaining('Update available'), findsNothing);
   });
 
@@ -874,11 +985,31 @@ void main() {
     state.setSettingsTopicIndex(1);
     await tester.pumpAndSettle();
 
-    final field = find.widgetWithText(TextField, 'Command');
-    await tester.enterText(field, 'devin-cli');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(find.byKey(const Key('provider_instance_edit_devin-cli')));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    await tester.enterText(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextFormField, 'Command'),
+      ),
+      'devin-cli',
+    );
+    await tester.ensureVisible(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(FilledButton, 'Save'),
+      ),
+    );
+    await tester.tap(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(FilledButton, 'Save'),
+      ),
+    );
     await tester.pumpAndSettle();
 
+    expect(fake.savedInstanceCommand, 'devin-cli');
     expect(fake.providerVersionCalls, 2);
   });
 
@@ -910,12 +1041,31 @@ void main() {
     state.setSettingsTopicIndex(1);
     await tester.pumpAndSettle();
 
-    // The second Command field belongs to OpenCode.
-    final field = find.widgetWithText(TextField, 'Command').at(1);
-    await tester.enterText(field, 'opencode-dev');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(find.byKey(const Key('provider_instance_edit_opencode')));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    await tester.enterText(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextFormField, 'Command'),
+      ),
+      'opencode-dev',
+    );
+    await tester.ensureVisible(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(FilledButton, 'Save'),
+      ),
+    );
+    await tester.tap(
+      find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(FilledButton, 'Save'),
+      ),
+    );
     await tester.pumpAndSettle();
 
+    expect(fake.savedInstanceCommand, 'opencode-dev');
     expect(fake.providerVersionArgs, contains('opencode'));
   });
 
@@ -1211,17 +1361,10 @@ void main() {
     expect(find.text('Required'), findsWidgets);
   });
 
-  testWidgets('Provider instance controls toggle probe and delete', (
+  testWidgets('Provider instance controls toggle edit and delete', (
     tester,
   ) async {
-    final fake = _FakeApiService()
-      ..providerProbeToReturn = ProviderInstanceProbe(
-        healthy: true,
-        installedVersion: '1.2.3',
-        models: [
-          ModelInfo(id: 'm1', label: 'Model One', costTier: '', family: ''),
-        ],
-      );
+    final fake = _FakeApiService();
     final state = AppState.test(
       api: fake,
       user: User(
@@ -1254,11 +1397,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(fake.savedInstanceEnabled, isFalse);
 
-    await tester.tap(find.byKey(const Key('provider_instance_probe_my-agent')));
+    await tester.tap(find.byKey(const Key('provider_instance_edit_my-agent')));
     await tester.pumpAndSettle();
-    expect(fake.probeProviderInstanceCalls, 1);
-    expect(find.text('Provider is reachable'), findsOneWidget);
-    expect(find.text('Model One'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
     await tester.pumpAndSettle();
 
@@ -1269,7 +1410,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(AlertDialog),
-        matching: find.widgetWithText(TextButton, 'Delete'),
+        matching: find.widgetWithText(FilledButton, 'Delete'),
       ),
     );
     await tester.pumpAndSettle();
@@ -1320,10 +1461,18 @@ void main() {
       find.byKey(const Key('provider_instance_delete_my-agent')),
       findsNothing,
     );
+    expect(
+      find.byKey(const Key('provider_instance_test_my-agent')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('provider_instance_enabled_my-agent')),
+      findsNothing,
+    );
   });
 
   testWidgets(
-    'Provider card shows the user provider version when the list is empty',
+    'Settings refresh keeps the configured provider version when the list is empty',
     (tester) async {
       final api = _FakeApiService()
         ..providerVersionToReturn = const ProviderVersion(
@@ -1351,11 +1500,12 @@ void main() {
       state.setSettingsTopicIndex(1);
       await tester.pumpAndSettle();
 
-      // With no provider list loaded the endpoint reports the configured
-      // provider, and the single row still shows it.
       expect(api.providerVersionArgs, [null]);
-      expect(find.text('Version'), findsOneWidget);
-      expect(find.text('3000.6.14'), findsOneWidget);
+      expect(
+        state.providerVersionFor('devin-cli')?.installedVersion,
+        '3000.6.14',
+      );
+      expect(find.text('No providers configured'), findsOneWidget);
     },
   );
 
