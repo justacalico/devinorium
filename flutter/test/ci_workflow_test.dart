@@ -68,13 +68,25 @@ void main() {
     final contents = ciContents();
     expect(contents, contains('needs: [setup]'));
     expect(
-      'needs: [setup, build, verify-backend, verify-frontend]'
+      'needs: [setup, build, verify-backend, verify-backend-windows, verify-frontend]'
           .allMatches(contents)
           .length,
       1,
     );
     expect(contents, contains("needs['verify-backend'].result == 'success'"));
+    expect(
+      contents,
+      contains("needs['verify-backend-windows'].result == 'success'"),
+    );
     expect(contents, contains("needs['verify-frontend'].result == 'success'"));
+  });
+
+  test('Backend CI checks Windows compilation', () {
+    final contents = ciContents();
+    expect(contents, contains('verify-backend-windows:'));
+    expect(contents, contains('name: Verify Windows backend compilation'));
+    expect(contents, contains('runs-on: windows-latest'));
+    expect(contents, contains('run: cargo check --locked'));
   });
 
   test('Apple job outputs every Apple artifact', () {

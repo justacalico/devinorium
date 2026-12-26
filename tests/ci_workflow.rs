@@ -160,12 +160,24 @@ fn builds_start_immediately_but_releases_still_require_verification() {
     assert!(workflow.contains("needs: [setup]"));
     assert_eq!(
         workflow
-            .matches("needs: [setup, build, verify-backend, verify-frontend]")
+            .matches(
+                "needs: [setup, build, verify-backend, verify-backend-windows, verify-frontend]"
+            )
             .count(),
         1
     );
     assert!(workflow.contains("needs['verify-backend'].result == 'success'"));
+    assert!(workflow.contains("needs['verify-backend-windows'].result == 'success'"));
     assert!(workflow.contains("needs['verify-frontend'].result == 'success'"));
+}
+
+#[test]
+fn backend_ci_checks_windows_compilation() {
+    let workflow = ci_contents();
+    assert!(workflow.contains("verify-backend-windows:"));
+    assert!(workflow.contains("name: Verify Windows backend compilation"));
+    assert!(workflow.contains("runs-on: windows-latest"));
+    assert!(workflow.contains("run: cargo check --locked"));
 }
 
 #[test]
