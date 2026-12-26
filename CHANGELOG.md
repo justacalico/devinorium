@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.141.0 - 2026-12-26
+#### Features
+- 配对机器使用出站连接 - (99e0099) - HttpAnimations
+#### Bug Fixes
+- 修复机器共享启动编译错误 - (2a2ed46) - HttpAnimations
+
+- - -
+
 ## v0.140.1 - 2026-12-26
 #### Bug Fixes
 - 首条消息先持久化再准备工作区 - (87499b7) - HttpAnimations
