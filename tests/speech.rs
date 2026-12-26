@@ -225,6 +225,8 @@ async fn speech_state_with_provider(
         rate_limiter: devinorium::security::RateLimiter::new(500, 2.0),
         speech,
         browser_feeds: devinorium::browser_feed::Feeds::default(),
+        tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
+        machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
         local_webui: devinorium::local_webui::LocalWebuiControl::default(),
     };
     (state, database)

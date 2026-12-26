@@ -99,7 +99,34 @@ mixin NodeStore on AppStateBase {
     String? name,
   }) async {
     try {
-      await hubApi.pairFederationNode(url: url, code: code, name: name);
+      await hubApi.pairFederationNode(
+        url: url,
+        code: code,
+        name: name,
+        hubUrl: multiServerState.activeProfile?.baseUrl,
+      );
+      await refreshFederationNodes();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
+  @override
+  Future<List<FederationNodeLogEntry>> federationNodeLog(String nodeId) async {
+    try {
+      return await hubApi.federationNodeLog(nodeId);
+    } on ApiException catch (e) {
+      throw StateError(e.message);
+    }
+  }
+
+  @override
+  Future<String?> repairFederationNode(String nodeId) async {
+    try {
+      await hubApi.repairFederationNode(nodeId);
       await refreshFederationNodes();
       return null;
     } on ApiException catch (e) {

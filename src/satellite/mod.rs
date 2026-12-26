@@ -17,6 +17,7 @@ mod clone;
 mod files;
 mod git;
 mod orchestration;
+pub(crate) mod outbound;
 mod runs;
 mod terminal;
 
@@ -89,6 +90,7 @@ pub struct SatelliteState {
     pub node_id: String,
     /// SHA-256 hashes of issued node tokens.
     tokens: RwLock<std::collections::HashSet<String>>,
+    hubs: RwLock<std::collections::HashMap<String, String>>,
     /// Live browser feeds keyed by the hub-minted feed token from each run
     /// request. browser-mcp posts in with the token; the hub's viewer
     /// tunnel subscribes with it.
@@ -126,7 +128,7 @@ const PAIR_ATTEMPTS_CAP: usize = 1024;
 const RUN_BODY_LIMIT: usize = 128 * 1024 * 1024;
 
 /// The identity file: `~/.devinorium/satellite-state.json`.
-fn default_state_file(home_dir: &std::path::Path) -> PathBuf {
+pub(crate) fn default_state_file(home_dir: &std::path::Path) -> PathBuf {
     home_dir.join(".devinorium").join("satellite-state.json")
 }
 
@@ -139,6 +141,8 @@ struct StateFile {
     identity_pkcs8: String,
     #[serde(default)]
     identity_public: String,
+    #[serde(default)]
+    hubs: std::collections::HashMap<String, String>,
 }
 
 impl SatelliteState {
@@ -152,11 +156,16 @@ impl SatelliteState {
             Err(_) => None,
         };
         let saved = saved.filter(|s| !s.node_id.is_empty());
-        let (node_id, tokens) = match &saved {
-            Some(s) => (s.node_id.clone(), s.tokens.iter().cloned().collect()),
+        let (node_id, tokens, hubs) = match &saved {
+            Some(s) => (
+                s.node_id.clone(),
+                s.tokens.iter().cloned().collect(),
+                s.hubs.clone(),
+            ),
             None => (
                 uuid::Uuid::new_v4().to_string(),
                 std::collections::HashSet::new(),
+                std::collections::HashMap::new(),
             ),
         };
         let saved_identity = saved.as_ref().and_then(|s| {
@@ -181,6 +190,7 @@ impl SatelliteState {
             identity_public,
             node_id,
             tokens: RwLock::new(tokens),
+            hubs: RwLock::new(hubs),
             bind_host: cfg.host.clone(),
             bind_port: cfg.port,
             bound_addr: std::sync::OnceLock::new(),
@@ -213,11 +223,13 @@ impl SatelliteState {
             return;
         }
         let tokens: Vec<String> = self.tokens.read().await.iter().cloned().collect();
+        let hubs = self.hubs.read().await.clone();
         let body = serde_json::json!({
             "node_id": self.node_id,
             "tokens": tokens,
             "identity_pkcs8": self.identity_private,
             "identity_public": self.identity_public,
+            "hubs": hubs,
         });
         let tmp = self.state_file.with_extension("json.tmp");
         let mut options = tokio::fs::OpenOptions::new();
@@ -250,6 +262,36 @@ impl SatelliteState {
 
     pub async fn has_token(&self, token: &str) -> bool {
         self.tokens.read().await.contains(&hash_node_token(token))
+    }
+
+    pub async fn remember_hub_link(&self, token: &str, hub_url: &str) {
+        self.hubs
+            .write()
+            .await
+            .insert(hash_node_token(token), hub_url.to_string());
+        self.persist().await;
+    }
+
+    pub async fn forget_hub_link(&self, token_hash: &str) {
+        self.hubs.write().await.remove(token_hash);
+        self.persist().await;
+    }
+
+    pub async fn has_hub_link(&self, token_hash: &str, hub_url: &str) -> bool {
+        self.hubs
+            .read()
+            .await
+            .get(token_hash)
+            .is_some_and(|url| url == hub_url)
+    }
+
+    pub async fn hub_links(&self) -> Vec<(String, String)> {
+        self.hubs
+            .read()
+            .await
+            .iter()
+            .map(|(hash, url)| (hash.clone(), url.clone()))
+            .collect()
     }
 
     pub async fn insert_orchestration_pending(
@@ -292,11 +334,13 @@ impl SatelliteState {
     /// Revoking the final hub makes the machine unpaired again, so print a
     /// fresh pairing code instead of requiring a satellite restart.
     pub async fn revoke_token(&self, token: &str) {
+        let token_hash = hash_node_token(token);
         let unpaired = {
             let mut tokens = self.tokens.write().await;
-            tokens.remove(&hash_node_token(token));
+            tokens.remove(&token_hash);
             tokens.is_empty()
         };
+        self.hubs.write().await.remove(&token_hash);
         self.persist().await;
         if unpaired && self.reissue_pairing_codes().await {
             let pairing = self.pairing.read().await;
@@ -370,6 +414,22 @@ impl SatelliteState {
 
     pub fn orchestration_call_url(&self) -> String {
         self.local_url("/api/node/orchestration/call")
+    }
+
+    pub fn local_tcp_addr(&self) -> std::net::SocketAddr {
+        match self.bound_addr.get() {
+            Some(addr) => {
+                let mut addr = *addr;
+                if addr.ip().is_unspecified() {
+                    addr.set_ip(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+                }
+                addr
+            }
+            None => std::net::SocketAddr::new(
+                std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+                self.bind_port,
+            ),
+        }
     }
 
     fn local_url(&self, path: &str) -> String {
@@ -528,6 +588,20 @@ async fn info(
     })
 }
 
+fn pair_hub_url(req: &PairRequest, ip: IpAddr) -> Option<String> {
+    if let Some(url) = req.hub_url.as_deref() {
+        if let Some(url) = crate::federation::clean_node_base_url(url) {
+            return Some(url);
+        }
+    }
+    let port = req.hub_port?;
+    let host = match ip {
+        IpAddr::V4(ip) => ip.to_string(),
+        IpAddr::V6(ip) => format!("[{ip}]"),
+    };
+    crate::federation::clean_node_base_url(&format!("http://{host}:{port}"))
+}
+
 /// Exchange the printed pairing code for a node token. Failed attempts are
 /// counted per source address and lock out after [`PAIR_MAX_FAILS`].
 async fn pair(
@@ -621,6 +695,14 @@ async fn pair(
     drop(pairing);
 
     let token = state.issue_token().await;
+    if let Some(hub_url) = pair_hub_url(&req, ip) {
+        state.remember_hub_link(&token, &hub_url).await;
+        outbound::spawn_outbound_tunnel(
+            state.clone(),
+            crate::node::hash_node_token(&token),
+            hub_url,
+        );
+    }
     let signature = if req.nonce.is_empty() || req.nonce.len() > 128 {
         String::new()
     } else {
@@ -741,6 +823,7 @@ pub async fn run(cfg: crate::config::Config) -> anyhow::Result<()> {
     state.set_bound_addr(addr);
     spawn_discovery_responder(state.clone());
     spawn_pairing_rotation(state.clone());
+    outbound::spawn_outbound_tunnels(state.clone()).await;
 
     let pairing = state.pairing.read().await;
     let code = pairing.short_code.clone();
@@ -795,6 +878,7 @@ mod tests {
             identity_public: String::new(),
             node_id: "node".into(),
             tokens: RwLock::new(std::collections::HashSet::new()),
+            hubs: RwLock::new(std::collections::HashMap::new()),
             runs: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
             orchestration_pending: Mutex::new(HashMap::new()),
@@ -827,6 +911,8 @@ mod tests {
         Json(PairRequest {
             code: code.into(),
             nonce: String::new(),
+            hub_port: None,
+            hub_url: None,
         })
     }
 

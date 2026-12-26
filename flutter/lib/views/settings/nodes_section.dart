@@ -36,6 +36,58 @@ class _NodesSection extends StatelessWidget {
     }
   }
 
+  Future<void> _repair(
+    BuildContext context,
+    AppState state,
+    FederationNode node,
+  ) async {
+    final error = await state.repairFederationNode(node.id);
+    if (error != null && context.mounted) {
+      state.setGlobalError(error);
+    }
+  }
+
+  Future<void> _showLog(
+    BuildContext context,
+    AppState state,
+    FederationNode node,
+  ) async {
+    List<FederationNodeLogEntry> entries;
+    try {
+      entries = await state.federationNodeLog(node.id);
+    } catch (e) {
+      if (context.mounted) state.setGlobalError('$e');
+      return;
+    }
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(node.name),
+        content: SizedBox(
+          width: 520,
+          child: entries.isEmpty
+              ? Text(l10n(context).machineSharingLogs)
+              : SingleChildScrollView(
+                  child: SelectableText(
+                    entries.reversed
+                        .map((e) => '${e.at}  ${e.message}')
+                        .join('\n'),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(fontFamily: 'monospace'),
+                  ),
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n(context).close),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _openPairDialog(BuildContext context, AppState state) async {
     await showDialog<void>(
       context: context,
@@ -115,6 +167,7 @@ class _NodesSection extends StatelessWidget {
                           child: Text(
                             [
                               node.baseUrl,
+                              if (node.transport.isNotEmpty) node.transport,
                               if (node.version.isNotEmpty) 'v${node.version}',
                               if (!node.online && node.lastSeenAt.isNotEmpty)
                                 _lastSeen(node.lastSeenAt, l),
@@ -127,6 +180,15 @@ class _NodesSection extends StatelessWidget {
                             ),
                           ),
                         ),
+                        if (node.healthDetail.isNotEmpty)
+                          Text(
+                            node.healthDetail,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: node.online
+                                  ? theme.colorScheme.onSurfaceVariant
+                                  : theme.colorScheme.error,
+                            ),
+                          ),
                         if (!node.online)
                           Text(
                             l.nodeOfflineHint,
@@ -143,11 +205,31 @@ class _NodesSection extends StatelessWidget {
                           ),
                       ],
                     ),
-                    trailing: IconButton(
-                      key: Key('node_remove_${node.id}'),
-                      icon: const Icon(Icons.delete_outline),
-                      tooltip: l.removeNode,
-                      onPressed: () => unawaited(_remove(context, state, node)),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          key: Key('node_repair_${node.id}'),
+                          icon: const Icon(Icons.build_outlined),
+                          tooltip: l.machineSharingRepair,
+                          onPressed: () =>
+                              unawaited(_repair(context, state, node)),
+                        ),
+                        IconButton(
+                          key: Key('node_log_${node.id}'),
+                          icon: const Icon(Icons.receipt_long_outlined),
+                          tooltip: l.machineSharingLogs,
+                          onPressed: () =>
+                              unawaited(_showLog(context, state, node)),
+                        ),
+                        IconButton(
+                          key: Key('node_remove_${node.id}'),
+                          icon: const Icon(Icons.delete_outline),
+                          tooltip: l.removeNode,
+                          onPressed: () =>
+                              unawaited(_remove(context, state, node)),
+                        ),
+                      ],
                     ),
                   );
                 },

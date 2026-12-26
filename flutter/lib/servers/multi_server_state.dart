@@ -72,6 +72,8 @@ class MultiServerState extends ChangeNotifier {
   /// Look up a profile by id, or `null`.
   ServerProfile? profileById(String id) => _profiles[id];
 
+  ApiService? apiById(String id) => _apis[id];
+
   /// All configured profiles, active first.
   List<ServerProfile> get profiles {
     final values = _profiles.values.toList();

@@ -94,6 +94,8 @@ async fn make_state() -> (AppState, db::Db) {
             reqwest::Client::new(),
         ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
+        tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
+        machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
         local_webui: devinorium::local_webui::LocalWebuiControl::default(),
     };
     (state, database)
@@ -205,6 +207,15 @@ async fn start_satellite() -> Satellite {
     drop(pairing);
     let app = devinorium::satellite::build_app(state.clone());
     let url = serve(app).await;
+    if let Some(port) = url
+        .rsplit_once(':')
+        .and_then(|(_, port)| port.parse::<u16>().ok())
+    {
+        state.set_bound_addr(std::net::SocketAddr::new(
+            std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+            port,
+        ));
+    }
     Satellite {
         url,
         code,
@@ -376,6 +387,7 @@ async fn satellite_identity_survives_reload() {
     let first = SatelliteState::load(&cfg).await;
     let first_id = first.node_id.clone();
     let token = first.issue_token().await;
+    first.remember_hub_link(&token, "http://hub.test").await;
     drop(first);
 
     #[cfg(unix)]
@@ -392,6 +404,13 @@ async fn satellite_identity_survives_reload() {
     let second = SatelliteState::load(&cfg).await;
     assert_eq!(second.node_id, first_id);
     assert!(second.has_token(&token).await);
+    assert_eq!(
+        second.hub_links().await,
+        vec![(
+            devinorium::node::hash_node_token(&token),
+            "http://hub.test".to_string()
+        )]
+    );
     // The pairing code rotates every boot.
     assert_ne!(second.pairing.read().await.long_code, "");
     assert_ne!(second.pairing.read().await.short_code, "");
@@ -1045,6 +1064,149 @@ async fn satellite_files_delete_removes_dangling_symlink() {
         .unwrap();
     assert_eq!(resp.status(), 400);
     assert!(outside.path().join("victim.txt").exists());
+}
+
+#[tokio::test]
+async fn outbound_tunnel_carries_node_calls_and_revocation() {
+    let sat = start_satellite().await;
+    let (state, db) = make_state().await;
+    let hub_state = state.clone();
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+    let hub_url = serve(app.clone()).await;
+
+    let body = serde_json::json!({
+        "url": sat.url,
+        "code": sat.code,
+        "hub_url": hub_url,
+    });
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/federation/nodes/pair",
+            &cookie,
+            &body.to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let mut connected = false;
+    for _ in 0..50 {
+        if hub_state.tunnels.is_connected(&sat.state.node_id).await {
+            connected = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(connected, "satellite did not open the outbound tunnel");
+
+    let row = db
+        .get_federation_node(&sat.state.node_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let client = devinorium::node_client::NodeClient::for_node_short(&hub_state, &row).unwrap();
+    assert_ne!(client.base_url(), row.base_url);
+    let info = client.info().await.unwrap();
+    assert_eq!(info.node_id, sat.state.node_id);
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/federation/nodes", &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    let node = v["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == sat.state.node_id)
+        .unwrap();
+    assert_eq!(node["transport"], "outbound");
+    assert_eq!(node["health"], "ok");
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "GET",
+            &format!("/api/federation/nodes/{}/log", sat.state.node_id),
+            &cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    assert!(v.as_array().unwrap().iter().any(|entry| {
+        entry["message"]
+            .as_str()
+            .unwrap()
+            .contains("outbound tunnel connected")
+    }));
+
+    hub_state.tunnels.close_connection(&sat.state.node_id).await;
+    let mut reconnected = false;
+    for _ in 0..50 {
+        if hub_state.tunnels.is_connected(&sat.state.node_id).await {
+            reconnected = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(
+        reconnected,
+        "satellite did not reconnect the outbound tunnel"
+    );
+
+    let resp = app
+        .oneshot(authed(
+            "DELETE",
+            &format!("/api/federation/nodes/{}", sat.state.node_id),
+            &cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+    for _ in 0..30 {
+        if !sat.state.has_token(row.token.as_deref().unwrap()).await {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("hub revocation did not reach the satellite");
+}
+
+#[tokio::test]
+async fn machine_sharing_and_node_repair_require_an_existing_node() {
+    let (state, _db) = make_state().await;
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/machine-sharing", &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    assert_eq!(v["running"], false);
+    assert_eq!(v["health"], "off");
+
+    for (method, path) in [
+        ("GET", "/api/federation/nodes/missing/log"),
+        ("POST", "/api/federation/nodes/missing/repair"),
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(authed(method, path, &cookie, ""))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND, "{path}");
+    }
 }
 
 fn urlencoding(s: &str) -> String {

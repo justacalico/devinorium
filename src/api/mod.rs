@@ -12,6 +12,7 @@ pub mod git_connections;
 pub mod link_metadata;
 pub mod local_webui;
 pub mod machine_control;
+pub mod machine_sharing;
 pub mod machines;
 pub mod models;
 pub mod orchestration;

@@ -225,6 +225,12 @@ abstract class AppStateBase extends ChangeNotifier {
   set _plugins(List<PluginInfo> value);
   int get _pluginsSeq;
   set _pluginsSeq(int value);
+  MachineSharingStatus? get _machineSharing;
+  set _machineSharing(MachineSharingStatus? value);
+  MachineSharingStartupStatus get _machineSharingStartup;
+  set _machineSharingStartup(MachineSharingStartupStatus value);
+  bool get _machineSharingBusy;
+  set _machineSharingBusy(bool value);
   List<FederationNode> get _federationNodes;
   set _federationNodes(List<FederationNode> value);
   String get _federationSelfName;
@@ -450,6 +456,14 @@ abstract class AppStateBase extends ChangeNotifier {
   List<McpServerConfig> get mcpServers;
   List<Skill> get skills;
   List<PluginInfo> get plugins;
+  MachineSharingStatus? get machineSharing;
+  MachineSharingStartupStatus get machineSharingStartup;
+  bool get machineSharingAvailable;
+  bool get machineSharingBusy;
+  Future<void> refreshMachineSharing();
+  Future<String?> setMachineSharingEnabled(bool enabled);
+  Future<String?> repairMachineSharing();
+  Future<String?> setMachineSharingStartup(bool enabled);
   List<FederationNode> get federationNodes;
   String get federationSelfName;
   bool get federationSupported;
@@ -462,6 +476,8 @@ abstract class AppStateBase extends ChangeNotifier {
     String? name,
   });
   Future<String?> removeFederationNode(String nodeId);
+  Future<List<FederationNodeLogEntry>> federationNodeLog(String nodeId);
+  Future<String?> repairFederationNode(String nodeId);
   String get selectedModel;
   String get selectedReasoning;
   String get selectedPermission;

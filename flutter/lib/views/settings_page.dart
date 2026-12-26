@@ -48,6 +48,7 @@ part 'settings/local_webui_section.dart';
 part 'settings/servers_section.dart';
 part 'settings/tailscale_section.dart';
 part 'settings/machines_section.dart';
+part 'settings/machine_sharing_section.dart';
 part 'settings/mcp_section.dart';
 part 'settings/plugins_section.dart';
 part 'settings/speech_section.dart';

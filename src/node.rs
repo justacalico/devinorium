@@ -110,6 +110,10 @@ pub struct PairRequest {
     pub code: String,
     #[serde(default)]
     pub nonce: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hub_port: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hub_url: Option<String>,
 }
 
 /// `POST /api/node/pair` response. `token` is the bearer credential the hub

@@ -97,6 +97,8 @@ async fn make_app(allowed_origin: Option<String>) -> (Router, db::Db) {
             reqwest::Client::new(),
         ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
+        tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
+        machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
         local_webui: devinorium::local_webui::LocalWebuiControl::default(),
     };
     (devinorium::build_app(state), database)
@@ -475,6 +477,8 @@ async fn body_size_limit_rejects_oversized() {
             reqwest::Client::new(),
         ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
+        tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
+        machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
         local_webui: devinorium::local_webui::LocalWebuiControl::default(),
     };
     let app = devinorium::build_app(state);

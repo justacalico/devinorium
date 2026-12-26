@@ -113,6 +113,8 @@ async fn make_app_on(dev_mode: bool, host: &str) -> (axum::Router, db::Db) {
             reqwest::Client::new(),
         ),
         browser_feeds: devinorium::browser_feed::Feeds::default(),
+        tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
+        machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
         local_webui: devinorium::local_webui::LocalWebuiControl::default(),
     };
     (devinorium::build_app(state), database)

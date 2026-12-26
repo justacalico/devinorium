@@ -2287,6 +2287,18 @@
       }
     }
   },
+  "machineSharingTitle": "This computer",
+  "@machineSharingTitle": {},
+  "machineSharingHint": "Let this computer run agents for a paired hub. The machine keeps an outbound connection, so the hub does not need inbound access after pairing.",
+  "@machineSharingHint": {},
+  "machineSharingEnable": "Let this computer run agents",
+  "@machineSharingEnable": {},
+  "machineSharingStartup": "Start machine sharing when I sign in",
+  "@machineSharingStartup": {},
+  "machineSharingRepair": "Repair",
+  "@machineSharingRepair": {},
+  "machineSharingLogs": "Sharing logs",
+  "@machineSharingLogs": {},
   "setPassword": "Set password",
   "@setPassword": {},
   "apply": "Apply",

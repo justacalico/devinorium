@@ -65,6 +65,7 @@ part 'app_state/dialog_store.dart';
 part 'app_state/settings_store.dart';
 part 'app_state/tailscale_store.dart';
 part 'app_state/machines_store.dart';
+part 'app_state/machine_sharing_store.dart';
 part 'app_state/mcp_store.dart';
 part 'app_state/plugins_store.dart';
 part 'app_state/node_store.dart';
@@ -126,6 +127,7 @@ class AppState extends AppStateBase
         SettingsStore,
         TailscaleStore,
         MachinesStore,
+        MachineSharingStore,
         McpStore,
         PluginsStore,
         NodeStore,

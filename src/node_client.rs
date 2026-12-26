@@ -117,11 +117,15 @@ impl NodeClient {
     /// minute ceiling). Returns `None` when the row has no token
     /// (pre-pairing rows cannot exist in this model, so this is defensive).
     /// Runs and other long-lived streams use [`for_node_stream`].
-    pub fn for_node(_state: &crate::AppState, node: &FederationNodeRow) -> Option<Self> {
+    pub fn for_node(state: &crate::AppState, node: &FederationNodeRow) -> Option<Self> {
         let token = node.token.as_deref().filter(|t| !t.is_empty())?;
+        let base_url = state
+            .tunnels
+            .proxy_base_url_blocking(&node.id)
+            .unwrap_or_else(|| node.base_url.clone());
         Some(Self::new(
             crate::federation::bounded_http_client(),
-            &node.base_url,
+            &base_url,
             token,
         ))
     }
@@ -130,15 +134,23 @@ impl NodeClient {
     /// for the life of a turn and must never hit a total timeout.
     pub fn for_node_stream(state: &crate::AppState, node: &FederationNodeRow) -> Option<Self> {
         let token = node.token.as_deref().filter(|t| !t.is_empty())?;
-        Some(Self::new(state.http_client.clone(), &node.base_url, token))
+        let base_url = state
+            .tunnels
+            .proxy_base_url_blocking(&node.id)
+            .unwrap_or_else(|| node.base_url.clone());
+        Some(Self::new(state.http_client.clone(), &base_url, token))
     }
 
     /// Same but on the short-timeout client for lightweight calls.
-    pub fn for_node_short(_state: &crate::AppState, node: &FederationNodeRow) -> Option<Self> {
+    pub fn for_node_short(state: &crate::AppState, node: &FederationNodeRow) -> Option<Self> {
         let token = node.token.as_deref().filter(|t| !t.is_empty())?;
+        let base_url = state
+            .tunnels
+            .proxy_base_url_blocking(&node.id)
+            .unwrap_or_else(|| node.base_url.clone());
         Some(Self::new(
             crate::federation::short_http_client(),
-            &node.base_url,
+            &base_url,
             token,
         ))
     }
@@ -207,6 +219,8 @@ impl NodeClient {
         base_url: &str,
         code: &str,
         nonce: &str,
+        hub_port: Option<u16>,
+        hub_url: Option<&str>,
     ) -> Result<PairResponse, NodeCallError> {
         let url = format!("{}/api/node/pair", base_url.trim_end_matches('/'));
         let resp = client
@@ -214,6 +228,8 @@ impl NodeClient {
             .json(&PairRequest {
                 code: code.to_string(),
                 nonce: nonce.to_string(),
+                hub_port,
+                hub_url: hub_url.map(str::to_string),
             })
             .send()
             .await

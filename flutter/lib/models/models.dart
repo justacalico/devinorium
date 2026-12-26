@@ -10,6 +10,7 @@ export 'json_utils.dart';
 export 'link_metadata.dart';
 export 'local_webui.dart';
 export 'machine.dart';
+export 'machine_sharing.dart';
 export 'mcp_server.dart';
 export 'mcpb.dart';
 export 'plugin.dart';

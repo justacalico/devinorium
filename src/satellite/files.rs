@@ -628,6 +628,7 @@ mod tests {
             identity_public: String::new(),
             node_id: "node".into(),
             tokens: RwLock::new(HashSet::new()),
+            hubs: RwLock::new(HashMap::new()),
             runs: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
             git: Arc::new(crate::git::GitService::new()),

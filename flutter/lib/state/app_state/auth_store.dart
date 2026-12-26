@@ -503,6 +503,7 @@ mixin AuthStore on AppStateBase {
       loadMcpServers(),
       loadPlugins(),
       refreshFederationNodes(),
+      refreshMachineSharing(),
     ];
     if (isOwner) {
       futures.add(loadGitConnections());

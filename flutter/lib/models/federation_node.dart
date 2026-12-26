@@ -11,6 +11,10 @@ class FederationNode {
   final bool online;
   final bool compatible;
   final String lastSeenAt;
+  final String transport;
+  final String health;
+  final String healthDetail;
+  final String repairAction;
 
   FederationNode({
     required this.id,
@@ -20,6 +24,10 @@ class FederationNode {
     this.online = false,
     this.compatible = true,
     this.lastSeenAt = '',
+    this.transport = '',
+    this.health = '',
+    this.healthDetail = '',
+    this.repairAction = '',
   });
 
   factory FederationNode.fromJson(Map<String, dynamic> j) => FederationNode(
@@ -30,6 +38,10 @@ class FederationNode {
     online: j['online'] as bool? ?? false,
     compatible: j['compatible'] as bool? ?? true,
     lastSeenAt: j['last_seen_at'] as String? ?? '',
+    transport: j['transport'] as String? ?? '',
+    health: j['health'] as String? ?? '',
+    healthDetail: j['health_detail'] as String? ?? '',
+    repairAction: j['repair_action'] as String? ?? '',
   );
 
   @override
@@ -42,11 +54,26 @@ class FederationNode {
           version == other.version &&
           online == other.online &&
           compatible == other.compatible &&
-          lastSeenAt == other.lastSeenAt);
+          lastSeenAt == other.lastSeenAt &&
+          transport == other.transport &&
+          health == other.health &&
+          healthDetail == other.healthDetail &&
+          repairAction == other.repairAction);
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, baseUrl, version, online, compatible, lastSeenAt);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    baseUrl,
+    version,
+    online,
+    compatible,
+    lastSeenAt,
+    transport,
+    health,
+    healthDetail,
+    repairAction,
+  );
 }
 
 /// Response of `GET /api/federation/nodes`: the hub itself plus the
@@ -77,6 +104,19 @@ class FederationNodesResponse {
       ],
     );
   }
+}
+
+class FederationNodeLogEntry {
+  final String at;
+  final String message;
+
+  const FederationNodeLogEntry({this.at = '', this.message = ''});
+
+  factory FederationNodeLogEntry.fromJson(Map<String, dynamic> j) =>
+      FederationNodeLogEntry(
+        at: j['at'] as String? ?? '',
+        message: j['message'] as String? ?? '',
+      );
 }
 
 /// A machine found by the hub's active LAN scan. Discovery only exposes
