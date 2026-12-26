@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.140.0 - 2026-12-26
+#### Features
+- 调整侧栏状态筛选和分区 - (319a737) - HttpAnimations
+#### Bug Fixes
+- 修复委托结果投递竞态 - (99eb6ba) - HttpAnimations
+
+- - -
+
 ## v0.139.0 - 2026-12-25
 #### Features
 - 显示委派线程标识 - (ea8ffd0) - HttpAnimations
