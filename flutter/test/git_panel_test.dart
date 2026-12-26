@@ -1473,6 +1473,7 @@ void main() {
       await tester.pumpWidget(_buildWithState(state));
       await tester.pumpAndSettle();
 
+      expect(find.text('CHANGES'), findsOneWidget);
       expect(find.text('feat/x'), findsOneWidget);
       expect(find.text('STAGED CHANGES (1)'), findsOneWidget);
       expect(find.text('CHANGES (2)'), findsOneWidget);
@@ -1724,7 +1725,7 @@ void main() {
       expect(find.text('Not a git repository'), findsNothing);
       expect(
         find.text(
-          'This server is too old for the Git panel. '
+          'This server is too old for the Changes panel. '
           'Update the backend and restart the app.',
         ),
         findsOneWidget,
@@ -2049,7 +2050,7 @@ void main() {
       await tester.pumpWidget(_buildReview(state));
       await _pumpRemote(tester, state);
 
-      expect(find.text('REVIEW'), findsOneWidget);
+      expect(find.text('GIT'), findsOneWidget);
       expect(find.text('MERGE REQUESTS (2)'), findsOneWidget);
       expect(find.text('!12'), findsOneWidget);
       expect(find.text('Add feature'), findsOneWidget);

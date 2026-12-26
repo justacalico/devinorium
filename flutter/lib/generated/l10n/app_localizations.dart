@@ -2126,6 +2126,12 @@ abstract class AppLocalizations {
   /// **'Not a git repository'**
   String get notGitRepo;
 
+  /// No description provided for @changesUnsupportedBackend.
+  ///
+  /// In en, this message translates to:
+  /// **'This server is too old for the Changes panel. Update the backend and restart the app.'**
+  String get changesUnsupportedBackend;
+
   /// No description provided for @gitUnsupportedBackend.
   ///
   /// In en, this message translates to:
@@ -2215,12 +2221,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No open issues'**
   String get noIssues;
-
-  /// No description provided for @review.
-  ///
-  /// In en, this message translates to:
-  /// **'Review'**
-  String get review;
 
   /// No description provided for @reviewNoRemote.
   ///

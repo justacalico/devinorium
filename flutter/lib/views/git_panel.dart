@@ -126,7 +126,7 @@ class _GitPanelState extends State<GitPanel> {
                 children: [
                   Expanded(
                     child: Text(
-                      l.git.toUpperCase(),
+                      l.changes.toUpperCase(),
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: theme.colorScheme.onSurfaceVariant,
@@ -199,7 +199,7 @@ class _GitPanelState extends State<GitPanel> {
       return _Placeholder(text: l.selectOrCreateThread);
     }
     if (model.unsupported) {
-      return _Placeholder(text: l.gitUnsupportedBackend);
+      return _Placeholder(text: l.changesUnsupportedBackend);
     }
     if (model.changes == null) {
       if (model.loading) {

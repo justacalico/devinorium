@@ -1181,6 +1181,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notGitRepo => 'Not a git repository';
 
   @override
+  String get changesUnsupportedBackend =>
+      'This server is too old for the Changes panel. Update the backend and restart the app.';
+
+  @override
   String get gitUnsupportedBackend =>
       'This server is too old for the Git panel. Update the backend and restart the app.';
 
@@ -1232,9 +1236,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noIssues => 'No open issues';
-
-  @override
-  String get review => 'Review';
 
   @override
   String get reviewNoRemote => 'This repository has no GitHub or GitLab remote';

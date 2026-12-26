@@ -1125,6 +1125,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notGitRepo => '不是 git 仓库';
 
   @override
+  String get changesUnsupportedBackend => '当前服务器版本过旧，不支持更改面板。请更新后端并重启应用。';
+
+  @override
   String get gitUnsupportedBackend => '当前服务器版本过旧，不支持 Git 面板。请更新后端并重启应用。';
 
   @override
@@ -1174,9 +1177,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noIssues => '没有打开的议题';
-
-  @override
-  String get review => '审查';
 
   @override
   String get reviewNoRemote => '此仓库没有 GitHub 或 GitLab 远程';
