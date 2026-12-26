@@ -49,7 +49,7 @@ pub(crate) async fn start_send(
     state: &AppState,
     user: crate::db::UserRow,
     id: String,
-    mut input: SendInput,
+    input: SendInput,
 ) -> Result<std::sync::Arc<crate::thread_runner::RunState>, Box<Response>> {
     let mut thread = match state.db.get_thread(&id, user.id).await {
         Ok(Some(t)) => t,
@@ -70,38 +70,7 @@ pub(crate) async fn start_send(
                 .into_response(),
         ));
     }
-    let env_mode_downgraded = match ensure_thread_worktree(state, &user, &mut thread).await {
-        Ok(v) => v,
-        Err(e) => {
-            return Err(Box::new(
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(ApiError::new(format!("worktree setup failed: {e}"))),
-                )
-                    .into_response(),
-            ));
-        }
-    };
-    resolve_context_refs(state, &user, &thread, &mut input).await;
-    resolve_thread_refs(state, user.id, &thread, &mut input).await;
-    resolve_git_refs(state, &user, &thread, &mut input).await;
-    resolve_machine_refs(state, &user, &mut input).await?;
-    if input.prompt.trim().is_empty()
-        && input.context_refs.is_empty()
-        && input.thread_refs.is_empty()
-        && input.git_refs.is_empty()
-        && input.machine_refs.is_empty()
-    {
-        return Err(Box::new(
-            (
-                StatusCode::BAD_REQUEST,
-                Json(ApiError::new("prompt is required")),
-            )
-                .into_response(),
-        ));
-    }
-
-    let user_msg = match persist_user_message(state, &thread, &input).await {
+    let mut user_msg = match persist_user_message(state, &thread, &input).await {
         Ok(m) => m,
         Err(e) => {
             if e.downcast_ref::<DuplicateClientMessageId>().is_some() {
@@ -117,6 +86,18 @@ pub(crate) async fn start_send(
         }
     };
     let user_msg_id = user_msg.id;
+
+    let prepared = prepare_send(state, &user, &mut thread, input, &mut user_msg).await;
+    let (input, env_mode_downgraded) = match prepared {
+        Ok(prepared) => prepared,
+        Err(resp) => {
+            if let Err(e) = state.db.delete_message(user_msg_id).await {
+                tracing::error!(error = %e, "failed to roll back unsent user message");
+                return Err(Box::new(map_err_internal(e).into_response()));
+            }
+            return Err(resp);
+        }
+    };
 
     match state
         .thread_runner
@@ -155,6 +136,56 @@ pub(crate) async fn start_send(
     }
 }
 
+async fn prepare_send(
+    state: &AppState,
+    user: &crate::db::UserRow,
+    thread: &mut ThreadRow,
+    mut input: SendInput,
+    user_msg: &mut crate::db::MessageRow,
+) -> Result<(SendInput, bool), Box<Response>> {
+    let env_mode_downgraded = match ensure_thread_worktree(state, user, thread).await {
+        Ok(v) => v,
+        Err(e) => {
+            return Err(Box::new(
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ApiError::new(format!("worktree setup failed: {e}"))),
+                )
+                    .into_response(),
+            ));
+        }
+    };
+    resolve_context_refs(state, user, thread, &mut input).await;
+    resolve_thread_refs(state, user.id, thread, &mut input).await;
+    resolve_git_refs(state, user, thread, &mut input).await;
+    resolve_machine_refs(state, user, &mut input).await?;
+    if input.prompt.trim().is_empty()
+        && input.context_refs.is_empty()
+        && input.thread_refs.is_empty()
+        && input.git_refs.is_empty()
+        && input.machine_refs.is_empty()
+    {
+        return Err(Box::new(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(ApiError::new("prompt is required")),
+            )
+                .into_response(),
+        ));
+    }
+
+    let attachments = serde_json::to_string(&input.att_meta).unwrap_or_else(|_| "[]".into());
+    if attachments != user_msg.attachments {
+        state
+            .db
+            .update_message_attachments(user_msg.id, &attachments)
+            .await
+            .map_err(|e| Box::new(map_err_internal(e).into_response()))?;
+        user_msg.attachments = attachments;
+    }
+    Ok((input, env_mode_downgraded))
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct SendInput {
     pub prompt: String,
@@ -164,13 +195,13 @@ pub(crate) struct SendInput {
     pub client_message_id: Option<String>,
     /// Raw context paths sent by the client (files panel drag & drop).
     pub context_paths: Vec<ContextPathIn>,
-    /// Context paths resolved against the project root; filled in by
-    /// `context_refs::resolve_context_refs` before the message is persisted.
+    /// Context paths resolved against the project root; filled in while the
+    /// already-persisted message is prepared for the provider.
     pub context_refs: Vec<ContextRef>,
     /// Raw thread ids sent by the client (sidebar drag & drop).
     pub referenced_thread_ids: Vec<String>,
-    /// Referenced threads with their recent history; filled in by
-    /// `thread_refs::resolve_thread_refs` before the message is persisted.
+    /// Referenced threads with their recent history; filled in while the
+    /// already-persisted message is prepared for the provider.
     pub thread_refs: Vec<ThreadRef>,
     /// Raw git host references sent by the client (review panel drag & drop).
     pub git_ref_inputs: Vec<GitRefIn>,
@@ -178,8 +209,8 @@ pub(crate) struct SendInput {
     pub git_refs: Vec<GitRefIn>,
     /// Raw machine ids sent by the client (`@` picks in the composer).
     pub machine_ids: Vec<i64>,
-    /// Referenced machines; filled in by
-    /// `machine_refs::resolve_machine_refs` before the message is persisted.
+    /// Referenced machines; filled in while the
+    /// already-persisted message is prepared for the provider.
     pub machine_refs: Vec<crate::db::machines::MachineRow>,
     /// Machine-control token minted in `run_thread` when `machine_refs`
     /// is non-empty. The prompt block points agents at it.

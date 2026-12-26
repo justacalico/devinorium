@@ -118,6 +118,20 @@ impl super::Db {
         }
     }
 
+    pub async fn update_message_attachments(
+        &self,
+        id: i64,
+        attachments: &str,
+    ) -> anyhow::Result<()> {
+        sqlx::query("UPDATE messages SET attachments = ? WHERE id = ?")
+            .bind(attachments)
+            .bind(id)
+            .execute(self.pool())
+            .await
+            .map_err(Into::into)
+            .map(|_| ())
+    }
+
     pub async fn delete_message(&self, id: i64) -> anyhow::Result<()> {
         sqlx::query("DELETE FROM messages WHERE id = ?")
             .bind(id)
