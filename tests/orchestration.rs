@@ -721,6 +721,107 @@ async fn completed_delegation_is_redelivered_when_delivery_was_missed() {
     assert!(task.result_message_id.is_some());
 }
 
+#[tokio::test]
+async fn task_status_redelivers_a_missed_delegation_result() {
+    let (state, database) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let (owner, _, parent, token) = seed_parent(&state, "smart", "code").await;
+
+    let (status, delegated) = orchestrate(
+        &app,
+        &token,
+        "devinorium_delegate_task",
+        serde_json::json!({
+            "objective": "heal on read",
+            "mode": "wait",
+            "timeout_ms": 2000,
+            "idempotency_key": "delegate-heal-on-read"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{delegated}");
+    let task_id = delegated["task"]["id"].as_str().unwrap().to_string();
+
+    sqlx::query(
+        "UPDATE orchestration_tasks SET result_delivery_state = 'pending', result_message_id = NULL WHERE id = ?",
+    )
+    .bind(&task_id)
+    .execute(database.pool())
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM messages WHERE thread_id = ? AND role = 'system'")
+        .bind(&parent.id)
+        .execute(database.pool())
+        .await
+        .unwrap();
+
+    let (status, task) = orchestrate(
+        &app,
+        &token,
+        "devinorium_task_status",
+        serde_json::json!({"task_id": task_id}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    assert_eq!(task["result_delivery_state"], "delivered");
+    assert!(task["result_message_id"].is_number());
+
+    let row = database
+        .orchestration_task(&task_id, owner.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.result_delivery_state, "delivered");
+    assert!(row.result_message_id.is_some());
+    let delivered: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM messages WHERE thread_id = ? AND role = 'system' AND content LIKE '%Delegated task completed%')",
+    )
+    .bind(&parent.id)
+    .fetch_one(database.pool())
+    .await
+    .unwrap();
+    assert!(delivered);
+}
+
+#[tokio::test]
+async fn delivered_state_does_not_regress_when_status_is_written() {
+    let (state, database) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let (owner, _, _, token) = seed_parent(&state, "smart", "code").await;
+
+    let (status, delegated) = orchestrate(
+        &app,
+        &token,
+        "devinorium_delegate_task",
+        serde_json::json!({
+            "objective": "stay delivered",
+            "mode": "wait",
+            "timeout_ms": 2000,
+            "idempotency_key": "delegate-no-regress"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{delegated}");
+    let task_id = delegated["task"]["id"].as_str().unwrap().to_string();
+    let row = database
+        .orchestration_task(&task_id, owner.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.result_delivery_state, "delivered");
+
+    database
+        .update_orchestration_task(&task_id, "completed", Some("available"), None)
+        .await
+        .unwrap();
+    let row = database
+        .orchestration_task(&task_id, owner.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.result_delivery_state, "delivered");
+}
+
 fn multipart(uri: String, cookie: &str, fields: &[(&str, &str)]) -> Request<Body> {
     let boundary = "----orchestrationboundary";
     let mut body = String::new();

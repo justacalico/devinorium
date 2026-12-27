@@ -332,7 +332,10 @@ impl Db {
     ) -> anyhow::Result<()> {
         sqlx::query(
             "UPDATE orchestration_tasks
-             SET status = ?, result_delivery_state = COALESCE(?, result_delivery_state),
+             SET status = ?, result_delivery_state = CASE
+                     WHEN result_delivery_state = 'delivered' THEN 'delivered'
+                     ELSE COALESCE(?, result_delivery_state)
+                 END,
                  result_message_id = COALESCE(?, result_message_id),
                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
              WHERE id = ?",

@@ -400,6 +400,35 @@ pub async fn task_json(ctx: &OrchestrationContext, row: OrchestrationTaskRow) ->
     } else {
         &status
     };
+    let mut row = row;
+    if stored_status != "running"
+        && row.relationship_type == "delegation"
+        && row.result_message_id.is_none()
+    {
+        let terminal = latest.iter().rev().find(|message| {
+            matches!(message.role.as_str(), "assistant" | "error")
+                || (message.role == "system" && message.content.trim() == "stopped by user")
+        });
+        if let Some(terminal) = terminal {
+            let delivery_status = if terminal.role == "assistant" {
+                "completed"
+            } else if terminal.role == "system" {
+                "stopped"
+            } else {
+                "failed"
+            };
+            crate::orchestration::delivery::deliver_delegation_result(
+                &ctx.state,
+                &thread,
+                delivery_status,
+                &terminal.content,
+            )
+            .await;
+            if let Ok(Some(fresh)) = ctx.state.db.orchestration_task(&row.id, ctx.user.id).await {
+                row = fresh;
+            }
+        }
+    }
     let mut delivery_state = row.result_delivery_state.clone();
     if stored_status != "running" && delivery_state == "pending" {
         delivery_state = "available".into();
