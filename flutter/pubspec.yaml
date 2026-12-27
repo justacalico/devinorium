@@ -68,11 +68,11 @@ flutter_launcher_icons:
   android: true
   ios: true
   remove_alpha_ios: true
-  background_color_ios: "#0F172A"
+  background_color_ios: "#022C2B"
   web:
     generate: true
     background_color: "#0F172A"
-    theme_color: "#22D3EE"
+    theme_color: "#0A0A0A"
   windows:
     generate: true
     icon_size: 256
