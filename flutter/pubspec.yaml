@@ -1,7 +1,7 @@
 name: devinorium_frontend
 description: "Devinorium — Flutter web frontend."
 publish_to: "none"
-version: 0.143.1+199
+version: 0.144.0+200
 
 environment:
   sdk: ^3.12.2

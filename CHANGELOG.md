@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.144.0 - 2026-12-27
+#### Features
+- 更换应用图标为 Terra 水晶 - (7716dcd) - HttpAnimations
+
+- - -
+
 ## v0.143.1 - 2026-12-27
 #### Bug Fixes
 - 将独立服务器命令改为 devinorium-server - (858b570) - HttpAnimations
