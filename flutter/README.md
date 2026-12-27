@@ -1,17 +1,35 @@
-# devinorium_frontend
+# Devinorium frontend
 
-A new Flutter project.
+Flutter client for Devinorium. It builds the web UI embedded in the server and the desktop and mobile apps.
 
-## Getting Started
+## Run against a local backend
 
-This project is a starting point for a Flutter application.
+From the repository root, build the web bundle and backend once:
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+./scripts/build-flutter.sh
+cargo build --release
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Then run Flutter with the server binary path:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```sh
+cd flutter
+flutter run --dart-define=DEVINORIUM_SERVER_BINARY="$PWD/../target/release/devinorium"
+```
+
+You can also connect the app to an existing Devinorium server from the server picker or Settings.
+
+## Useful commands
+
+```sh
+flutter pub get
+flutter analyze
+flutter test
+```
+
+Build the web bundle embedded by the Rust server from the repository root:
+
+```sh
+./scripts/build-flutter.sh
+```
