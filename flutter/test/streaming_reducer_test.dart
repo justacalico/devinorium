@@ -619,6 +619,37 @@ void main() {
       expect(res.snapshot.lastSeq, 1);
     });
 
+    test('applies worktree cleanup state fields', () {
+      final detail = ThreadDetail(
+        thread: Thread(
+          id: 't1',
+          title: 'Old',
+          projectId: 1,
+          model: 'm1',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+          worktreePath: '/repo/wt',
+          worktreeCleanupWarning: 'dirty',
+        ),
+        messages: [],
+      );
+      final res = reduceStreamingEvent(
+        detail: detail,
+        snapshot: StreamingSnapshot.empty,
+        event: SseEvent(
+          'thread_update',
+          '{"worktree_state":"deleted",'
+              '"worktree_deleted_at":"2026-01-01T00:00:00Z",'
+              '"worktree_cleanup_warning":null}',
+          id: '1',
+        ),
+      );
+      expect(res.detail!.thread.worktreeState, 'deleted');
+      expect(res.detail!.thread.worktreeDeletedAt, '2026-01-01T00:00:00Z');
+      expect(res.detail!.thread.worktreeCleanupWarning, isNull);
+    });
+
     test('clears worktree fields when sent as null', () {
       final detail = ThreadDetail(
         thread: Thread(

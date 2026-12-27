@@ -16,13 +16,14 @@ use crate::AppState;
 
 /// The git backend for a thread's project plus the node client when the
 /// project lives on a satellite.
-struct Target {
-    git: GitBackend,
-    node: Option<NodeClient>,
+pub(crate) struct Target {
+    pub(crate) git: GitBackend,
+    pub(crate) node: Option<NodeClient>,
+    pub(crate) node_id: Option<String>,
 }
 
 impl Target {
-    fn is_remote(&self) -> bool {
+    pub(crate) fn is_remote(&self) -> bool {
         self.node.is_some()
     }
 }
@@ -39,16 +40,18 @@ async fn target_for_execution(
             Ok(Target {
                 git: GitBackend::Remote(RemoteGit::new(client.clone())),
                 node: Some(client),
+                node_id: Some(node.id.clone()),
             })
         }
         None => Ok(Target {
             git: GitBackend::Local(state.git.clone()),
             node: None,
+            node_id: None,
         }),
     }
 }
 
-async fn target_for_thread_execution(
+pub(crate) async fn target_for_thread_execution(
     state: &AppState,
     user_id: i64,
     thread: &ThreadRow,
@@ -71,11 +74,13 @@ async fn target_for(state: &AppState, project: &ProjectRow) -> anyhow::Result<Ta
             Ok(Target {
                 git: GitBackend::Remote(RemoteGit::new(client.clone())),
                 node: Some(client),
+                node_id: Some(node.id.clone()),
             })
         }
         Ok(None) => Ok(Target {
             git: GitBackend::Local(state.git.clone()),
             node: None,
+            node_id: None,
         }),
         Err(e) => Err(e),
     }
@@ -83,7 +88,10 @@ async fn target_for(state: &AppState, project: &ProjectRow) -> anyhow::Result<Ta
 
 /// Stat a path wherever it lives. Returns `(exists, is_dir, is_symlink,
 /// canonical, mtime_secs)`.
-async fn fs_stat(target: &Target, path: &Path) -> (bool, bool, bool, Option<PathBuf>, Option<i64>) {
+pub(crate) async fn fs_stat(
+    target: &Target,
+    path: &Path,
+) -> (bool, bool, bool, Option<PathBuf>, Option<i64>) {
     match &target.node {
         Some(client) => {
             let raw = path.to_string_lossy().to_string();
@@ -126,7 +134,7 @@ async fn fs_stat(target: &Target, path: &Path) -> (bool, bool, bool, Option<Path
 }
 
 /// Canonicalize a path on its host filesystem, falling back to the input.
-async fn fs_canonicalize(target: &Target, path: &Path) -> PathBuf {
+pub(crate) async fn fs_canonicalize(target: &Target, path: &Path) -> PathBuf {
     fs_stat(target, path)
         .await
         .3
@@ -134,7 +142,7 @@ async fn fs_canonicalize(target: &Target, path: &Path) -> PathBuf {
 }
 
 /// Whether the path is a real (non-symlink) directory on its host.
-async fn fs_is_real_dir(target: &Target, path: &Path) -> bool {
+pub(crate) async fn fs_is_real_dir(target: &Target, path: &Path) -> bool {
     let (exists, is_dir, is_symlink, _, _) = fs_stat(target, path).await;
     exists && is_dir && !is_symlink
 }
@@ -145,20 +153,31 @@ async fn fs_is_symlink(target: &Target, path: &Path) -> bool {
 }
 
 /// Recursive directory removal on whichever host holds the path.
-async fn fs_remove_dir(target: &Target, path: &Path) {
+pub(crate) async fn fs_remove_dir(target: &Target, path: &Path) -> bool {
     match &target.node {
         Some(client) => {
-            let _ = client.fs_delete(None, &path.to_string_lossy()).await;
+            let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+                return false;
+            };
+            let root = parent.to_string_lossy().to_string();
+            let leaf = name.to_string_lossy().to_string();
+            client.fs_delete(Some(&root), &leaf).await.is_ok()
         }
-        None => {
-            let _ = tokio::fs::remove_dir_all(path).await;
-        }
+        None => tokio::fs::remove_dir_all(path).await.is_ok(),
     }
 }
 
 /// The directory managed worktrees are created under: the configured
 /// worktree root locally, the repo's parent directory on a satellite.
-async fn worktree_root(
+pub(crate) fn worktree_repo_lock_key(target: &Target, repo_path: &Path) -> String {
+    format!(
+        "repo:{}:{}",
+        target.node_id.as_deref().unwrap_or("local"),
+        repo_path.to_string_lossy()
+    )
+}
+
+pub(crate) async fn worktree_root(
     target: &Target,
     state: &AppState,
     user_id: i64,
@@ -218,14 +237,9 @@ pub(crate) async fn ensure_thread_worktree(
         return Ok(false);
     }
     persist_env_mode(state, user, thread, "worktree").await;
-    if let Some(path) = &thread.worktree_path {
-        if !path.is_empty() {
-            return Ok(false);
-        }
-    }
-
-    // Serialize per-thread so concurrent first sends race on the same worktree
-    // rather than creating duplicates.
+    // Cleanup takes this same lock before removing a checkout. Even the fast
+    // path must pass through it, or a send can slip between the janitor's
+    // inspection and removal.
     let lock = state.git.worktree_creation_lock(&thread.id).await;
     let _guard = lock.lock().await;
 
@@ -234,12 +248,6 @@ pub(crate) async fn ensure_thread_worktree(
         if fresh.env_mode != "worktree" {
             *thread = fresh;
             return Ok(thread.env_mode == "local");
-        }
-        if let Some(path) = &fresh.worktree_path {
-            if !path.is_empty() {
-                *thread = fresh;
-                return Ok(false);
-            }
         }
         *thread = fresh;
         persist_env_mode(state, user, thread, "worktree").await;
@@ -258,6 +266,23 @@ pub(crate) async fn ensure_thread_worktree(
     };
     let (target, project_path) =
         target_for_thread_execution(state, user.id, thread, &project).await?;
+
+    if let Some(recorded) = thread
+        .worktree_path
+        .as_deref()
+        .filter(|path| !path.is_empty())
+    {
+        let (exists, is_dir, is_symlink, _, _) = fs_stat(&target, Path::new(recorded)).await;
+        if exists && is_dir && !is_symlink && thread.worktree_state != "deleted" {
+            return Ok(false);
+        }
+        if exists && thread.worktree_state != "deleted" {
+            anyhow::bail!("worktree path is not a real directory");
+        }
+        if !exists {
+            let _ = target.git.prune_worktrees(&project_path).await;
+        }
+    }
 
     let status = match target.git.repo_status(&project_path, true).await {
         Ok(s) if s.is_repo => s,
@@ -302,17 +327,58 @@ pub(crate) async fn ensure_thread_worktree(
         anyhow::bail!("managed worktree root is a symlink");
     }
 
+    let repo_key = worktree_repo_lock_key(&target, &status.toplevel);
+    let repo_lock = state.git.worktree_creation_lock(&repo_key).await;
+    let _repo_guard = repo_lock.lock().await;
+
+    let restore_branch = match thread.branch.as_deref() {
+        Some(branch) if wt::is_temporary_worktree_branch(branch) => {
+            if target.git.ref_exists(&status.toplevel, branch).await? {
+                Some((branch.to_string(), false, branch.to_string()))
+            } else if let Some(remote) = target
+                .git
+                .remote_branch_ref(&status.toplevel, branch)
+                .await?
+            {
+                Some((branch.to_string(), true, remote))
+            } else {
+                Some((branch.to_string(), true, base.clone()))
+            }
+        }
+        _ => None,
+    };
+
     let mut attempts = 0;
     let worktree = loop {
-        let branch = wt::temporary_worktree_branch_name();
-        let worktree_path = wt::managed_worktree_path(&status.toplevel, &branch, &worktree_root);
+        let (branch, new_branch, start_point) = match &restore_branch {
+            Some((branch, new_branch, start_point)) => {
+                (branch.clone(), *new_branch, start_point.clone())
+            }
+            _ => {
+                let branch = wt::temporary_worktree_branch_name();
+                (branch, true, base.clone())
+            }
+        };
+        let mut worktree_path =
+            wt::managed_worktree_path(&status.toplevel, &branch, &worktree_root);
+        if attempts > 0 {
+            worktree_path = wt::managed_worktrees_root(&status.toplevel, &worktree_root).join(
+                format!("{}-{attempts}", wt::sanitize_branch_for_path(&branch)),
+            );
+        }
 
         match target
             .git
-            .create_worktree_at(&status.toplevel, &branch, &base, &worktree_path, true)
+            .create_worktree_at(
+                &status.toplevel,
+                &branch,
+                &start_point,
+                &worktree_path,
+                new_branch,
+            )
             .await
         {
-            Ok(w) => break (branch, w),
+            Ok(w) => break (branch, w, new_branch),
             Err(GitError::Other(msg)) if msg.contains("already exists") && attempts < 5 => {
                 attempts += 1;
                 continue;
@@ -322,6 +388,7 @@ pub(crate) async fn ensure_thread_worktree(
     };
 
     let branch = worktree.0;
+    let created_branch = worktree.2;
     let worktree_path = worktree.1.path.to_string_lossy().to_string();
 
     match state
@@ -337,7 +404,9 @@ pub(crate) async fn ensure_thread_worktree(
                 .remove_worktree(&status.toplevel, &worktree.1.path)
                 .await;
             let _ = target.git.prune_worktrees(&status.toplevel).await;
-            let _ = target.git.delete_branch(&status.toplevel, &branch).await;
+            if created_branch {
+                let _ = target.git.delete_branch(&status.toplevel, &branch).await;
+            }
             anyhow::bail!("thread was deleted");
         }
         Ok(_) => {}
@@ -349,7 +418,9 @@ pub(crate) async fn ensure_thread_worktree(
                 .remove_worktree(&status.toplevel, &worktree.1.path)
                 .await;
             let _ = target.git.prune_worktrees(&status.toplevel).await;
-            let _ = target.git.delete_branch(&status.toplevel, &branch).await;
+            if created_branch {
+                let _ = target.git.delete_branch(&status.toplevel, &branch).await;
+            }
             return Err(e);
         }
     }
@@ -359,6 +430,10 @@ pub(crate) async fn ensure_thread_worktree(
 
     thread.branch = Some(branch);
     thread.worktree_path = Some(worktree_path);
+    thread.worktree_state = "active".into();
+    thread.worktree_deleted_at = None;
+    thread.worktree_merged_at = None;
+    thread.worktree_cleanup_warning = None;
     Ok(false)
 }
 
@@ -562,6 +637,7 @@ pub(crate) async fn cleanup_thread_worktree(
                 Some(client) => Target {
                     git: GitBackend::Remote(RemoteGit::new(client.clone())),
                     node: Some(client),
+                    node_id: Some(node.id.clone()),
                 },
                 None => {
                     tracing::warn!(thread_id = %thread.id, "worktree cleanup: node has no credential");
@@ -571,6 +647,7 @@ pub(crate) async fn cleanup_thread_worktree(
             None => Target {
                 git: GitBackend::Local(state.git.clone()),
                 node: None,
+                node_id: None,
             },
         },
     };

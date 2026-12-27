@@ -301,6 +301,31 @@ StreamingReduceResult reduceStreamingEvent({
           changed = true;
         }
       }
+      if (decoded.containsKey('worktree_state')) {
+        final raw = decoded['worktree_state'];
+        if (raw is String && raw != nextThread.worktreeState) {
+          nextThread = nextThread.copyWith(worktreeState: raw);
+          changed = true;
+        }
+      }
+      if (decoded.containsKey('worktree_deleted_at')) {
+        final raw = decoded['worktree_deleted_at'];
+        if ((raw == null || raw is String) &&
+            raw != nextThread.worktreeDeletedAt) {
+          nextThread = nextThread.copyWith(worktreeDeletedAt: raw as String?);
+          changed = true;
+        }
+      }
+      if (decoded.containsKey('worktree_cleanup_warning')) {
+        final raw = decoded['worktree_cleanup_warning'];
+        if ((raw == null || raw is String) &&
+            raw != nextThread.worktreeCleanupWarning) {
+          nextThread = nextThread.copyWith(
+            worktreeCleanupWarning: raw as String?,
+          );
+          changed = true;
+        }
+      }
       if (decoded.containsKey('linked_mr')) {
         final raw = decoded['linked_mr'];
         if (raw == null) {

@@ -44,6 +44,10 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/threads/:id/pin", post(routes::pin))
         .route(
+            "/api/threads/:id/worktree",
+            axum::routing::delete(routes::delete_worktree),
+        )
+        .route(
             "/api/threads/:id/share",
             post(share::share).delete(share::unshare),
         )
@@ -120,6 +124,9 @@ pub struct ThreadOut {
     pub permissions: Option<String>,
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
+    pub worktree_state: String,
+    pub worktree_deleted_at: Option<String>,
+    pub worktree_cleanup_warning: Option<String>,
     pub env_mode: String,
     pub node_id: Option<String>,
     pub pinned: bool,
@@ -159,6 +166,9 @@ impl From<ThreadRow> for ThreadOut {
             permissions: t.permissions,
             branch: t.branch,
             worktree_path: t.worktree_path,
+            worktree_state: t.worktree_state,
+            worktree_deleted_at: t.worktree_deleted_at,
+            worktree_cleanup_warning: t.worktree_cleanup_warning,
             env_mode: t.env_mode,
             node_id: t.node_id,
             pinned: t.pinned,
@@ -444,6 +454,11 @@ mod tests {
             project_id: Some(7),
             branch: None,
             worktree_path: None,
+            worktree_state: "active".into(),
+            worktree_deleted_at: None,
+            worktree_merged_at: None,
+            worktree_cleanup_warning: None,
+            last_activity_at: "2024-01-01T00:00:00Z".into(),
             env_mode: "local".into(),
             pinned: true,
             title_user_set: true,

@@ -173,6 +173,19 @@ impl super::Db {
         Ok(())
     }
 
+    /// Watermark activity that keeps a worktree alive: a user send or a run
+    /// start. Unlike `updated_at`, viewing or renaming a thread must not
+    /// count as work happening inside its checkout.
+    pub async fn touch_thread_activity(&self, id: &str) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE threads SET last_activity_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+        )
+        .bind(id)
+        .execute(self.pool())
+        .await?;
+        Ok(())
+    }
+
     /// Mark threads orphaned by a server shutdown as failed.
     ///
     /// Runs exist only in memory, so a crash, power loss, or SIGKILL leaves
@@ -423,15 +436,101 @@ impl super::Db {
         worktree_path: Option<&str>,
     ) -> anyhow::Result<u64> {
         let result = sqlx::query(
-            "UPDATE threads SET branch = COALESCE(?, branch), worktree_path = COALESCE(?, worktree_path), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND user_id = ?",
+            "UPDATE threads SET branch = COALESCE(?, branch), worktree_path = COALESCE(?, worktree_path), worktree_state = CASE WHEN ? IS NOT NULL THEN 'active' ELSE worktree_state END, worktree_deleted_at = CASE WHEN ? IS NOT NULL THEN NULL ELSE worktree_deleted_at END, worktree_merged_at = CASE WHEN ? IS NOT NULL THEN NULL ELSE worktree_merged_at END, worktree_cleanup_warning = CASE WHEN ? IS NOT NULL THEN NULL ELSE worktree_cleanup_warning END, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND user_id = ?",
         )
         .bind(branch)
+        .bind(worktree_path)
+        .bind(worktree_path)
+        .bind(worktree_path)
+        .bind(worktree_path)
         .bind(worktree_path)
         .bind(id)
         .bind(user_id)
         .execute(self.pool())
         .await?;
         Ok(result.rows_affected())
+    }
+
+    /// Threads whose worktree exists according to the row and may be
+    /// evaluated by the cleanup janitor, oldest activity first.
+    pub async fn list_worktree_cleanup_candidates(&self) -> anyhow::Result<Vec<ThreadRow>> {
+        sqlx::query_as::<_, ThreadRow>(
+            "SELECT * FROM threads
+             WHERE env_mode = 'worktree'
+               AND worktree_state = 'active'
+               AND worktree_path IS NOT NULL
+               AND worktree_path != ''
+             ORDER BY last_activity_at ASC, updated_at ASC, id ASC",
+        )
+        .fetch_all(self.pool())
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Mark only the on-disk worktree as removed. The branch, messages and
+    /// thread row deliberately survive so a later send can recreate it.
+    pub async fn mark_thread_worktree_deleted(
+        &self,
+        id: &str,
+        user_id: i64,
+    ) -> anyhow::Result<u64> {
+        let changed = sqlx::query(
+            "UPDATE threads
+             SET worktree_path = NULL,
+                 worktree_state = 'deleted',
+                 worktree_deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+                 worktree_cleanup_warning = NULL,
+                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+             WHERE id = ? AND user_id = ?",
+        )
+        .bind(id)
+        .bind(user_id)
+        .execute(self.pool())
+        .await?;
+        Ok(changed.rows_affected())
+    }
+
+    pub async fn set_worktree_cleanup_warning(
+        &self,
+        id: &str,
+        user_id: i64,
+        warning: Option<&str>,
+    ) -> anyhow::Result<()> {
+        sqlx::query("UPDATE threads SET worktree_cleanup_warning = ? WHERE id = ? AND user_id = ?")
+            .bind(warning)
+            .bind(id)
+            .bind(user_id)
+            .execute(self.pool())
+            .await?;
+        Ok(())
+    }
+
+    /// Persist the first merge observation without restarting the grace
+    /// period on every janitor pass. Returns true when this call set it.
+    pub async fn mark_thread_worktree_merged(
+        &self,
+        id: &str,
+        user_id: i64,
+    ) -> anyhow::Result<bool> {
+        let changed = sqlx::query(
+            "UPDATE threads
+             SET worktree_merged_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+             WHERE id = ? AND user_id = ? AND worktree_merged_at IS NULL",
+        )
+        .bind(id)
+        .bind(user_id)
+        .execute(self.pool())
+        .await?;
+        Ok(changed.rows_affected() > 0)
+    }
+
+    pub async fn clear_thread_worktree_merged(&self, id: &str, user_id: i64) -> anyhow::Result<()> {
+        sqlx::query("UPDATE threads SET worktree_merged_at = NULL WHERE id = ? AND user_id = ?")
+            .bind(id)
+            .bind(user_id)
+            .execute(self.pool())
+            .await?;
+        Ok(())
     }
 
     /// Flip a thread's env_mode without touching the other settings columns.
@@ -469,6 +568,27 @@ impl super::Db {
             "SELECT COUNT(*) FROM threads WHERE user_id = ? AND (branch = ? OR worktree_path = ?)",
         )
         .bind(user_id)
+        .bind(branch)
+        .bind(worktree_path)
+        .fetch_one(self.pool())
+        .await?;
+        Ok(count > 0)
+    }
+
+    /// True when a different surviving thread still points at `branch` or
+    /// `worktree_path`; cleanup must never pull a shared checkout away.
+    pub async fn worktree_referenced_by_other(
+        &self,
+        user_id: i64,
+        thread_id: &str,
+        branch: &str,
+        worktree_path: Option<&str>,
+    ) -> anyhow::Result<bool> {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM threads WHERE user_id = ? AND id != ? AND (branch = ? OR worktree_path = ?)",
+        )
+        .bind(user_id)
+        .bind(thread_id)
         .bind(branch)
         .bind(worktree_path)
         .fetch_one(self.pool())

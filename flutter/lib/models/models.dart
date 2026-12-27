@@ -27,3 +27,4 @@ export 'tailscale.dart';
 export 'thread.dart';
 export 'totp.dart';
 export 'usage.dart';
+export 'worktree_cleanup.dart';

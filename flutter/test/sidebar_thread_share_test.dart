@@ -84,9 +84,13 @@ class _ThrowingClient extends BaseApiClient {
 class _FakeApiService extends ApiService {
   final shareCalls = <String>[];
   final unshareCalls = <String>[];
+  final deleteWorktreeCalls = <(String, bool)>[];
   List<Thread> listThreadsResult = const [];
   Thread Function(String id)? onShare;
   Thread Function(String id)? onUnshare;
+  Thread Function(String id)? onDeleteWorktree;
+  Object? deleteWorktreeError;
+  bool deleteWorktreeErrorOnce = false;
 
   _FakeApiService() : super(client: _ThrowingClient());
 
@@ -95,6 +99,17 @@ class _FakeApiService extends ApiService {
 
   @override
   Future<Thread> unshareThread(String id) async => onUnshare!(id);
+
+  @override
+  Future<Thread> deleteThreadWorktree(String id, {bool force = false}) async {
+    deleteWorktreeCalls.add((id, force));
+    if (deleteWorktreeError != null) {
+      final error = deleteWorktreeError!;
+      if (deleteWorktreeErrorOnce) deleteWorktreeError = null;
+      throw error;
+    }
+    return onDeleteWorktree!(id);
+  }
 
   @override
   Future<String> shareUrl(String shareId) async =>
@@ -119,7 +134,14 @@ class _FakeApiService extends ApiService {
   Future<List<String>> getThreadRuns() => Future.value([]);
 }
 
-Thread _thread({String? shareId}) => Thread(
+Thread _thread({
+  String? shareId,
+  String envMode = 'local',
+  String? branch,
+  String? worktreePath,
+  String worktreeState = 'active',
+  String? worktreeCleanupWarning,
+}) => Thread(
   id: 't1',
   title: 'feature work',
   projectId: 1,
@@ -128,6 +150,11 @@ Thread _thread({String? shareId}) => Thread(
   createdAt: '',
   updatedAt: '',
   shareId: shareId,
+  envMode: envMode,
+  branch: branch,
+  worktreePath: worktreePath,
+  worktreeState: worktreeState,
+  worktreeCleanupWarning: worktreeCleanupWarning,
 );
 
 AppState _state(ApiService api, Thread thread) => AppState.test(
@@ -277,5 +304,111 @@ void main() {
 
     expect(api.unshareCalls, ['t1']);
     expect(state.threads.single.shareId, isNull);
+  });
+
+  testWidgets('Delete worktree menu confirms and updates the sidebar thread', (
+    tester,
+  ) async {
+    final api = _FakeApiService();
+    final thread = _thread(
+      envMode: 'worktree',
+      branch: 'devinorium/abc12345',
+      worktreePath: '/repo/.repo-worktrees/devinorium-abc12345',
+    );
+    api.listThreadsResult = [thread];
+    api.onDeleteWorktree = (id) => thread.copyWith(
+      worktreePath: null,
+      worktreeState: 'deleted',
+      worktreeDeletedAt: '2026-01-01T00:00:00Z',
+    );
+    final state = _state(api, thread);
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openMenu(tester);
+
+    expect(find.text('Delete worktree'), findsOneWidget);
+    await tester.tap(find.text('Delete worktree'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Delete this worktree?', findRichText: true),
+      findsNothing,
+    );
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(api.deleteWorktreeCalls, [('t1', false)]);
+    expect(state.threads.single.worktreeState, 'deleted');
+    expect(find.byKey(const Key('thread_worktree_removed_t1')), findsOneWidget);
+  });
+
+  testWidgets('Server-detected unsafe worktree requires a force confirmation', (
+    tester,
+  ) async {
+    final api = _FakeApiService();
+    final thread = _thread(
+      envMode: 'worktree',
+      branch: 'devinorium/abc12345',
+      worktreePath: '/repo/.repo-worktrees/devinorium-abc12345',
+    );
+    api.listThreadsResult = [thread];
+    api.deleteWorktreeError = ApiException(
+      'worktree has unsafe changes',
+      409,
+      data: {'warning': 'unpushed'},
+    );
+    api.deleteWorktreeErrorOnce = true;
+    api.onDeleteWorktree = (id) => thread.copyWith(
+      worktreePath: null,
+      worktreeState: 'deleted',
+      worktreeCleanupWarning: null,
+    );
+    final state = _state(api, thread);
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openMenu(tester);
+    await tester.tap(find.text('Delete worktree'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(api.deleteWorktreeCalls, [('t1', false)]);
+    expect(state.threads.single.worktreeCleanupWarning, 'unpushed');
+    expect(find.byKey(const Key('thread_worktree_warning_t1')), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(api.deleteWorktreeCalls, [('t1', false), ('t1', true)]);
+    expect(state.threads.single.worktreeState, 'deleted');
+  });
+
+  testWidgets('Dirty worktree deletion uses the explicit force confirmation', (
+    tester,
+  ) async {
+    final api = _FakeApiService();
+    final thread = _thread(
+      envMode: 'worktree',
+      branch: 'devinorium/abc12345',
+      worktreePath: '/repo/.repo-worktrees/devinorium-abc12345',
+      worktreeCleanupWarning: 'dirty',
+    );
+    api.listThreadsResult = [thread];
+    api.onDeleteWorktree = (id) => thread.copyWith(
+      worktreePath: null,
+      worktreeState: 'deleted',
+      worktreeCleanupWarning: null,
+    );
+    final state = _state(api, thread);
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openMenu(tester);
+
+    expect(find.byKey(const Key('thread_worktree_warning_t1')), findsOneWidget);
+    await tester.tap(find.text('Delete worktree'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(api.deleteWorktreeCalls, [('t1', true)]);
   });
 }

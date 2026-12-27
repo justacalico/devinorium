@@ -46,6 +46,7 @@ part 'settings/audit_section.dart';
 part 'settings/about_section.dart';
 part 'settings/git_section.dart';
 part 'settings/directories_section.dart';
+part 'settings/worktree_cleanup_section.dart';
 part 'settings/usage_section.dart';
 part 'settings/server_config_section.dart';
 part 'settings/local_webui_section.dart';

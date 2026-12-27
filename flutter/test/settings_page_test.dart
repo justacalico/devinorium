@@ -78,6 +78,10 @@ class _FakeApiService extends ApiService {
   Exception? worktreeRootError;
   Exception? projectRootError;
   List<DirEntry> listFilesToReturn = const [];
+  int getWorktreeCleanupSettingsCalls = 0;
+  WorktreeCleanupSettings? savedWorktreeCleanupSettings;
+  WorktreeCleanupSettings worktreeCleanupSettingsToReturn =
+      const WorktreeCleanupSettings();
 
   final List<User> _users;
   final List<GitConnection> _gitConnections;
@@ -319,6 +323,21 @@ class _FakeApiService extends ApiService {
     savedProjectRoot = path;
     if (projectRootError != null) throw projectRootError!;
     return path;
+  }
+
+  @override
+  Future<WorktreeCleanupSettings> getWorktreeCleanupSettings() async {
+    getWorktreeCleanupSettingsCalls++;
+    return worktreeCleanupSettingsToReturn;
+  }
+
+  @override
+  Future<WorktreeCleanupSettings> setWorktreeCleanupSettings(
+    WorktreeCleanupSettings settings,
+  ) async {
+    savedWorktreeCleanupSettings = settings;
+    worktreeCleanupSettingsToReturn = settings;
+    return settings;
   }
 
   @override
@@ -2406,10 +2425,81 @@ void main() {
       find.text('Directory where cloned repositories are placed.'),
       findsOneWidget,
     );
-    expect(find.byType(TextField), findsNWidgets(3));
+    expect(find.byType(TextField), findsNWidgets(7));
     expect(state.cloneRoot, '/srv/clones');
     expect(find.widgetWithText(FilledButton, 'Save'), findsNWidgets(3));
+    expect(find.text('Worktree cleanup'), findsOneWidget);
     expect(fake.getCloneRootCalls, greaterThan(0));
+  });
+
+  testWidgets('Worktree cleanup settings load and save for owners', (
+    tester,
+  ) async {
+    final fake = _FakeApiService();
+    final state = AppState.test(
+      api: fake,
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+
+    state.setSettingsTopicIndex(4);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Worktree cleanup'), findsOneWidget);
+    expect(fake.getWorktreeCleanupSettingsCalls, greaterThan(0));
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Days after merge'),
+      '2',
+    );
+    await tester.enterText(find.widgetWithText(TextField, 'Idle days'), '12');
+    final save = find.byKey(const Key('worktree_cleanup_save'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(fake.savedWorktreeCleanupSettings?.mergeGraceDays, 2);
+    expect(fake.savedWorktreeCleanupSettings?.idleDays, 12);
+    expect(fake.savedWorktreeCleanupSettings?.diskThresholdPercent, 90);
+  });
+
+  testWidgets('Worktree cleanup settings stay hidden for non-owners', (
+    tester,
+  ) async {
+    final fake = _FakeApiService();
+    final state = AppState.test(
+      api: fake,
+      user: User(
+        id: 2,
+        username: 'alice',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: false,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+
+    state.setSettingsTopicIndex(3);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Clone root'), findsOneWidget);
+    expect(find.text('Worktree cleanup'), findsNothing);
+    expect(fake.getWorktreeCleanupSettingsCalls, 0);
   });
 
   testWidgets('Clone root section is read-only for non-owners', (tester) async {
@@ -2656,7 +2746,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byType(TextField), findsNWidgets(3));
+    expect(find.byType(TextField), findsNWidgets(7));
     expect(find.widgetWithText(FilledButton, 'Save'), findsNWidgets(3));
     expect(find.byTooltip('Browse...'), findsNWidgets(3));
     expect(state.worktreeRoot, '/srv/worktrees');
@@ -2804,8 +2894,8 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.enterText(find.byType(TextField).last, '/srv/new-projects');
-    final save = find.widgetWithText(FilledButton, 'Save').last;
+    await tester.enterText(find.byType(TextField).at(2), '/srv/new-projects');
+    final save = find.widgetWithText(FilledButton, 'Save').at(2);
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
     await tester.tap(save);

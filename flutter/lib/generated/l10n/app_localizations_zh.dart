@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2841,4 +2842,53 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get machineOffline => '离线';
+
+  @override
+  String get worktreeCleanupTitle => '工作树清理';
+
+  @override
+  String get worktreeCleanupDescription =>
+      '自动删除不再使用的受管工作树。会话和分支会保留，继续会话时会重新创建工作树。';
+
+  @override
+  String get worktreeCleanupMerge => '合并请求合并后删除工作树';
+
+  @override
+  String get worktreeCleanupMergeDays => '合并后保留天数';
+
+  @override
+  String get worktreeCleanupIdle => '长时间未活动后删除工作树';
+
+  @override
+  String get worktreeCleanupIdleDays => '空闲天数';
+
+  @override
+  String get worktreeCleanupDisk => '磁盘空间不足时删除工作树';
+
+  @override
+  String get worktreeCleanupDiskThreshold => '达到此磁盘占用百分比开始清理';
+
+  @override
+  String get worktreeCleanupDiskTarget => '降至此磁盘占用百分比停止清理';
+
+  @override
+  String get worktreeCleanupInvalid => '请输入有效的清理设置。磁盘目标值必须低于阈值。';
+
+  @override
+  String get worktreeRemoved => '工作树已删除';
+
+  @override
+  String get worktreeDirtyWarning => '工作树有未提交的更改';
+
+  @override
+  String get worktreeUnpushedWarning => '工作树有未推送的提交';
+
+  @override
+  String get deleteWorktree => '删除工作树';
+
+  @override
+  String get deleteWorktreeConfirm => '删除此工作树？会话和分支会保留，继续会话时会重新创建工作树。';
+
+  @override
+  String get deleteWorktreeUnsafeConfirm => '此工作树有未保存或未推送的内容。仍要删除吗？';
 }

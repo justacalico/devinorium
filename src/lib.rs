@@ -13,6 +13,7 @@ pub mod config;
 pub mod db;
 pub mod federation;
 pub mod federation_tunnel;
+pub mod fs_usage;
 pub mod git;
 pub mod link_metadata;
 pub mod live_emit;
@@ -49,6 +50,7 @@ pub mod thread_runner;
 pub mod tunnel;
 pub mod update;
 pub mod vnc;
+pub mod worktree_cleanup;
 
 use std::collections::HashMap;
 use std::sync::Arc;

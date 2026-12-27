@@ -299,6 +299,18 @@ pub struct ThreadRow {
     pub project_id: Option<i64>,
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
+    /// Lifecycle of the managed checkout: `active` while present, `deleted`
+    /// after cleanup removed only the on-disk worktree.
+    pub worktree_state: String,
+    pub worktree_deleted_at: Option<String>,
+    /// First time the janitor observed the branch merged; merge cleanup's
+    /// grace period starts here because hosts do not expose a reliable local
+    /// merge timestamp.
+    pub worktree_merged_at: Option<String>,
+    /// Machine-readable reason cleanup is unsafe (`dirty` or `unpushed`).
+    pub worktree_cleanup_warning: Option<String>,
+    /// Newest user-visible activity relevant to idle cleanup.
+    pub last_activity_at: String,
     pub env_mode: String,
     pub pinned: bool,
     pub title_user_set: bool,

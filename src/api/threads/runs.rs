@@ -339,6 +339,8 @@ pub(crate) async fn run_thread(
         input.machine_token = state.machine_grants.create(user.id, ids);
     }
 
+    let _ = state.db.touch_thread_activity(&thread.id).await;
+
     match update_thread_title_from_send(&state, user.id, &mut thread, &input).await {
         Ok(true) => {
             if let Ok(json) = serde_json::to_string(&serde_json::json!({
@@ -748,6 +750,9 @@ async fn record_run_usage(
 pub(crate) fn thread_git_update_payload(thread: &ThreadRow) -> serde_json::Value {
     serde_json::json!({
         "worktree_path": thread.worktree_path,
+        "worktree_state": thread.worktree_state,
+        "worktree_deleted_at": thread.worktree_deleted_at,
+        "worktree_cleanup_warning": thread.worktree_cleanup_warning,
         "branch": thread.branch,
         "env_mode": thread.env_mode,
     })
@@ -897,6 +902,11 @@ mod tests {
             project_id: Some(1),
             branch: None,
             worktree_path: None,
+            worktree_state: "active".into(),
+            worktree_deleted_at: None,
+            worktree_merged_at: None,
+            worktree_cleanup_warning: None,
+            last_activity_at: "2024-01-01T00:00:00Z".into(),
             env_mode: "local".into(),
             pinned: false,
             title_user_set: false,
@@ -926,6 +936,20 @@ mod tests {
             payload["worktree_path"],
             "/repo/.devinorium-worktrees/wt-abc"
         );
+        assert_eq!(payload["worktree_state"], "active");
+    }
+
+    #[test]
+    fn thread_git_update_payload_serializes_cleanup_state() {
+        let mut row = sample_thread_row();
+        row.worktree_state = "deleted".into();
+        row.worktree_deleted_at = Some("2026-01-01T00:00:00Z".into());
+        row.worktree_cleanup_warning = Some("dirty".into());
+
+        let payload = thread_git_update_payload(&row);
+        assert_eq!(payload["worktree_state"], "deleted");
+        assert_eq!(payload["worktree_deleted_at"], "2026-01-01T00:00:00Z");
+        assert_eq!(payload["worktree_cleanup_warning"], "dirty");
     }
 
     #[test]

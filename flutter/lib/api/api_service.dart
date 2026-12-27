@@ -785,6 +785,27 @@ class ApiService {
     await _client.delete('/api/threads/$id');
   }
 
+  Future<Thread> deleteThreadWorktree(String id, {bool force = false}) async {
+    final suffix = force ? '?force=true' : '';
+    final j = await _client.delete('/api/threads/$id/worktree$suffix');
+    return Thread.fromJson(j);
+  }
+
+  Future<WorktreeCleanupSettings> getWorktreeCleanupSettings() async {
+    final j = await _client.get('/api/settings/worktree-cleanup');
+    return WorktreeCleanupSettings.fromJson(j);
+  }
+
+  Future<WorktreeCleanupSettings> setWorktreeCleanupSettings(
+    WorktreeCleanupSettings settings,
+  ) async {
+    final j = await _client.put(
+      '/api/settings/worktree-cleanup',
+      settings.toJson(),
+    );
+    return WorktreeCleanupSettings.fromJson(j);
+  }
+
   // ---- Thread Groups ----
 
   Future<List<ThreadGroup>> listThreadGroups({int? limit, int? offset}) async {

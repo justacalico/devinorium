@@ -571,6 +571,9 @@ async fn stat_one(state: &SatelliteState, root: Option<&str>, raw: &str) -> Stat
                     is_symlink: false,
                     canonical: None,
                     size: 0,
+                    filesystem_total: None,
+                    filesystem_available: None,
+                    filesystem_id: None,
                     modified: None,
                 }
             }
@@ -585,6 +588,9 @@ async fn stat_one(state: &SatelliteState, root: Option<&str>, raw: &str) -> Stat
                 is_symlink: false,
                 canonical: None,
                 size: 0,
+                filesystem_total: None,
+                filesystem_available: None,
+                filesystem_id: None,
                 modified: None,
             }
         }
@@ -598,12 +604,19 @@ async fn stat_one(state: &SatelliteState, root: Option<&str>, raw: &str) -> Stat
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs() as i64);
+    let (filesystem_total, filesystem_available) = crate::fs_usage::filesystem_usage(&target)
+        .map(|(total, available)| (Some(total), Some(available)))
+        .unwrap_or((None, None));
+    let filesystem_id = crate::fs_usage::filesystem_id(&target);
     StatOut {
         exists: true,
         is_dir: meta.is_dir(),
         is_symlink: meta.file_type().is_symlink(),
         canonical,
         size: meta.len(),
+        filesystem_total,
+        filesystem_available,
+        filesystem_id,
         modified,
     }
 }

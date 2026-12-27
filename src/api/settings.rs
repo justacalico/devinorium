@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 use crate::api::{bad_request, map_err_internal, ApiError};
 use crate::auth::session::CurrentUser;
+use crate::db::server_settings::WorktreeCleanupSettings;
 use crate::mcp::{validate_servers, McpServerConfig};
 use crate::mcpb;
 use crate::security::paths;
@@ -25,6 +26,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/settings/clone-root", put(set_clone_root))
         .route("/api/settings/worktree-root", get(get_worktree_root))
         .route("/api/settings/worktree-root", put(set_worktree_root))
+        .route("/api/settings/worktree-cleanup", get(get_worktree_cleanup))
+        .route("/api/settings/worktree-cleanup", put(set_worktree_cleanup))
         .route("/api/settings/project-root", get(get_project_root))
         .route("/api/settings/project-root", put(set_project_root))
         .route("/api/settings/mcp-servers", get(get_mcp_servers))
@@ -285,6 +288,45 @@ async fn set_worktree_root(
         path: paths::normalize_path(&stored, &state.config.home_dir),
     })
     .into_response()
+}
+
+async fn get_worktree_cleanup(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Response {
+    if !user.is_owner {
+        return (StatusCode::FORBIDDEN, Json(ApiError::new("forbidden"))).into_response();
+    }
+    match state.db.get_worktree_cleanup_settings().await {
+        Ok(settings) => Json(settings).into_response(),
+        Err(e) => map_err_internal(e).into_response(),
+    }
+}
+
+async fn set_worktree_cleanup(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(settings): Json<WorktreeCleanupSettings>,
+) -> Response {
+    if !user.is_owner {
+        return (StatusCode::FORBIDDEN, Json(ApiError::new("forbidden"))).into_response();
+    }
+    if let Err(msg) = settings.validate() {
+        return (StatusCode::BAD_REQUEST, Json(ApiError::new(msg))).into_response();
+    }
+    if let Err(e) = state.db.set_worktree_cleanup_settings(settings).await {
+        return map_err_internal(e).into_response();
+    }
+    let _ = state
+        .db
+        .audit(
+            Some(user.id),
+            "worktree_cleanup.set",
+            &serde_json::to_value(settings).unwrap_or_else(|_| serde_json::json!({})),
+            None,
+        )
+        .await;
+    Json(settings).into_response()
 }
 
 /// The directory new project folders are created under for `user_id`: the

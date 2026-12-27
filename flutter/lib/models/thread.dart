@@ -182,6 +182,9 @@ class Thread {
   final String? permissions;
   final String? branch;
   final String? worktreePath;
+  final String worktreeState;
+  final String? worktreeDeletedAt;
+  final String? worktreeCleanupWarning;
   final String envMode;
   final String? nodeId;
   final bool pinned;
@@ -224,6 +227,9 @@ class Thread {
     this.permissions,
     this.branch,
     this.worktreePath,
+    this.worktreeState = 'active',
+    this.worktreeDeletedAt,
+    this.worktreeCleanupWarning,
     this.envMode = 'local',
     this.nodeId,
     this.pinned = false,
@@ -250,6 +256,9 @@ class Thread {
     permissions: j['permissions'] as String?,
     branch: j['branch'] as String?,
     worktreePath: j['worktree_path'] as String?,
+    worktreeState: j['worktree_state'] as String? ?? 'active',
+    worktreeDeletedAt: j['worktree_deleted_at'] as String?,
+    worktreeCleanupWarning: j['worktree_cleanup_warning'] as String?,
     envMode: j['env_mode'] as String? ?? 'local',
     nodeId: j['node_id'] as String?,
     pinned: j['pinned'] as bool? ?? false,
@@ -293,6 +302,9 @@ class Thread {
     Object? linkedMrOrNull = const _Unset(),
     Object? branch = const _Unset(),
     Object? worktreePath = const _Unset(),
+    Object? worktreeState = const _Unset(),
+    Object? worktreeDeletedAt = const _Unset(),
+    Object? worktreeCleanupWarning = const _Unset(),
     Object? nodeId = const _Unset(),
     Object? maxOutputTokens = const _Unset(),
     Object? shareId = const _Unset(),
@@ -311,6 +323,15 @@ class Thread {
     worktreePath: worktreePath is _Unset
         ? this.worktreePath
         : (worktreePath as String?),
+    worktreeState: worktreeState is _Unset
+        ? this.worktreeState
+        : (worktreeState as String),
+    worktreeDeletedAt: worktreeDeletedAt is _Unset
+        ? this.worktreeDeletedAt
+        : (worktreeDeletedAt as String?),
+    worktreeCleanupWarning: worktreeCleanupWarning is _Unset
+        ? this.worktreeCleanupWarning
+        : (worktreeCleanupWarning as String?),
     envMode: envMode ?? this.envMode,
     nodeId: nodeId is _Unset ? this.nodeId : (nodeId as String?),
     pinned: pinned ?? this.pinned,
@@ -344,6 +365,9 @@ class Thread {
         permissions == other.permissions &&
         branch == other.branch &&
         worktreePath == other.worktreePath &&
+        worktreeState == other.worktreeState &&
+        worktreeDeletedAt == other.worktreeDeletedAt &&
+        worktreeCleanupWarning == other.worktreeCleanupWarning &&
         envMode == other.envMode &&
         nodeId == other.nodeId &&
         pinned == other.pinned &&
@@ -371,6 +395,9 @@ class Thread {
     permissions,
     branch,
     worktreePath,
+    worktreeState,
+    worktreeDeletedAt,
+    worktreeCleanupWarning,
     envMode,
     nodeId,
     pinned,

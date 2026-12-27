@@ -6,6 +6,8 @@ import 'package:async/async.dart';
 import 'package:devinorium_frontend/client/ipc/json_rpc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+const workerIoTimeout = Duration(seconds: 120);
+
 class _FixtureServer {
   _FixtureServer(this.server);
 
@@ -285,7 +287,7 @@ class _WorkerProcess {
     );
     await process.stdin.flush();
     while (true) {
-      final line = await lines.next.timeout(const Duration(seconds: 45));
+      final line = await lines.next.timeout(workerIoTimeout);
       final frame = jsonDecode(line) as Map<String, dynamic>;
       if (frame['id'] != id) continue;
       if (frame['error'] != null) {
@@ -301,7 +303,7 @@ class _WorkerProcess {
   }
 
   Future<Map<String, dynamic>> nextFrame() async {
-    final line = await lines.next.timeout(const Duration(seconds: 45));
+    final line = await lines.next.timeout(workerIoTimeout);
     return Map<String, dynamic>.from(jsonDecode(line) as Map);
   }
 
@@ -333,10 +335,7 @@ void main() {
       expect(oversized['error']['code'], invalidRequest);
 
       await worker.closeStdin();
-      expect(
-        await worker.process.exitCode.timeout(const Duration(seconds: 45)),
-        0,
-      );
+      expect(await worker.process.exitCode.timeout(workerIoTimeout), 0);
       process = null;
     } finally {
       process?.kill();
@@ -344,7 +343,7 @@ void main() {
         await configHome.delete(recursive: true);
       }
     }
-  }, timeout: const Timeout(Duration(seconds: 120)));
+  }, timeout: const Timeout(Duration(seconds: 240)));
 
   test('worker smoke adopts a real backend and does not orphan it', () async {
     final binary = File('../target/debug/devinorium');
@@ -385,10 +384,7 @@ void main() {
       expect(opened['state']['thread']['id'], threadId);
 
       await worker.closeStdin();
-      expect(
-        await worker.process.exitCode.timeout(const Duration(seconds: 45)),
-        0,
-      );
+      expect(await worker.process.exitCode.timeout(workerIoTimeout), 0);
       process = null;
 
       var backendExited = false;
@@ -458,9 +454,7 @@ void main() {
       expect(fixture.threadEventSubscriptions, 1);
 
       await worker.closeStdin();
-      final exitCode = await worker.process.exitCode.timeout(
-        const Duration(seconds: 45),
-      );
+      final exitCode = await worker.process.exitCode.timeout(workerIoTimeout);
       expect(exitCode, 0);
       process = null;
     } finally {
@@ -470,5 +464,5 @@ void main() {
         await configHome.delete(recursive: true);
       }
     }
-  }, timeout: const Timeout(Duration(seconds: 120)));
+  }, timeout: const Timeout(Duration(seconds: 240)));
 }

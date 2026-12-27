@@ -388,6 +388,16 @@ pub struct StatOut {
     pub canonical: Option<String>,
     #[serde(default)]
     pub size: u64,
+    /// Total bytes on the filesystem containing the entry, when the host can
+    /// measure them. Satellites use this for disk-pressure cleanup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filesystem_total: Option<u64>,
+    /// Bytes available to an unprivileged process on that filesystem.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filesystem_available: Option<u64>,
+    /// Host-local filesystem identifier used to group paths on one volume.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filesystem_id: Option<u64>,
     /// Unix mtime seconds, when the entry exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modified: Option<i64>,

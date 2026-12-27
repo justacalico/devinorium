@@ -455,6 +455,10 @@ async fn satellite_files_and_git_dispatch() {
         .unwrap();
     let v: serde_json::Value = resp.json().await.unwrap();
     assert_eq!(v["results"]["hello.txt"]["exists"], true);
+    assert!(v["results"]["hello.txt"]["filesystem_total"].is_number());
+    assert!(v["results"]["hello.txt"]["filesystem_available"].is_number());
+    #[cfg(unix)]
+    assert!(v["results"]["hello.txt"]["filesystem_id"].is_number());
 
     // Git dispatch on a non-repo reports not_repo, not a server error.
     let resp = client
@@ -467,6 +471,74 @@ async fn satellite_files_and_git_dispatch() {
     assert_eq!(resp.status(), 200);
     let v: serde_json::Value = resp.json().await.unwrap();
     assert_eq!(v["is_repo"], false);
+
+    let repo = sat.state.home_dir.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let init = std::process::Command::new("git")
+        .args(["init", "-b", "main"])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(init.status.success());
+    std::fs::write(repo.join("f"), "x").unwrap();
+    for args in [
+        vec!["add", "f"],
+        vec![
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=Test",
+            "commit",
+            "-m",
+            "init",
+        ],
+    ] {
+        let out = std::process::Command::new("git")
+            .args(&args)
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+
+    for (method, extra, expected) in [
+        (
+            "worktree_dirty",
+            serde_json::json!({}),
+            serde_json::json!(false),
+        ),
+        (
+            "ref_exists",
+            serde_json::json!({"reference":"HEAD"}),
+            serde_json::json!(true),
+        ),
+        (
+            "branch_unique_committed_at",
+            serde_json::json!({"branch":"main"}),
+            serde_json::json!(null),
+        ),
+        (
+            "branch_pushed_anywhere",
+            serde_json::json!({"branch":"main"}),
+            serde_json::json!(false),
+        ),
+        ("fetch", serde_json::json!({}), serde_json::json!(null)),
+    ] {
+        let mut body = serde_json::json!({"repo": repo.to_string_lossy()});
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let resp = client
+            .post(format!("{}/api/node/git/{method}", sat.url))
+            .bearer_auth(&token)
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200, "{method}");
+        let v: serde_json::Value = resp.json().await.unwrap();
+        assert_eq!(v, expected, "{method}");
+    }
 }
 
 #[tokio::test]
@@ -1065,6 +1137,27 @@ async fn satellite_files_delete_removes_dangling_symlink() {
         .unwrap();
     assert_eq!(resp.status(), 400);
     assert!(outside.path().join("victim.txt").exists());
+
+    // Managed worktree roots are hidden directories. Passing that root and
+    // the leaf separately still lets the hub remove a stale worktree while
+    // keeping the delete scoped to the managed parent.
+    let managed = sat.state.home_dir.join(".repo-worktrees");
+    let stale = managed.join("devinorium-deadbeef");
+    std::fs::create_dir_all(&stale).unwrap();
+    std::fs::write(stale.join("artifact"), "build").unwrap();
+    let managed_root = managed.to_string_lossy();
+    let resp = client
+        .delete(format!(
+            "{}/api/node/files/delete?root={}&path=devinorium-deadbeef",
+            sat.url,
+            urlencoding(managed_root.as_ref())
+        ))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    assert!(!stale.exists());
 }
 
 #[tokio::test]
