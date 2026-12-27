@@ -46,15 +46,15 @@ tmp=$(mktemp -d 2>/dev/null || mktemp -d -t devinorium)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
 info "Downloading Devinorium..."
-download "$RELEASE_BASE/$asset" "$tmp/devinorium"
+download "$RELEASE_BASE/$asset" "$tmp/devinorium-server"
 download "$RELEASE_BASE/SHA256SUMS.txt" "$tmp/SHA256SUMS.txt"
 
 expected=$(awk -v name="$asset" '$2 == name || $2 == "*" name { print $1 }' "$tmp/SHA256SUMS.txt" | head -n 1)
 [ -n "$expected" ] || fail "the release checksums do not include $asset"
 if have sha256sum; then
-  actual=$(sha256sum "$tmp/devinorium" | awk '{ print $1 }')
+  actual=$(sha256sum "$tmp/devinorium-server" | awk '{ print $1 }')
 elif have shasum; then
-  actual=$(shasum -a 256 "$tmp/devinorium" | awk '{ print $1 }')
+  actual=$(shasum -a 256 "$tmp/devinorium-server" | awk '{ print $1 }')
 else
   fail "sha256sum or shasum is required"
 fi
@@ -74,12 +74,20 @@ if [ -z "${DEVINORIUM_DATA_DIR:-}" ] && [ "$data_dir" != "$legacy_data_dir" ] &&
   done
 fi
 
+server_binary="$bin_dir/devinorium-server"
+legacy_binary="$bin_dir/devinorium"
+
 mkdir -p "$bin_dir" "$data_dir"
 chmod 700 "$data_dir" 2>/dev/null || true
-cp "$tmp/devinorium" "$bin_dir/.devinorium.new"
-chmod 755 "$bin_dir/.devinorium.new"
-mv -f "$bin_dir/.devinorium.new" "$bin_dir/devinorium"
-info "Installed $bin_dir/devinorium"
+cp "$tmp/devinorium-server" "$bin_dir/.devinorium-server.new"
+chmod 755 "$bin_dir/.devinorium-server.new"
+mv -f "$bin_dir/.devinorium-server.new" "$server_binary"
+if [ -e "$legacy_binary" ] || [ -L "$legacy_binary" ]; then
+  legacy_backup="$data_dir/devinorium-server-legacy"
+  mv -f "$legacy_binary" "$legacy_backup"
+  info "Moved the old server command to $legacy_backup so it does not shadow the desktop client."
+fi
+info "Installed $server_binary"
 
 port=7878
 config_file="$data_dir/config.toml"
@@ -108,7 +116,7 @@ Description=Devinorium
 After=network-online.target
 
 [Service]
-ExecStart="$bin_dir/devinorium" --data-dir "$data_dir"
+ExecStart="$server_binary" --data-dir "$data_dir"
 Restart=on-failure
 RestartSec=3
 
@@ -135,7 +143,7 @@ else
     started=1
   fi
   if [ "$started" -eq 0 ]; then
-    nohup "$bin_dir/devinorium" --data-dir "$data_dir" > "$data_dir/devinorium.log" 2>&1 &
+    nohup "$server_binary" --data-dir "$data_dir" > "$data_dir/devinorium.log" 2>&1 &
   fi
 fi
 
@@ -157,10 +165,10 @@ if health; then
 else
   info ""
   info "Devinorium is installed but did not answer yet."
-  info "Start it with: $bin_dir/devinorium --data-dir $data_dir"
+  info "Start it with: $server_binary --data-dir $data_dir"
 fi
 
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
-  *) info "Add $bin_dir to PATH to run devinorium from a terminal." ;;
+  *) info "Add $bin_dir to PATH to run devinorium-server from a terminal." ;;
 esac

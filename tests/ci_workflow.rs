@@ -226,6 +226,15 @@ fn stable_releases_ship_simple_installers_without_nightly_assets() {
     assert!(ps1.contains("--data-dir"));
     assert!(sh.contains("XDG_DATA_HOME/devinorium-server"));
     assert!(sh.contains(".local/share/devinorium-server"));
+    assert!(sh.contains("server_binary=\"$bin_dir/devinorium-server\""));
+    assert!(sh.contains("legacy_binary=\"$bin_dir/devinorium\""));
+    assert!(sh.contains("mv -f \"$bin_dir/.devinorium-server.new\" \"$server_binary\""));
+    assert!(sh.contains("ExecStart=\"$server_binary\" --data-dir \"$data_dir\""));
+    assert!(sh.contains("nohup \"$server_binary\" --data-dir \"$data_dir\""));
+    assert!(sh.contains("legacy_backup=\"$data_dir/devinorium-server-legacy\""));
+    assert!(sh.contains("mv -f \"$legacy_binary\" \"$legacy_backup\""));
+    assert!(sh.contains("run devinorium-server from a terminal"));
+    assert!(!sh.contains("mv -f \"$bin_dir/.devinorium.new\" \"$bin_dir/devinorium\""));
     assert!(sh.contains("legacy_data_dir"));
     assert!(sh.contains("devinorium.db-wal"));
     assert!(sh.contains("state_file.migrate-copy"));
@@ -247,6 +256,110 @@ fn posix_installer_has_valid_shell_syntax() {
         .status()
         .expect("failed to syntax-check install.sh");
     assert!(status.success());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_installer_renames_command_and_migrates_legacy_server() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+
+    let temp = tempfile::tempdir().unwrap();
+    let mock_bin = temp.path().join("mock-bin");
+    let bin_dir = temp.path().join("bin");
+    fs::create_dir_all(&mock_bin).unwrap();
+    fs::create_dir_all(&bin_dir).unwrap();
+
+    let fake_server = temp.path().join("fake-server");
+    fs::write(&fake_server, b"fake devinorium server\n").unwrap();
+    fs::write(bin_dir.join("devinorium"), b"legacy server\n").unwrap();
+
+    let curl = mock_bin.join("curl");
+    fs::write(
+        &curl,
+        r#"#!/bin/sh
+out=''
+url=''
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o)
+      shift
+      out=$1
+      ;;
+    http://*|https://*)
+      url=$1
+      ;;
+  esac
+  shift
+done
+case "$url" in
+  */healthz)
+    exit 0
+    ;;
+  */SHA256SUMS.txt)
+    sum=$(sha256sum "$FAKE_SERVER" | awk '{ print $1 }')
+    {
+      printf '%s  devinorium-server-linux-x86_64\n' "$sum"
+      printf '%s  devinorium-server-linux-arm64\n' "$sum"
+      printf '%s  devinorium-server-macos-arm64\n' "$sum"
+    } > "$out"
+    ;;
+  *)
+    cat "$FAKE_SERVER" > "$out"
+    ;;
+esac
+"#,
+    )
+    .unwrap();
+    let systemctl = mock_bin.join("systemctl");
+    fs::write(&systemctl, "#!/bin/sh\nexit 0\n").unwrap();
+    let loginctl = mock_bin.join("loginctl");
+    fs::write(&loginctl, "#!/bin/sh\nexit 0\n").unwrap();
+    for executable in [&curl, &systemctl, &loginctl] {
+        let mut permissions = fs::metadata(executable).unwrap().permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(executable, permissions).unwrap();
+    }
+
+    let original_path = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(
+        std::iter::once(mock_bin).chain(std::env::split_paths(&original_path)),
+    )
+    .unwrap();
+    let output = Command::new("sh")
+        .arg("install.sh")
+        .env("HOME", temp.path())
+        .env("DEVINORIUM_INSTALL_DIR", &bin_dir)
+        .env("XDG_DATA_HOME", temp.path().join("xdg"))
+        .env("FAKE_SERVER", &fake_server)
+        .env("PATH", path)
+        .output()
+        .expect("failed to run install.sh");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "installer failed\nstdout: {stdout}\nstderr: {stderr}"
+    );
+
+    let installed = bin_dir.join("devinorium-server");
+    assert_eq!(fs::read(&installed).unwrap(), b"fake devinorium server\n");
+    assert!(!bin_dir.join("devinorium").exists());
+    assert_eq!(
+        fs::read(
+            temp.path()
+                .join("xdg/devinorium-server/devinorium-server-legacy")
+        )
+        .unwrap(),
+        b"legacy server\n"
+    );
+    assert!(stdout.contains(&format!("Installed {}", installed.display())));
+    assert!(stdout.contains("does not shadow the desktop client"));
+
+    let unit =
+        fs::read_to_string(temp.path().join(".config/systemd/user/devinorium.service")).unwrap();
+    assert!(unit.contains(&format!("ExecStart=\"{}\" --data-dir", installed.display())));
+    assert!(!unit.contains("/devinorium\" --data-dir"));
 }
 
 #[test]

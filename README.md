@@ -44,7 +44,7 @@ Windows PowerShell:
 irm https://gitlab.com/HttpAnimations/devinorium/-/releases/permalink/latest/downloads/install.ps1 | iex
 ```
 
-The installer downloads the current stable server, verifies its checksum, installs it for the current user, and starts it. Open `http://localhost:7878` and finish the setup wizard.
+The installer downloads the current stable server, verifies its checksum, installs it for the current user, and starts it. On Linux and macOS, the standalone server command is `devinorium-server`, keeping it separate from the desktop client launcher. Open `http://localhost:7878` and finish the setup wizard.
 
 Docker remains available for container deployments:
 
