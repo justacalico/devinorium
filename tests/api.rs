@@ -8209,6 +8209,92 @@ async fn provider_list_reports_ready_for_default_command() {
     assert_eq!(devin["status"], "ready", "body: {body}");
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn provider_list_probes_instances_in_parallel() {
+    let (app, db) = make_app().await;
+    let cookie = login(&app).await;
+    let dir = tempfile::tempdir().unwrap();
+    let starts = dir.path().join("starts");
+    let gate = dir.path().join("gate");
+
+    for (id, name) in [("probe-one", "Probe One"), ("probe-two", "Probe Two")] {
+        let script = dir.path().join(id);
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\necho {id} >> '{}'\ni=0\nwhile [ ! -f '{}' ] && [ \"$i\" -lt 300 ]; do\n  sleep 0.01\n  i=$((i + 1))\ndone\n[ -f '{}' ]\n",
+                starts.display(),
+                gate.display(),
+                gate.display(),
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        db.create_provider_instance(&db::provider_instances::ProviderInstanceWrite {
+            id: id.into(),
+            driver: "acp".into(),
+            display_name: name.into(),
+            enabled: true,
+            command_path: script.display().to_string(),
+            command_args: "[]".into(),
+            environment: "[]".into(),
+            config: r#"{"customModels":[]}"#.into(),
+            icon: String::new(),
+            accent_color: String::new(),
+            sort_order: 20,
+        })
+        .await
+        .unwrap();
+    }
+
+    let request_app = app.clone();
+    let request_cookie = cookie.clone();
+    let request = tokio::spawn(async move {
+        request_app
+            .oneshot(authed(
+                "GET",
+                "/api/provider-instances",
+                &request_cookie,
+                "",
+            ))
+            .await
+            .unwrap()
+    });
+
+    let mut both_started = false;
+    for _ in 0..100 {
+        let count = std::fs::read_to_string(&starts)
+            .map(|contents| contents.lines().count())
+            .unwrap_or(0);
+        if count == 2 {
+            both_started = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    std::fs::write(&gate, "go").unwrap();
+    assert!(both_started, "provider probes did not overlap");
+
+    let resp = tokio::time::timeout(std::time::Duration::from_secs(2), request)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let entries: Vec<serde_json::Value> = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|entry| entry["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("probe-")))
+            .count(),
+        2,
+        "body: {body}"
+    );
+}
+
 #[tokio::test]
 async fn provider_instance_crud_is_owner_only_and_redacts_secrets() {
     let (app, db) = make_app().await;

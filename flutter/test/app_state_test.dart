@@ -25,6 +25,14 @@ http.Response _json(int status, Object body) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
+Future<void> _waitFor(bool Function() condition) async {
+  for (var i = 0; i < 200; i++) {
+    if (condition()) return;
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+  fail('timed out waiting for asynchronous state');
+}
+
 ApiClient _clientFor(List<http.Response> responses) {
   var index = 0;
   return ApiClient.withClient(
@@ -40,6 +48,43 @@ ApiClient _clientFor(List<http.Response> responses) {
         return _json(404, {'error': 'unexpected request to ${req.url.path}'});
       }
       return responses[index++];
+    }),
+  );
+}
+
+ApiClient _clientForBootstrap(
+  List<http.Response> responses, {
+  bool includeModels = true,
+}) {
+  return ApiClient.withClient(
+    MockClient((req) async {
+      if (req.url.path == '/healthz') return responses[0];
+      if (req.url.path == '/api/setup') {
+        return _json(200, {
+          'setup_required': false,
+          'setup_completed': true,
+          'needs_owner_account': false,
+        });
+      }
+      if (req.url.path == '/api/auth/me') return responses[1];
+      if (req.url.path == '/api/provider-instances') return responses[2];
+      if (req.url.path == '/api/models') {
+        return includeModels
+            ? responses[3]
+            : _json(404, {'error': 'no models'});
+      }
+      if (req.url.path == '/api/projects') return responses[4];
+      if (req.url.path == '/api/project-groups' ||
+          req.url.path == '/api/threads' ||
+          req.url.path == '/api/thread-groups' ||
+          (req.url.path.startsWith('/api/projects/') &&
+              req.url.path.endsWith('/threads'))) {
+        return _json(200, []);
+      }
+      if (req.url.path == '/api/threads/runs') {
+        return _json(200, {'running_ids': []});
+      }
+      return _json(404, {'error': 'unexpected request to ${req.url.path}'});
     }),
   );
 }
@@ -253,7 +298,94 @@ void main() {
       expect(state.dialog, DialogKind.setup);
       expect(state.view, AppView.app);
       expect(state.user, isNull);
-      expect(userRequests, 0);
+      expect(userRequests, 1);
+    });
+
+    test('bootstrap probes health setup and user together', () async {
+      SharedPreferences.setMockInitialValues({});
+      final health = Completer<http.Response>();
+      final requested = <String>[];
+      final client = ApiClient.withClient(
+        MockClient((req) async {
+          requested.add(req.url.path);
+          if (req.url.path == '/healthz') return health.future;
+          if (req.url.path == '/api/setup') {
+            return _json(200, {
+              'setup_required': false,
+              'setup_completed': true,
+              'needs_owner_account': false,
+            });
+          }
+          if (req.url.path == '/api/auth/me') {
+            return _json(401, {'error': 'unauthorized'});
+          }
+          return _json(200, {});
+        }),
+      );
+      final state = AppState(api: ApiService(client: client));
+
+      final bootstrap = state.bootstrap();
+      await _waitFor(
+        () =>
+            requested.contains('/healthz') &&
+            requested.contains('/api/setup') &&
+            requested.contains('/api/auth/me'),
+      );
+
+      expect(requested, contains('/healthz'));
+      expect(requested, contains('/api/setup'));
+      expect(requested, contains('/api/auth/me'));
+      health.complete(_json(200, {'status': 'ok'}));
+      await bootstrap;
+      state.stopHealthChecks();
+    });
+
+    test('bootstrap does not wait for provider inventory', () async {
+      SharedPreferences.setMockInitialValues({});
+      final providers = Completer<http.Response>();
+      final client = ApiClient.withClient(
+        MockClient((req) async {
+          if (req.url.path == '/healthz') return _json(200, {'status': 'ok'});
+          if (req.url.path == '/api/setup') {
+            return _json(200, {
+              'setup_required': false,
+              'setup_completed': true,
+              'needs_owner_account': false,
+            });
+          }
+          if (req.url.path == '/api/auth/me') {
+            return _json(200, {
+              'id': 1,
+              'username': 'owner',
+              'role': 'user',
+              'is_owner': true,
+              'totp_enabled': false,
+              'provider_id': 'devin-cli',
+              'provider_command': 'devin',
+            });
+          }
+          if (req.url.path == '/api/provider-instances') {
+            return providers.future;
+          }
+          if (req.url.path == '/api/projects' ||
+              req.url.path == '/api/project-groups') {
+            return _json(200, []);
+          }
+          return _json(200, {});
+        }),
+      );
+      final state = AppState(api: ApiService(client: client));
+      var finished = false;
+      final bootstrap = state.bootstrap().then((_) => finished = true);
+
+      await _waitFor(() => finished);
+
+      expect(finished, isTrue);
+      expect(state.user?.username, 'owner');
+      providers.complete(_json(200, []));
+      await bootstrap;
+      await pumpEventQueue();
+      state.stopHealthChecks();
     });
 
     test(
@@ -291,7 +423,7 @@ void main() {
     test('bootstrap sets user and loads projects', () async {
       final state = AppState(
         api: ApiService(
-          client: _clientFor([
+          client: _clientForBootstrap([
             _json(200, {}),
             _json(200, {
               'id': 1,
@@ -334,6 +466,7 @@ void main() {
       );
 
       await state.bootstrap();
+      await pumpEventQueue();
       expect(state.view, AppView.app);
       expect(state.user?.username, 'owner');
       expect(state.models, hasLength(1));
@@ -350,7 +483,7 @@ void main() {
       });
       final state = AppState(
         api: ApiService(
-          client: _clientFor([
+          client: _clientForBootstrap([
             _json(200, {}),
             _json(200, {
               'id': 1,
@@ -389,6 +522,7 @@ void main() {
       );
 
       await state.bootstrap();
+      await pumpEventQueue();
       expect(state.view, AppView.app);
       expect(state.selectedProvider, 'opencode');
       expect(state.selectedModel, 'oc-m2');
@@ -406,7 +540,7 @@ void main() {
         });
         final state = AppState(
           api: ApiService(
-            client: _clientFor([
+            client: _clientForBootstrap([
               _json(200, {}),
               _json(200, {
                 'id': 1,
@@ -439,6 +573,7 @@ void main() {
         );
 
         await state.bootstrap();
+        await pumpEventQueue();
         expect(state.view, AppView.app);
         expect(state.selectedProvider, 'devin-cli');
         expect(state.selectedModel, 'glm-5-2');
@@ -455,7 +590,7 @@ void main() {
         });
         final state = AppState(
           api: ApiService(
-            client: _clientFor([
+            client: _clientForBootstrap([
               _json(200, {}),
               _json(200, {
                 'id': 1,
@@ -493,6 +628,7 @@ void main() {
         );
 
         await state.bootstrap();
+        await pumpEventQueue();
         expect(state.view, AppView.app);
         expect(state.selectedProvider, 'opencode');
         expect(state.selectedModel, 'oc-m2');
@@ -507,7 +643,7 @@ void main() {
         });
         final state = AppState(
           api: ApiService(
-            client: _clientFor([
+            client: _clientForBootstrap([
               _json(200, {}),
               _json(200, {
                 'id': 1,
@@ -552,6 +688,7 @@ void main() {
         );
 
         await state.bootstrap();
+        await pumpEventQueue();
         expect(state.view, AppView.app);
         expect(state.selectedProvider, 'devin-cli');
         expect(state.selectedModel, 'glm-5-2');
@@ -566,7 +703,7 @@ void main() {
         });
         final state = AppState(
           api: ApiService(
-            client: _clientFor([
+            client: _clientForBootstrap([
               _json(200, {}),
               _json(200, {
                 'id': 1,
@@ -591,9 +728,7 @@ void main() {
                   'status': 'error',
                 },
               ]),
-              // No /api/models response: an unavailable provider never asks
-              // for a catalog. The projects reply landing here proves the
-              // request order skipped it.
+              _json(200, []),
               _json(200, [
                 {
                   'id': 1,
@@ -605,11 +740,12 @@ void main() {
               ]),
               _json(200, []),
               _json(200, []),
-            ]),
+            ], includeModels: false),
           ),
         );
 
         await state.bootstrap();
+        await pumpEventQueue();
         expect(state.view, AppView.app);
         expect(state.selectedProvider, 'opencode');
         expect(state.models, isEmpty);
@@ -627,7 +763,7 @@ void main() {
         });
         final state = AppState(
           api: ApiService(
-            client: _clientFor([
+            client: _clientForBootstrap([
               _json(200, {}),
               _json(200, {
                 'id': 1,
@@ -660,6 +796,7 @@ void main() {
         );
 
         await state.bootstrap();
+        await pumpEventQueue();
         expect(state.view, AppView.app);
         expect(state.selectedProvider, 'devin-cli');
         expect(state.selectedModel, 'glm-5-2');
@@ -885,6 +1022,69 @@ void main() {
       expect(state.serverProfiles.first.username, 'owner');
       expect(state.dialog, DialogKind.none);
       expect(state.globalError, isEmpty);
+    });
+
+    test('webLogin starts user and setup loading together', () async {
+      SharedPreferences.setMockInitialValues({});
+      final me = Completer<http.Response>();
+      final setup = Completer<http.Response>();
+      final requested = <String>[];
+      final client = ApiClient.withClient(
+        MockClient((req) async {
+          requested.add(req.url.path);
+          if (req.url.path == '/api/auth/login') {
+            return _json(200, {
+              'ok': true,
+              'totp_required': false,
+              'username': 'owner',
+              'token': 'abc',
+            });
+          }
+          if (req.url.path == '/api/auth/me') return me.future;
+          if (req.url.path == '/api/setup') return setup.future;
+          if (req.url.path == '/api/projects' ||
+              req.url.path == '/api/project-groups' ||
+              req.url.path == '/api/provider-instances' ||
+              req.url.path == '/api/threads' ||
+              req.url.path == '/api/thread-groups') {
+            return _json(200, []);
+          }
+          if (req.url.path == '/api/threads/runs') {
+            return _json(200, {'running_ids': []});
+          }
+          return _json(404, {'error': 'unexpected request to ${req.url.path}'});
+        }),
+      );
+      final state = AppState(api: ApiService(client: client));
+      state.setView(AppView.app);
+
+      final login = state.webLogin(username: 'owner', password: 'pw');
+      await _waitFor(
+        () =>
+            requested.contains('/api/auth/me') &&
+            requested.contains('/api/setup'),
+      );
+
+      setup.complete(
+        _json(200, {
+          'setup_required': false,
+          'setup_completed': true,
+          'needs_owner_account': false,
+        }),
+      );
+      me.complete(
+        _json(200, {
+          'id': 1,
+          'username': 'owner',
+          'role': 'user',
+          'is_owner': true,
+          'totp_enabled': false,
+          'provider_id': 'devin-cli',
+          'provider_command': 'devin',
+        }),
+      );
+      expect(await login, isNull);
+      expect(state.user?.username, 'owner');
     });
 
     test('webLogin returns the TOTP prompt when required', () async {
@@ -1144,6 +1344,81 @@ void main() {
   });
 
   group('Projects and threads', () {
+    test('loadProjects starts projects and groups together', () async {
+      final projects = Completer<http.Response>();
+      final groups = Completer<http.Response>();
+      final requested = <String>[];
+      final client = ApiClient.withClient(
+        MockClient((req) async {
+          requested.add(req.url.path);
+          if (req.url.path == '/api/projects') return projects.future;
+          if (req.url.path == '/api/project-groups') return groups.future;
+          return _json(404, {'error': 'unexpected request to ${req.url.path}'});
+        }),
+      );
+      final base = AppState.test(api: ApiService(client: client));
+
+      final load = base.loadProjects();
+      await _waitFor(
+        () =>
+            requested.contains('/api/projects') &&
+            requested.contains('/api/project-groups'),
+      );
+
+      projects.complete(_json(200, []));
+      groups.complete(_json(200, []));
+      await load;
+      expect(base.projects, isEmpty);
+    });
+
+    test(
+      'loadProjects waits to page groups until the first chunk merges',
+      () async {
+        final projects = Completer<http.Response>();
+        final offsets = <String>[];
+        var projectRequests = 0;
+        final client = ApiClient.withClient(
+          MockClient((req) async {
+            if (req.url.path == '/api/projects') {
+              projectRequests++;
+              offsets.add(req.url.queryParameters['offset'] ?? '0');
+              if (projectRequests == 1) return projects.future;
+              return _json(200, []);
+            }
+            if (req.url.path == '/api/project-groups') {
+              return _json(200, [
+                {'id': 1, 'name': 'group', 'position': 0, 'created_at': ''},
+              ]);
+            }
+            return _json(404, {
+              'error': 'unexpected request to ${req.url.path}',
+            });
+          }),
+        );
+        final base = AppState.test(api: ApiService(client: client));
+        final chunk = List.generate(
+          50,
+          (i) => {
+            'id': i + 1,
+            'name': 'p${i + 1}',
+            'path': '/x${i + 1}',
+            'created_at': '',
+            'updated_at': '',
+          },
+        );
+
+        final load = base.loadProjects();
+        await _waitFor(() => projectRequests == 1);
+        await pumpEventQueue();
+        expect(projectRequests, 1);
+
+        projects.complete(_json(200, chunk));
+        await load;
+        await _waitFor(() => projectRequests == 2);
+        expect(offsets, ['0', '50']);
+      },
+    );
+
     test('selectProject sets active and loads threads', () async {
       final state = AppState(
         api: ApiService(
@@ -1174,6 +1449,59 @@ void main() {
       expect(base.activeProjectId, 1);
       expect(base.threads, hasLength(1));
       expect(base.page, MainPage.threads);
+    });
+
+    test('selectProject starts project threads in parallel', () async {
+      final userThreads = Completer<http.Response>();
+      final projectThreads = Completer<http.Response>();
+      final requested = <String>[];
+      final client = ApiClient.withClient(
+        MockClient((req) async {
+          requested.add(req.url.path);
+          if (req.url.path == '/api/threads') return userThreads.future;
+          if (req.url.path == '/api/thread-groups') return _json(200, []);
+          if (req.url.path == '/api/projects/1/threads') {
+            return projectThreads.future;
+          }
+          if (req.url.path == '/api/threads/runs') {
+            return _json(200, {'running_ids': []});
+          }
+          return _json(404, {'error': 'unexpected request to ${req.url.path}'});
+        }),
+      );
+      final base = AppState.test(
+        api: ApiService(client: client),
+        projects: [
+          Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+        ],
+      );
+      base.setView(AppView.app);
+
+      final selection = base.selectProject(1);
+      await _waitFor(
+        () =>
+            requested.contains('/api/threads') &&
+            requested.contains('/api/projects/1/threads'),
+      );
+      projectThreads.complete(
+        _json(200, [
+          {
+            'id': 'project-thread',
+            'title': 'project',
+            'project_id': 1,
+            'model': '',
+            'permission_mode': 'normal',
+            'created_at': '',
+            'updated_at': '',
+          },
+        ]),
+      );
+      await pumpEventQueue();
+      expect(base.threads, isEmpty);
+
+      userThreads.complete(_json(200, []));
+      await selection;
+      expect(base.threads.single.id, 'project-thread');
     });
 
     test('selectProject preserves active thread and project', () async {

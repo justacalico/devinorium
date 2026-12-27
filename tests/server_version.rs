@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use tower::ServiceExt;
 
@@ -118,4 +118,22 @@ async fn server_version_is_public_and_matches_cargo() {
         env!("CARGO_PKG_VERSION"),
         "reported version should match the crate version"
     );
+}
+
+#[tokio::test]
+async fn static_assets_use_brotli_when_accepted() {
+    let (app, _db) = make_app().await;
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .header(header::ACCEPT_ENCODING, "br")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.headers()[header::CONTENT_ENCODING], "br");
 }

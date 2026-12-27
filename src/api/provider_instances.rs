@@ -2,6 +2,7 @@ use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, Router};
 use axum::Json;
+use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{bad_request, forbidden, map_err_internal, not_found};
@@ -454,15 +455,25 @@ async fn list_instances(
         Ok(rows) => rows,
         Err(e) => return map_err_internal(e).into_response(),
     };
+    let probes = rows
+        .into_iter()
+        .filter(|row| user.is_owner || row.enabled)
+        .map(|row| {
+            let machine = machine.clone();
+            let state = state.clone();
+            async move {
+                match machine {
+                    Some(client) => instance_out_on_machine(&state, &row, Some(&client)).await,
+                    None => instance_out(&state, &row).await,
+                }
+            }
+        });
+    let results = futures::stream::iter(probes)
+        .buffered(8)
+        .collect::<Vec<_>>()
+        .await;
     let mut out = Vec::new();
-    for row in rows {
-        if !user.is_owner && !row.enabled {
-            continue;
-        }
-        let result = match &machine {
-            Some(client) => instance_out_on_machine(&state, &row, Some(client)).await,
-            None => instance_out(&state, &row).await,
-        };
+    for result in results {
         match result {
             Ok(instance) => out.push(instance),
             Err(e) => return map_err_internal(e).into_response(),

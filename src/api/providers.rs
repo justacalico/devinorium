@@ -5,6 +5,7 @@ use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, Router};
 use axum::Json;
+use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::session::CurrentUser;
@@ -38,52 +39,61 @@ async fn list(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> 
         Ok(rows) => rows,
         Err(e) => return crate::api::map_err_internal(e).into_response(),
     };
-    let mut entries = Vec::new();
-    for row in rows {
-        if !user.is_owner && !row.enabled {
-            continue;
-        }
-        let entry = match crate::providers::instances::ProviderInstance::from_row(&row) {
-            Ok(instance) => {
-                let status = if instance.enabled {
-                    state.provider_status.status_for_instance(&instance).await
-                } else {
-                    ProviderStatus {
-                        installed: false,
-                        version: None,
-                        status: "disabled",
-                        message: Some("instance is disabled".into()),
+    let probes = rows
+        .into_iter()
+        .filter(|row| user.is_owner || row.enabled)
+        .map(|row| {
+            let state = &state;
+            async move {
+                match crate::providers::instances::ProviderInstance::from_row(&row) {
+                    Ok(instance) => {
+                        let status = if instance.enabled {
+                            state.provider_status.status_for_instance(&instance).await
+                        } else {
+                            ProviderStatus {
+                                installed: false,
+                                version: None,
+                                status: "disabled",
+                                message: Some("instance is disabled".into()),
+                            }
+                        };
+                        let capabilities = instance.capabilities();
+                        ProviderEntry {
+                            id: instance.id,
+                            name: instance.display_name.clone(),
+                            driver: instance.driver,
+                            display_name: instance.display_name,
+                            enabled: instance.enabled,
+                            capabilities,
+                            status,
+                        }
                     }
-                };
-                let capabilities = instance.capabilities();
-                ProviderEntry {
-                    id: instance.id,
-                    name: instance.display_name.clone(),
-                    driver: instance.driver,
-                    display_name: instance.display_name,
-                    enabled: instance.enabled,
-                    capabilities,
-                    status,
+                    Err(e) => ProviderEntry {
+                        id: row.id.clone(),
+                        name: row.display_name.clone(),
+                        driver: row.driver.clone(),
+                        display_name: row.display_name.clone(),
+                        enabled: row.enabled,
+                        capabilities: crate::providers::drivers::capabilities_for_driver(
+                            &row.driver,
+                        )
+                        .unwrap_or_else(
+                            crate::providers::drivers::ProviderCapabilities::conservative,
+                        ),
+                        status: ProviderStatus {
+                            installed: false,
+                            version: None,
+                            status: "error",
+                            message: Some(e.to_string()),
+                        },
+                    },
                 }
             }
-            Err(e) => ProviderEntry {
-                id: row.id.clone(),
-                name: row.display_name.clone(),
-                driver: row.driver.clone(),
-                display_name: row.display_name.clone(),
-                enabled: row.enabled,
-                capabilities: crate::providers::drivers::capabilities_for_driver(&row.driver)
-                    .unwrap_or_else(crate::providers::drivers::ProviderCapabilities::conservative),
-                status: ProviderStatus {
-                    installed: false,
-                    version: None,
-                    status: "error",
-                    message: Some(e.to_string()),
-                },
-            },
-        };
-        entries.push(entry);
-    }
+        });
+    let entries = futures::stream::iter(probes)
+        .buffered(8)
+        .collect::<Vec<_>>()
+        .await;
     axum::Json(entries).into_response()
 }
 

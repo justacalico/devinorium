@@ -30,15 +30,14 @@ Future<void> main() async {
   await initializeWindow();
 
   final themeProvider = ThemeProvider();
-  await themeProvider.loadInitial();
-
   final zoomController = ZoomController();
-  if (ZoomController.isDesktop) {
-    await zoomController.load();
-  }
-
   final layoutStore = LayoutStore();
-  await layoutStore.load();
+  await Future.wait([
+    themeProvider.loadInitial(),
+    if (ZoomController.isDesktop) zoomController.load(),
+    layoutStore.load(),
+    AppFonts.loadBundledCjkFont(),
+  ]);
 
   final appState = AppState();
   appState.bootstrap().catchError((Object e, StackTrace _) {
