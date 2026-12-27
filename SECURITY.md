@@ -2,9 +2,7 @@
 
 ## Reporting a vulnerability
 
-Do not open a public issue for security reports. Email the maintainers
-privately or use the repository's private vulnerability reporting if it is
-enabled on the hosting platform.
+Do not open a public issue for security reports. Open a confidential issue in the repository or use private vulnerability reporting when it is available.
 
 Include:
 
@@ -12,20 +10,16 @@ Include:
 - Steps to reproduce or a proof of concept.
 - Affected versions, if known.
 
-## Deployment notes
+## Running Devinorium safely
 
-Devinorium runs AI agents that can read and write files on the host. Treat
-the server as privileged:
+Devinorium runs agents that can read files, edit files, use terminals, and access configured services. Treat the server as privileged:
 
-- Put it behind TLS and a strong password in production.
-- Keep `config.toml` private. It contains the session signing key generated
-  on first run.
-- Treat hub node tokens as full-access credentials for their satellites.
-  They are stored in the hub database; satellite state files store only
-  token hashes, but those files also contain the machine identity private
-  key and must remain owner-only.
-- Do not expose the plain `--dev` mode on a network interface; it disables
-  authentication.
+- Put it behind HTTPS in production.
+- Use strong passwords and enable two-factor authentication.
+- Keep `config.toml`, the database, machine pairing state, and provider credentials private.
+- Pair only machines you control, and remove machines you no longer use.
+- Remember that additional users share managed project directories.
+- Install only plugins, MCP servers, and tool bundles you trust.
+- Never expose `--dev` mode on a network. It disables authentication.
 
-See `docs/deployment.md` and `docs/federation.md` for the full hardening
-guidance.
+See `docs/deployment.md` and `docs/federation.md` for deployment and machine-sharing guidance.

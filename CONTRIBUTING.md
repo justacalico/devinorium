@@ -3,37 +3,32 @@
 ## Development setup
 
 - Backend: Rust. Run `cargo test` before submitting changes.
-- Frontend: Flutter web under `flutter/`. Run `flutter test` and
-  `flutter analyze` from that directory.
-- Dev server: `cargo run -- --dev --local` binds a random loopback port with
-  no login and an in-memory database. Plain `--dev` binds all interfaces
-  without authentication; only use it when you need to reach the server from
-  another machine.
+- Frontend: Flutter under `flutter/`. Run `flutter analyze` and `flutter test` from that directory.
+- Development server: `cargo run -- --dev --local` binds a random loopback port, skips login, and uses an in-memory database.
+- Build the embedded web UI with `./scripts/build-flutter.sh` before building a release binary.
 
 ## Commits
 
-All commits must follow Conventional Commits (`<type>: <description>`) so
-cocogitto can bump versions and generate the changelog. Valid types:
-`feat`, `fix`, `chore`, `ci`, `docs`, `refactor`, `style`, `test`, `perf`,
-`revert`, `build`, `misc`.
+All commits must follow Conventional Commits: `<type>: <description>`. Valid types are `feat`, `fix`, `chore`, `ci`, `docs`, `refactor`, `style`, `test`, `perf`, `revert`, `build`, and `misc`.
 
-Install the commit-msg hook so non-conventional subjects get prefixed with
-`misc:` automatically:
+Install the commit message hook:
 
-```bash
+```sh
 git config core.hooksPath .githooks
 ```
 
-## Testing
+## Tests
 
-- `cargo test` must pass.
-- `cd flutter && flutter test` must pass.
-- Add tests for new behavior in both the Rust backend and the Flutter
-  frontend.
-- Do not rely on CI status as a substitute for local verification.
+Before opening a merge request:
+
+```sh
+cargo test
+cd flutter
+flutter test
+```
+
+Add tests for new behavior in the Rust backend and Flutter frontend. Do not rely on CI instead of local verification.
 
 ## Merge requests
 
-- Keep modules focused; do not create god files.
-- Do not squash merge requests. Use a regular merge commit so each
-  conventional commit is preserved for the changelog.
+Keep modules focused and merge with a regular merge commit. Do not squash, because the changelog is generated from individual conventional commits.
