@@ -6,6 +6,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::api::map_err_internal;
@@ -707,6 +708,75 @@ pub(super) async fn rename(
     }
 
     Json(serde_json::json!({"ok": true})).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct DeleteWorktree {
+    force: Option<bool>,
+}
+
+pub(super) async fn delete_worktree(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    Query(req): Query<DeleteWorktree>,
+) -> Response {
+    match crate::worktree_cleanup::delete_thread_worktree(
+        &state,
+        &user,
+        &id,
+        req.force.unwrap_or(false),
+    )
+    .await
+    {
+        Ok(true) => match state.db.get_thread(&id, user.id).await {
+            Ok(Some(thread)) => Json(ThreadOut::from(thread)).into_response(),
+            Ok(None) => (
+                StatusCode::NOT_FOUND,
+                Json(crate::api::ApiError::new("not found")),
+            )
+                .into_response(),
+            Err(e) => map_err_internal(e).into_response(),
+        },
+        Ok(false) => (
+            StatusCode::CONFLICT,
+            Json(crate::api::ApiError::new("worktree changed while deleting")),
+        )
+            .into_response(),
+        Err(crate::worktree_cleanup::ManualDeleteError::NotFound) => (
+            StatusCode::NOT_FOUND,
+            Json(crate::api::ApiError::new("not found")),
+        )
+            .into_response(),
+        Err(crate::worktree_cleanup::ManualDeleteError::NoWorktree) => (
+            StatusCode::NOT_FOUND,
+            Json(crate::api::ApiError::new("thread has no worktree")),
+        )
+            .into_response(),
+        Err(crate::worktree_cleanup::ManualDeleteError::NotManaged) => (
+            StatusCode::BAD_REQUEST,
+            Json(crate::api::ApiError::new(
+                "worktree is not managed by this server",
+            )),
+        )
+            .into_response(),
+        Err(crate::worktree_cleanup::ManualDeleteError::ActiveRun) => (
+            StatusCode::CONFLICT,
+            Json(crate::api::ApiError::new("thread is running")),
+        )
+            .into_response(),
+        Err(crate::worktree_cleanup::ManualDeleteError::Unsafe(warning)) => (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({
+                "error": "worktree has unsafe changes",
+                "warning": warning,
+            })),
+        )
+            .into_response(),
+        Err(crate::worktree_cleanup::ManualDeleteError::Internal) => {
+            map_err_internal("worktree deletion failed").into_response()
+        }
+    }
 }
 
 pub(super) async fn pin(

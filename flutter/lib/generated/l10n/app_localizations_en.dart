@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2995,4 +2996,57 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get machineOffline => 'Offline';
+
+  @override
+  String get worktreeCleanupTitle => 'Worktree cleanup';
+
+  @override
+  String get worktreeCleanupDescription =>
+      'Automatically remove unused managed worktrees. Conversations and branches are kept, and a removed worktree is recreated when you continue the thread.';
+
+  @override
+  String get worktreeCleanupMerge =>
+      'Remove worktrees after their merge request is merged';
+
+  @override
+  String get worktreeCleanupMergeDays => 'Days after merge';
+
+  @override
+  String get worktreeCleanupIdle => 'Remove worktrees after inactivity';
+
+  @override
+  String get worktreeCleanupIdleDays => 'Idle days';
+
+  @override
+  String get worktreeCleanupDisk => 'Remove worktrees when disk space is low';
+
+  @override
+  String get worktreeCleanupDiskThreshold => 'Start cleanup at percent full';
+
+  @override
+  String get worktreeCleanupDiskTarget => 'Stop cleanup at percent full';
+
+  @override
+  String get worktreeCleanupInvalid =>
+      'Enter valid cleanup values. The disk target must be below the threshold.';
+
+  @override
+  String get worktreeRemoved => 'Worktree removed';
+
+  @override
+  String get worktreeDirtyWarning => 'Worktree has uncommitted changes';
+
+  @override
+  String get worktreeUnpushedWarning => 'Worktree has unpushed commits';
+
+  @override
+  String get deleteWorktree => 'Delete worktree';
+
+  @override
+  String get deleteWorktreeConfirm =>
+      'Delete this worktree? The conversation and branch stay intact, and the worktree is recreated when you continue the thread.';
+
+  @override
+  String get deleteWorktreeUnsafeConfirm =>
+      'This worktree has unsaved or unpushed work. Delete it anyway?';
 }

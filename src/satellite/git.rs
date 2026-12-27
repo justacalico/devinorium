@@ -60,11 +60,15 @@ pub struct GitCall {
     // branches
     #[serde(default)]
     query: Option<String>,
-    // branch/checkout
+    // branch/checkout and ref checks
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
     base: Option<String>,
+    #[serde(default)]
+    reference: Option<String>,
+    #[serde(default)]
+    target: Option<String>,
     #[serde(default)]
     switch: bool,
     #[serde(default)]
@@ -114,6 +118,35 @@ async fn dispatch(
     match method {
         "repo_status" => Ok(val!(git.repo_status(repo, req.force).await)),
         "status" => Ok(val!(git.status(repo, req.force).await)),
+        "worktree_dirty" => Ok(val!(git.worktree_dirty(repo).await)),
+        "ref_exists" => Ok(val!(
+            git.ref_exists(repo, req.reference.as_deref().unwrap_or(""))
+                .await
+        )),
+        "branch_unique_committed_at" => Ok(val!(
+            git.branch_unique_committed_at(repo, req.branch.as_deref().unwrap_or(""))
+                .await
+        )),
+        "branch_contained_in" => Ok(val!(
+            git.branch_contained_in(
+                repo,
+                req.branch.as_deref().unwrap_or(""),
+                req.target.as_deref().unwrap_or(""),
+            )
+            .await
+        )),
+        "branch_pushed_anywhere" => Ok(val!(
+            git.branch_pushed_anywhere(repo, req.branch.as_deref().unwrap_or(""))
+                .await
+        )),
+        "remote_branch_ref" => Ok(val!(
+            git.remote_branch_ref(repo, req.branch.as_deref().unwrap_or(""))
+                .await
+        )),
+        "branch_merged" => Ok(val!(
+            git.branch_merged(repo, req.branch.as_deref().unwrap_or(""))
+                .await
+        )),
         "file_statuses" => Ok(val!(git.file_statuses(repo).await)),
         "changes" => Ok(val!(git.changes(repo, req.force).await)),
         "change_diff" => Ok(val!(
@@ -170,6 +203,10 @@ async fn dispatch(
             git.checkout(repo, req.ref_name.as_deref().unwrap_or(""), req.track)
                 .await
         )),
+        "fetch" => {
+            git.fetch(repo).await?;
+            Ok(serde_json::Value::Null)
+        }
         "pull" => {
             git.pull(repo).await?;
             Ok(serde_json::Value::Null)

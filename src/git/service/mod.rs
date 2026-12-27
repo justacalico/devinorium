@@ -12,6 +12,7 @@ pub mod branch;
 pub mod changes;
 pub mod diff;
 pub mod log;
+pub mod refs;
 pub mod runner;
 pub mod status;
 pub mod sync;

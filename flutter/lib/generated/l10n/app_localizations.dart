@@ -5293,6 +5293,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Offline'**
   String get machineOffline;
+
+  /// No description provided for @worktreeCleanupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Worktree cleanup'**
+  String get worktreeCleanupTitle;
+
+  /// No description provided for @worktreeCleanupDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically remove unused managed worktrees. Conversations and branches are kept, and a removed worktree is recreated when you continue the thread.'**
+  String get worktreeCleanupDescription;
+
+  /// No description provided for @worktreeCleanupMerge.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove worktrees after their merge request is merged'**
+  String get worktreeCleanupMerge;
+
+  /// No description provided for @worktreeCleanupMergeDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Days after merge'**
+  String get worktreeCleanupMergeDays;
+
+  /// No description provided for @worktreeCleanupIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove worktrees after inactivity'**
+  String get worktreeCleanupIdle;
+
+  /// No description provided for @worktreeCleanupIdleDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Idle days'**
+  String get worktreeCleanupIdleDays;
+
+  /// No description provided for @worktreeCleanupDisk.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove worktrees when disk space is low'**
+  String get worktreeCleanupDisk;
+
+  /// No description provided for @worktreeCleanupDiskThreshold.
+  ///
+  /// In en, this message translates to:
+  /// **'Start cleanup at percent full'**
+  String get worktreeCleanupDiskThreshold;
+
+  /// No description provided for @worktreeCleanupDiskTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop cleanup at percent full'**
+  String get worktreeCleanupDiskTarget;
+
+  /// No description provided for @worktreeCleanupInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter valid cleanup values. The disk target must be below the threshold.'**
+  String get worktreeCleanupInvalid;
+
+  /// No description provided for @worktreeRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Worktree removed'**
+  String get worktreeRemoved;
+
+  /// No description provided for @worktreeDirtyWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Worktree has uncommitted changes'**
+  String get worktreeDirtyWarning;
+
+  /// No description provided for @worktreeUnpushedWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Worktree has unpushed commits'**
+  String get worktreeUnpushedWarning;
+
+  /// No description provided for @deleteWorktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete worktree'**
+  String get deleteWorktree;
+
+  /// No description provided for @deleteWorktreeConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this worktree? The conversation and branch stay intact, and the worktree is recreated when you continue the thread.'**
+  String get deleteWorktreeConfirm;
+
+  /// No description provided for @deleteWorktreeUnsafeConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'This worktree has unsaved or unpushed work. Delete it anyway?'**
+  String get deleteWorktreeUnsafeConfirm;
 }
 
 class _AppLocalizationsDelegate

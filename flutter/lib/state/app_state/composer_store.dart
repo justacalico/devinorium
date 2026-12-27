@@ -82,7 +82,7 @@ mixin ComposerStore on AppStateBase {
     // per keystroke. A save for another thread's key, or one right after a
     // delete, flushes the whole map so switches and restores never strand
     // a pending draft.
-    final now = DateTime.now();
+    final now = clock.now();
     final last = _lastDraftPersist;
     final throttled =
         text.isNotEmpty &&
@@ -108,11 +108,11 @@ mixin ComposerStore on AppStateBase {
       _draftTailFlushScheduled = false;
       final last = _lastDraftPersist;
       if (last == null || !_composerDrafts.containsKey(key)) return;
-      if (DateTime.now().difference(last) < const Duration(milliseconds: 400)) {
+      if (clock.now().difference(last) < const Duration(milliseconds: 400)) {
         _scheduleDraftTailFlush(key);
         return;
       }
-      _lastDraftPersist = DateTime.now();
+      _lastDraftPersist = clock.now();
       _lastDraftPersistKey = key;
       _lastDraftPersistWasDelete = false;
       draftPersistWrites++;

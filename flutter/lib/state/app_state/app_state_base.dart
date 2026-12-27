@@ -807,6 +807,7 @@ abstract class AppStateBase extends ChangeNotifier {
   });
   Future<void> saveThreadSettings({ThreadStore? threadStore});
   Future<bool> deleteThread(String id);
+  Future<bool> deleteThreadWorktree(String id, {bool force = false});
   Future<void> deleteThreadGroup(int id);
   Future<void> loadMoreMessages();
   Future<void> resumeThread(String id);

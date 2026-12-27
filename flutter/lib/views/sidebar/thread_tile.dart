@@ -218,6 +218,9 @@ class _ThreadTileState extends State<_ThreadTile>
                                               thread: widget.thread,
                                             ),
                                           ),
+                                          _ThreadWorktreeBadge(
+                                            thread: widget.thread,
+                                          ),
                                           _ThreadMrBadge(
                                             thread: widget.thread,
                                             isActive: widget.isActive,
@@ -314,6 +317,61 @@ class _StatusDot extends StatelessWidget {
     );
     if (status == null) return dot;
     return Tooltip(message: status!.label, child: dot);
+  }
+}
+
+class _ThreadWorktreeBadge extends StatelessWidget {
+  final Thread thread;
+
+  const _ThreadWorktreeBadge({required this.thread});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = l10n(context);
+    final theme = Theme.of(context);
+    if (thread.worktreeState == 'deleted') {
+      return Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: Tooltip(
+          message: l.worktreeRemoved,
+          child: Container(
+            key: Key('thread_worktree_removed_${thread.id}'),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.secondaryContainer.withValues(
+                alpha: 0.55,
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              l.worktreeRemoved,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSecondaryContainer,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final warning = thread.worktreeCleanupWarning;
+    if (warning == null) return const SizedBox.shrink();
+    final message = warning == 'dirty'
+        ? l.worktreeDirtyWarning
+        : l.worktreeUnpushedWarning;
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Tooltip(
+        message: message,
+        child: Icon(
+          key: Key('thread_worktree_warning_${thread.id}'),
+          Icons.warning_amber_rounded,
+          size: 15,
+          color: theme.colorScheme.error,
+        ),
+      ),
+    );
   }
 }
 
@@ -571,6 +629,33 @@ class _ThreadBranchLabel extends StatelessWidget {
   }
 }
 
+Future<void> _deleteWorktree(BuildContext context, Thread thread) async {
+  final state = context.read<AppState>();
+  final l = l10n(context);
+  final unsafe = thread.worktreeCleanupWarning != null;
+  final confirmed = await _confirm(
+    context,
+    unsafe ? l.deleteWorktreeUnsafeConfirm : l.deleteWorktreeConfirm,
+  );
+  if (!confirmed || !context.mounted) return;
+  var deleted = await state.deleteThreadWorktree(thread.id, force: unsafe);
+  if (!context.mounted) return;
+  if (!deleted && !unsafe) {
+    final current = state.threads.where((t) => t.id == thread.id).firstOrNull;
+    if (current?.worktreeCleanupWarning != null) {
+      final retry = await _confirm(context, l.deleteWorktreeUnsafeConfirm);
+      if (!context.mounted) return;
+      if (retry) {
+        deleted = await state.deleteThreadWorktree(thread.id, force: true);
+      }
+    }
+  }
+  if (!context.mounted) return;
+  if (!deleted && state.globalError.isNotEmpty) {
+    showAppMessage(context, state.globalError, kind: MessageKind.error);
+  }
+}
+
 Future<void> _shareAndCopy(BuildContext context, Thread thread) async {
   final state = context.read<AppState>();
   final existing = thread.shareId;
@@ -683,6 +768,20 @@ class _ThreadOptionsMenu extends StatelessWidget {
                     }
                   },
             child: Text(l.linkMergeRequest),
+          ),
+        if (thread.envMode == 'worktree' &&
+            thread.worktreeState == 'active' &&
+            thread.worktreePath?.isNotEmpty == true)
+          MenuItemButton(
+            leadingIcon: Icon(
+              Icons.folder_delete_outlined,
+              size: 18,
+              color: theme.colorScheme.error,
+            ),
+            onPressed: isDeleting
+                ? null
+                : () => _deleteWorktree(context, thread),
+            child: Text(l.deleteWorktree),
           ),
         if (thread.shareId != null)
           MenuItemButton(

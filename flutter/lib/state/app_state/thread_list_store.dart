@@ -774,6 +774,48 @@ mixin ThreadListStore on AppStateBase {
   }
 
   @override
+  Future<bool> deleteThreadWorktree(String id, {bool force = false}) async {
+    final gen = _serverSeq;
+    try {
+      final updated = await api.deleteThreadWorktree(id, force: force);
+      if (gen != _serverSeq) return true;
+      final index = _threads.indexWhere((t) => t.id == id);
+      if (index >= 0) {
+        _threads = [..._threads];
+        _threads[index] = updated;
+      }
+      if (_activeThreadId == id) {
+        await _activeStore?.reloadDetail();
+      }
+      _globalError = '';
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      if (gen != _serverSeq) return true;
+      debugLogFailure('threadList.deleteThreadWorktree', e, threadId: id);
+      final warning = e.data?['warning'];
+      if (e.statusCode == 409 && warning is String) {
+        final index = _threads.indexWhere((t) => t.id == id);
+        if (index >= 0) {
+          _threads = [..._threads];
+          _threads[index] = _threads[index].copyWith(
+            worktreeCleanupWarning: warning,
+          );
+        }
+      }
+      _globalError = '$e';
+      notifyListeners();
+      return false;
+    } catch (e) {
+      if (gen != _serverSeq) return true;
+      debugLogFailure('threadList.deleteThreadWorktree', e, threadId: id);
+      _globalError = '$e';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  @override
   Future<void> deleteThreadGroup(int id) async {
     final gen = _serverSeq;
     try {

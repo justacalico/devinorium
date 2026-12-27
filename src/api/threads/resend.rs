@@ -124,6 +124,7 @@ pub(super) async fn resend(
         )
             .into_response();
     }
+    let _ = state.db.touch_thread_activity(&id).await;
     let env_mode_downgraded = match ensure_thread_worktree(&state, &user, &mut thread).await {
         Ok(v) => v,
         Err(e) => {

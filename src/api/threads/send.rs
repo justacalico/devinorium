@@ -86,6 +86,7 @@ pub(crate) async fn start_send(
         }
     };
     let user_msg_id = user_msg.id;
+    let _ = state.db.touch_thread_activity(&id).await;
 
     let prepared = prepare_send(state, &user, &mut thread, input, &mut user_msg).await;
     let (input, env_mode_downgraded) = match prepared {

@@ -14967,6 +14967,180 @@ async fn terminal_shell_starts_in_thread_working_dir() {
     let _ = shutdown.send(());
 }
 
+#[tokio::test]
+async fn worktree_cleanup_settings_roundtrip_and_owner_guard() {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/settings/worktree-cleanup", &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let settings = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(settings["merge_grace_days"], 1);
+    assert_eq!(settings["idle_days"], 10);
+    assert_eq!(settings["disk_threshold_percent"], 90);
+    assert_eq!(settings["disk_target_percent"], 80);
+
+    let body = r#"{"merge_enabled":true,"merge_grace_days":2,"idle_enabled":true,"idle_days":14,"disk_enabled":true,"disk_threshold_percent":95,"disk_target_percent":85}"#;
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PUT",
+            "/api/settings/worktree-cleanup",
+            &cookie,
+            body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let invalid = r#"{"merge_enabled":true,"merge_grace_days":2,"idle_enabled":true,"idle_days":14,"disk_enabled":true,"disk_threshold_percent":80,"disk_target_percent":85}"#;
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PUT",
+            "/api/settings/worktree-cleanup",
+            &cookie,
+            invalid,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    create_user(&app, &cookie, "member", "memberpass123").await;
+    let member = login_as(&app, "member", "memberpass123").await;
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/settings/worktree-cleanup", &member, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+}
+
+async fn managed_thread_worktree_fixture() -> (
+    Router,
+    String,
+    tempfile::TempDir,
+    std::path::PathBuf,
+    String,
+) {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    init_git_repo(&repo);
+    let pid = create_git_project(&app, &cookie, &repo).await;
+    let tid = make_thread(&app, &cookie, pid, "cleanup-worktree").await;
+
+    let root = tmp.path().join("worktree-root");
+    std::fs::create_dir_all(&root).unwrap();
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PUT",
+            "/api/settings/worktree-root",
+            &cookie,
+            &format!(r#"{{"path":"{}"}}"#, root.display()),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let managed = root.join(".repo-worktrees");
+    std::fs::create_dir_all(&managed).unwrap();
+    let wt = managed.join("devinorium-abcdef12");
+    git_add_worktree(&repo, &wt, "devinorium/abcdef12");
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            &format!("/api/threads/{tid}"),
+            &cookie,
+            &format!(
+                r#"{{"env_mode":"worktree","branch":"devinorium/abcdef12","worktree_path":"{}"}}"#,
+                wt.display()
+            ),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    (app, cookie, tmp, wt, tid)
+}
+
+#[tokio::test]
+async fn delete_thread_worktree_endpoint_deletes_only_the_managed_copy() {
+    let (app, cookie, tmp, wt, tid) = managed_thread_worktree_fixture().await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "DELETE",
+            &format!("/api/threads/{tid}/worktree"),
+            &cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let thread = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(thread["worktree_state"], "deleted");
+    assert!(thread["worktree_deleted_at"].is_string());
+
+    assert!(!wt.exists());
+    assert!(tmp.path().join("repo").exists());
+    run_git_checked(
+        &tmp.path().join("repo"),
+        &["show-ref", "--verify", "refs/heads/devinorium/abcdef12"],
+    );
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", &format!("/api/threads/{tid}"), &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn delete_thread_worktree_endpoint_requires_force_for_dirty_changes() {
+    let (app, cookie, _tmp, wt, tid) = managed_thread_worktree_fixture().await;
+    std::fs::write(wt.join("dirty.txt"), "dirty").unwrap();
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "DELETE",
+            &format!("/api/threads/{tid}/worktree"),
+            &cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    let body = body_str(resp.into_body()).await;
+    let error = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(error["warning"], "dirty");
+    assert!(wt.exists());
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "DELETE",
+            &format!("/api/threads/{tid}/worktree?force=true"),
+            &cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(!wt.exists());
+}
+
 // ---- git clone ----
 
 fn run_git_checked(cwd: &std::path::Path, args: &[&str]) {

@@ -55,6 +55,8 @@ class _DirectoriesSection extends StatelessWidget {
           getLoading: () => state.loadingProjectRoot,
           onSave: state.setProjectRoot,
         ),
+        if (context.select<AppState, bool>((s) => s.isOwner))
+          const _WorktreeCleanupCard(),
         // Shown once for all cards; each save reports through the shared
         // globalError field.
         Selector<AppState, String>(
