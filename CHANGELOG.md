@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.145.0 - 2026-12-27
+#### Features
+- 自动清理过期的工作树 - (1083d1d) - HttpAnimations
+#### Bug Fixes
+- 修复委托结果投递丢失与状态回退 - (e0bbd32) - HttpAnimations
+
+- - -
+
 ## v0.144.0 - 2026-12-27
 #### Features
 - 更换应用图标为 Terra 水晶 - (7716dcd) - HttpAnimations
