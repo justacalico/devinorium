@@ -235,6 +235,11 @@ mixin ProjectStore on AppStateBase {
       await api.deleteProject(id);
       if (gen != _serverSeq) return;
       _projects = _projects.where((p) => p.id != id).toList();
+      _threads = _threads.where((t) => t.projectId != id).toList();
+      _projectThreadOffsets.remove(id);
+      _projectThreadsHasMore.remove(id);
+      _loadingMoreProjectThreads.remove(id);
+      _projectThreadsResetPending.remove(id);
       if (_activeProjectId == id) {
         if (hasDirtyEditorTabs) {
           _globalError = appL10n.editorUnsavedDeleteProject;

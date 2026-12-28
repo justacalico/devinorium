@@ -293,7 +293,7 @@ void main() {
     });
 
     test(
-      'a reset during an in-flight page load runs after it settles',
+      'a reset during an in-flight page load refetches without evicting threads',
       () async {
         final api = _FakeApi()..manualThreadPages = true;
         final state = AppState.test(api: api, projects: [_project(1)]);
@@ -313,7 +313,7 @@ void main() {
 
         api.threadPageFutures[1].complete([_thread('t2')]);
         await Future<void>.delayed(Duration.zero);
-        expect(state.threads.map((t) => t.id), ['t2']);
+        expect(state.threads.map((t) => t.id), ['t1', 't2']);
       },
     );
   });

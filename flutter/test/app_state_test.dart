@@ -1880,6 +1880,68 @@ void main() {
       expect(base.page, MainPage.threads);
     });
 
+    test(
+      'refreshThreadsAndGroups updates cached threads without evicting project threads',
+      () async {
+        final api = _StreamableApiService(
+          ApiClient.withClient(
+            MockClient((req) async {
+              if (req.url.path == '/api/thread-groups') return _json(200, []);
+              return _json(404, {
+                'error': 'unexpected request to ${req.url.path}',
+              });
+            }),
+          ),
+        );
+        api.listThreadsBuilder = () async => [
+          Thread(
+            id: 'a',
+            title: 'fresh title',
+            projectId: 1,
+            model: '',
+            permissionMode: 'normal',
+            createdAt: '',
+            updatedAt: '2026-01-02T00:00:00Z',
+            unread: false,
+          ),
+        ];
+        final state = AppState.test(
+          api: api,
+          threads: [
+            Thread(
+              id: 'a',
+              title: 'stale title',
+              projectId: 1,
+              model: '',
+              permissionMode: 'normal',
+              createdAt: '',
+              updatedAt: '2026-01-01T00:00:00Z',
+            ),
+            Thread(
+              id: 'older',
+              title: 'needs review',
+              projectId: 1,
+              model: '',
+              permissionMode: 'normal',
+              createdAt: '',
+              updatedAt: '2026-01-01T00:00:00Z',
+              lastMessageRole: 'assistant',
+            ),
+          ],
+          activeProjectId: 1,
+        );
+
+        await state.refreshThreadsAndGroups();
+
+        expect(state.threads, hasLength(2));
+        final fresh = state.threads.singleWhere((t) => t.id == 'a');
+        expect(fresh.title, 'fresh title');
+        expect(fresh.unread, isFalse);
+        final older = state.threads.singleWhere((t) => t.id == 'older');
+        expect(older.unread, isTrue);
+      },
+    );
+
     test('loadMoreProjectThreads appends chunk', () async {
       final state = AppState(
         api: ApiService(
@@ -1992,12 +2054,33 @@ void main() {
           Project(id: 1, name: 'p1', path: '/x', createdAt: '', updatedAt: ''),
           Project(id: 2, name: 'p2', path: '/y', createdAt: '', updatedAt: ''),
         ],
+        threads: [
+          Thread(
+            id: 'deleted-project-thread',
+            title: 't',
+            projectId: 1,
+            model: '',
+            permissionMode: 'normal',
+            createdAt: '',
+            updatedAt: '',
+          ),
+          Thread(
+            id: 'other-project-thread',
+            title: 't',
+            projectId: 2,
+            model: '',
+            permissionMode: 'normal',
+            createdAt: '',
+            updatedAt: '',
+          ),
+        ],
         activeProjectId: 1,
       );
       base.setView(AppView.app);
       await base.deleteProject(1);
       expect(base.projects, hasLength(1));
       expect(base.activeProjectId, 2);
+      expect(base.threads.single.id, 'other-project-thread');
     });
 
     test(
@@ -2366,6 +2449,74 @@ void main() {
       expect(base.activeProjectId, 1);
     });
 
+    test('openThread refresh keeps already loaded project threads', () async {
+      final client = ApiClient.withClient(
+        MockClient((req) async {
+          if (req.url.path == '/api/threads/a') {
+            return _json(200, {
+              'thread': {
+                'id': 'a',
+                'title': 'active',
+                'project_id': 1,
+                'model': '',
+                'permission_mode': 'normal',
+                'created_at': '',
+                'updated_at': '',
+              },
+              'messages': [],
+              'total_messages': 0,
+            });
+          }
+          if (req.url.path == '/api/threads/a/project') {
+            return _json(200, {'project_id': 1, 'path': '/x'});
+          }
+          if (req.url.path == '/api/thread-groups') return _json(200, []);
+          if (req.url.path == '/api/projects/1/threads') {
+            return _json(200, [
+              {
+                'id': 'older',
+                'title': 'needs review',
+                'project_id': 1,
+                'model': '',
+                'permission_mode': 'normal',
+                'created_at': '',
+                'updated_at': '2026-01-01T00:00:00Z',
+                'last_message_role': 'assistant',
+                'unread': true,
+              },
+            ]);
+          }
+          if (req.url.path == '/api/threads/a/context') {
+            return _json(200, {
+              'used_tokens': 0,
+              'context_limit': 0,
+              'output_limit': 0,
+              'has_session': false,
+            });
+          }
+          return _json(404, {'error': 'unexpected request to ${req.url.path}'});
+        }),
+      );
+      final api = _StreamableApiService(client)
+        ..runResponse = {'status': 'idle'};
+      final state = AppState.test(
+        api: api,
+        projects: [
+          Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+        ],
+        activeProjectId: 1,
+      );
+
+      await state.loadMoreProjectThreads(1);
+      expect(state.threads.single.id, 'older');
+      await state.openThread('a');
+
+      final older = state.threads.where((t) => t.id == 'older');
+      expect(older, hasLength(1));
+      expect(older.single.unread, isTrue);
+      expect(api.listThreadsCalls, 0);
+    });
+
     test('openThread preserves composer draft and attachments', () async {
       final client = _clientFor([
         _json(200, {
@@ -2657,9 +2808,24 @@ void main() {
           client: _clientFor([_json(200, {}), _json(200, []), _json(200, [])]),
         ),
       );
-      final base = AppState.test(api: state.api, activeThreadId: 'a');
+      final base = AppState.test(
+        api: state.api,
+        activeThreadId: 'a',
+        threads: [
+          Thread(
+            id: 'a',
+            title: 't',
+            projectId: 1,
+            model: '',
+            permissionMode: 'normal',
+            createdAt: '',
+            updatedAt: '',
+          ),
+        ],
+      );
       await base.deleteThread('a');
       expect(base.activeThreadId, isNull);
+      expect(base.threads, isEmpty);
     });
 
     test('deleteThread logs failure via debugPrint in debug mode', () async {

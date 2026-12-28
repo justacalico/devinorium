@@ -131,11 +131,7 @@ mixin ThreadListStore on AppStateBase {
         offset: _userThreadsOffset,
       );
       if (gen != _serverSeq) return;
-      if (reset) {
-        _threads = chunk;
-      } else {
-        _mergeThreads(chunk);
-      }
+      _mergeThreads(chunk);
       _userThreadsOffset += chunk.length;
       _userThreadsHasMore = chunk.length == _threadChunkSize;
       _clearKeyedError('threads');
@@ -233,10 +229,33 @@ mixin ThreadListStore on AppStateBase {
 
   @override
   void _mergeThreads(List<Thread> incoming) {
-    final existing = <String>{for (final t in _threads) t.id};
-    final fresh = incoming.where((t) => !existing.contains(t.id)).toList();
-    if (fresh.isNotEmpty) {
-      _threads = [..._threads, ...fresh];
+    if (incoming.isEmpty) return;
+    final indexById = <String, int>{
+      for (var i = 0; i < _threads.length; i++) _threads[i].id: i,
+    };
+    final merged = [..._threads];
+    var changed = false;
+    for (final thread in incoming) {
+      final index = indexById[thread.id];
+      if (index == null) {
+        indexById[thread.id] = merged.length;
+        merged.add(thread);
+        changed = true;
+      } else if (merged[index] != thread) {
+        merged[index] = thread;
+        changed = true;
+      }
+    }
+    if (changed) _threads = merged;
+  }
+
+  Future<void> _loadThreadGroups(int gen) async {
+    try {
+      final groups = await api.listThreadGroups();
+      if (gen != _serverSeq) return;
+      _groups = groups;
+    } catch (e) {
+      debugLogFailure('threadList.listThreadGroups', e);
     }
   }
 
@@ -246,15 +265,7 @@ mixin ThreadListStore on AppStateBase {
     final gen = _serverSeq;
     await Future.wait([
       _loadUserThreadsChunk(reset: true),
-      (() async {
-        try {
-          final groups = await api.listThreadGroups();
-          if (gen != _serverSeq) return;
-          _groups = groups;
-        } catch (e) {
-          debugLogFailure('threadList.listThreadGroups', e);
-        }
-      })(),
+      _loadThreadGroups(gen),
     ]);
     notifyListeners();
     unawaited(refreshRunningThreads());
@@ -654,7 +665,13 @@ mixin ThreadListStore on AppStateBase {
 
       // Load the threads list for the active project.
       _globalError = '';
-      await refreshThreadsAndGroups();
+      await Future.wait([
+        projectId != 0
+            ? _loadProjectThreadsChunk(projectId, reset: true)
+            : _loadUserThreadsChunk(reset: true),
+        _loadThreadGroups(gen),
+      ]);
+      unawaited(refreshRunningThreads());
       if (nav != _threadNavSeq || gen != _serverSeq) return;
 
       final loadedPrevious = _threadStores[id];
@@ -760,6 +777,7 @@ mixin ThreadListStore on AppStateBase {
       if (gen != _serverSeq) return true;
       _saveDraft(id, '');
       _dropRunEventState(id);
+      _threads = _threads.where((t) => t.id != id).toList();
       _threadStores[id]?.markDeleted();
       if (_activeStore?.threadId == id) {
         _setActiveStore(null);
