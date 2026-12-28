@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.145.1 - 2026-12-28
+#### Performance
+- 优化 Web 冷启动和登录加载 - (32a0e4e) - HttpAnimations
+
+- - -
+
 ## v0.145.0 - 2026-12-27
 #### Features
 - 自动清理过期的工作树 - (1083d1d) - HttpAnimations
