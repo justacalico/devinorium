@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.145.2 - 2026-12-28
+#### Bug Fixes
+- 修复打开会话时线程列表重置 - (027ef06) - HttpAnimations
+
+- - -
+
 ## v0.145.1 - 2026-12-28
 #### Performance
 - 优化 Web 冷启动和登录加载 - (32a0e4e) - HttpAnimations
