@@ -36,7 +36,7 @@ mixin ProjectGroupStore on AppStateBase {
   bool get projectGroupsUnsupported => _projectGroupsUnsupported;
 
   @override
-  Future<void> loadProjectGroups() async {
+  Future<void> loadProjectGroups({Future<void>? mergeAfter}) async {
     if (_authRequired) return;
     final gen = _serverSeq;
     try {
@@ -68,7 +68,11 @@ mixin ProjectGroupStore on AppStateBase {
     // client-side, so it needs every project page, not just the first. A
     // backend without groups shows the full list anyway, so skip it there.
     if (_selectedProjectGroupId != null && !_projectGroupsUnsupported) {
-      unawaited(_ensureAllProjectsLoaded());
+      if (mergeAfter == null) {
+        unawaited(_ensureAllProjectsLoaded());
+      } else {
+        unawaited(mergeAfter.then((_) => _ensureAllProjectsLoaded()));
+      }
     }
     notifyListeners();
   }

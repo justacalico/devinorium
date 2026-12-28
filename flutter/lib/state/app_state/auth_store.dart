@@ -32,12 +32,14 @@ mixin AuthStore on AppStateBase {
 
   @override
   Future<void> bootstrap() async {
-    await _loadLanguage();
-    await _loadComposerMode();
-    await _loadComposerDrafts();
-    await _loadNotificationPrefs();
-    await _loadMultiWindowPref();
-    await _loadPlanOverlayState();
+    await Future.wait([
+      _loadLanguage(),
+      _loadComposerMode(),
+      _loadComposerDrafts(),
+      _loadNotificationPrefs(),
+      _loadMultiWindowPref(),
+      _loadPlanOverlayState(),
+    ]);
     setAppL10n(_locale);
     try {
       if (!multiServerState.hasAnyServer) {
@@ -99,7 +101,13 @@ mixin AuthStore on AppStateBase {
       notifyListeners();
       return;
     }
-    if (!(await active.checkHealth())) {
+    final healthLoad = active.checkHealth();
+    final setupLoad = active
+        .setupStatus()
+        .then<SetupStatus?>((status) => status)
+        .catchError((_) => null);
+    final userLoad = active.me()..ignore();
+    if (!(await healthLoad)) {
       if (_isDisposed || multiServerState.activeServerId != serverId) return;
       _connectionStatus = ConnectionStatus.disconnected;
       startHealthChecks();
@@ -108,7 +116,13 @@ mixin AuthStore on AppStateBase {
       return;
     }
     if (_isDisposed || multiServerState.activeServerId != serverId) return;
-    await _refreshSetupStatus();
+    final setupStatus = await setupLoad;
+    if (_isDisposed || multiServerState.activeServerId != serverId) return;
+    if (setupStatus == null) {
+      await _refreshSetupStatus();
+    } else {
+      _setupStatus = setupStatus;
+    }
     if ((_setupStatus?.needsOwnerAccount ?? false) &&
         (_setupStatus?.setupRequired ?? false)) {
       _dialog = DialogKind.setup;
@@ -116,7 +130,7 @@ mixin AuthStore on AppStateBase {
       notifyListeners();
       return;
     }
-    await _loadUserAndData();
+    await _loadUserAndData(userLoad: userLoad);
   }
 
   /// The initial load was skipped because the server was down; run it now
@@ -1107,29 +1121,49 @@ mixin AuthStore on AppStateBase {
   }
 
   @override
-  Future<void> _loadUserAndData() async {
+  Future<void> _loadUserAndData({Future<User>? userLoad}) async {
     final serverId = multiServerState.activeServerId;
     final seq = _serverSeq;
     bool stale() =>
         _isDisposed ||
         seq != _serverSeq ||
         multiServerState.activeServerId != serverId;
-    final user = await api.me();
+    final active = multiServerState.activeApi;
+    final setupLoad = userLoad == null && active != null
+        ? active
+              .setupStatus()
+              .then<SetupStatus?>((status) => status)
+              .catchError((_) => null)
+        : null;
+    final user = await (userLoad ?? api.me());
     // The load can outlive the server switch that spawned it; a stale
     // completion must not write the old server's user over the new state.
     if (stale()) return;
     _user = user;
     _authRequired = false;
-    await _refreshSetupStatus();
+    notifyListeners();
+    if (setupLoad != null) {
+      final setupStatus = await setupLoad;
+      if (stale()) return;
+      if (setupStatus == null) {
+        await _refreshSetupStatus();
+      } else {
+        _setupStatus = setupStatus;
+      }
+    } else if (_setupStatus == null) {
+      await _refreshSetupStatus();
+    }
     if (stale()) return;
     if ((_setupStatus?.setupRequired ?? false) && user.isOwner) {
       _dialog = DialogKind.setup;
     }
-    await _loadPlanOverlayState();
-    await _loadComposerSelections();
-    await _loadModelsAndProviders();
-    if (stale()) return;
-    await loadProjects();
+    final composerSelections = _loadComposerSelections();
+    unawaited(composerSelections.then((_) => _loadModelsAndProviders()));
+    await Future.wait([
+      _loadPlanOverlayState(),
+      composerSelections,
+      loadProjects(),
+    ]);
     if (stale()) return;
     if (_projects.isNotEmpty) {
       await selectProject(_projects.first.id);

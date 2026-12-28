@@ -12,10 +12,14 @@ void main() {
     expect(data.lengthInBytes, greaterThan(1000000));
   });
 
-  test('pubspec registers NotoSansSC from the bundled otf', () {
+  test('pubspec carries NotoSansSC as a deferred asset', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('family: NotoSansSC'));
+    expect(pubspec, isNot(contains('family: NotoSansSC')));
     expect(pubspec, contains('assets/fonts/NotoSansSC-Regular.otf'));
+  });
+
+  test('bundled CJK font loads outside the web', () async {
+    await AppFonts.loadBundledCjkFont();
   });
 
   test('bundled OFL names Adobe copyright and reserved font name', () {

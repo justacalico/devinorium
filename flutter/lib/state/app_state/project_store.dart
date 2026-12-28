@@ -40,8 +40,11 @@ mixin ProjectStore on AppStateBase {
     _projectsHasMore = true;
     final listSeq = ++_projectsListSeq;
     final gen = _serverSeq;
+    final projectsLoad = api.listProjects(limit: _projectChunkSize, offset: 0);
+    final firstChunkSettled = Completer<void>();
+    final groupsLoad = loadProjectGroups(mergeAfter: firstChunkSettled.future);
     try {
-      final chunk = await api.listProjects(limit: _projectChunkSize, offset: 0);
+      final chunk = await projectsLoad;
       if (listSeq != _projectsListSeq || gen != _serverSeq) return;
       _projects = chunk;
       _projectsOffset = chunk.length;
@@ -53,10 +56,12 @@ mixin ProjectStore on AppStateBase {
       // Keep the last known list on a transient failure rather than
       // emptying the sidebar.
       _setKeyedError('projects', '$e');
+    } finally {
+      firstChunkSettled.complete();
     }
     // Older servers have no project-groups endpoint; keep the project list
     // working and leave the filter empty.
-    await loadProjectGroups();
+    await groupsLoad;
     notifyListeners();
   }
 
@@ -109,8 +114,11 @@ mixin ProjectStore on AppStateBase {
     _page = MainPage.threads;
     _globalError = '';
     notifyListeners();
-    await refreshThreadsAndGroups();
-    await _loadProjectThreadsChunk(id, reset: true);
+    final threadsRefresh = refreshThreadsAndGroups();
+    await Future.wait([
+      threadsRefresh,
+      _loadProjectThreadsChunk(id, reset: true, mergeAfter: threadsRefresh),
+    ]);
     notifyListeners();
     unawaited(loadGitRepoInfo(id));
   }

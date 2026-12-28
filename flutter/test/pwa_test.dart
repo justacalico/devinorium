@@ -9,18 +9,18 @@ String? _attr(String tag, String name) =>
 
 void main() {
   final indexHtml = File('web/index.html').readAsStringSync();
-  final linkTags = RegExp(r'<link\b[^>]*>')
-      .allMatches(indexHtml)
-      .map((m) => m.group(0)!)
-      .toList();
+  final linkTags = RegExp(
+    r'<link\b[^>]*>',
+  ).allMatches(indexHtml).map((m) => m.group(0)!).toList();
   final splashHrefs = linkTags
       .where((t) => _attr(t, 'rel') == 'apple-touch-startup-image')
       .map((t) => _attr(t, 'href')!)
       .toList();
 
   test('manifest.json declares a standalone installable app', () {
-    final manifest = jsonDecode(File('web/manifest.json').readAsStringSync())
-        as Map<String, dynamic>;
+    final manifest =
+        jsonDecode(File('web/manifest.json').readAsStringSync())
+            as Map<String, dynamic>;
 
     expect(manifest['name'], 'Devinorium');
     expect(manifest['short_name'], 'Devinorium');
@@ -40,6 +40,26 @@ void main() {
         reason: 'manifest icon $src is missing from web/',
       );
     }
+  });
+
+  test('index.html minimizes startup round trips', () {
+    expect(
+      indexHtml,
+      contains('rel="preconnect" href="https://www.gstatic.com"'),
+    );
+    expect(
+      indexHtml,
+      contains('rel="preconnect" href="https://fonts.gstatic.com"'),
+    );
+    expect(indexHtml, contains('{{flutter_js}}'));
+    expect(indexHtml, contains('{{flutter_build_config}}'));
+    expect(indexHtml, contains('_flutter.loader.load();'));
+    expect(indexHtml, isNot(contains('serviceWorkerSettings')));
+    expect(indexHtml, isNot(contains('flutter_service_worker_version')));
+    expect(indexHtml, isNot(contains('href="main.dart.wasm"')));
+    expect(indexHtml, isNot(contains('href="main.dart.js"')));
+    expect(indexHtml, isNot(contains('href="main.dart.mjs"')));
+    expect(indexHtml, isNot(contains('href="flutter.js"')));
   });
 
   test('index.html declares iOS standalone support', () {
@@ -87,11 +107,9 @@ void main() {
 
   test('splash links and on-disk splash files are the same set', () {
     final linked = splashHrefs.map((h) => h.split('/').last).toSet();
-    final onDisk = Directory('web/icons/splash')
-        .listSync()
-        .whereType<File>()
-        .map((f) => f.uri.pathSegments.last)
-        .toSet();
+    final onDisk = Directory(
+      'web/icons/splash',
+    ).listSync().whereType<File>().map((f) => f.uri.pathSegments.last).toSet();
     expect(onDisk, linked);
   });
 
@@ -144,11 +162,7 @@ void main() {
       expect(match, isNotNull, reason: '$name is not a splash filename');
       final bytes = ByteData.sublistView(file.readAsBytesSync());
       // PNG IHDR width and height are big-endian u32s at byte offsets 16/20.
-      expect(
-        bytes.getUint32(16),
-        int.parse(match!.group(1)!),
-        reason: name,
-      );
+      expect(bytes.getUint32(16), int.parse(match!.group(1)!), reason: name);
       expect(bytes.getUint32(20), int.parse(match.group(2)!), reason: name);
     }
   });

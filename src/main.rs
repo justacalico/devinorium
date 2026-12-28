@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use futures::StreamExt;
 
 use devinorium::{auth, config, db, git, lock, providers, tailscale::Tailscale, AppState};
 
@@ -120,22 +121,33 @@ async fn main() -> Result<()> {
                     return;
                 }
             };
-            for row in rows {
-                let Ok(instance) = providers::instances::ProviderInstance::from_row(&row) else {
-                    tracing::warn!(provider = %row.id, "provider instance config is invalid");
-                    continue;
-                };
-                let status = cache.status_for_instance(&instance).await;
-                if status.is_ready() {
-                    tracing::info!(provider = %instance.id, version = ?status.version, "provider available");
-                } else {
-                    tracing::warn!(
-                        provider = %instance.id,
-                        message = ?status.message,
-                        "provider unavailable"
-                    );
+            let probes = rows.into_iter().filter_map(|row| {
+                match providers::instances::ProviderInstance::from_row(&row) {
+                    Ok(instance) => {
+                        let cache = cache.clone();
+                        Some(async move {
+                            let status = cache.status_for_instance(&instance).await;
+                            if status.is_ready() {
+                                tracing::info!(provider = %instance.id, version = ?status.version, "provider available");
+                            } else {
+                                tracing::warn!(
+                                    provider = %instance.id,
+                                    message = ?status.message,
+                                    "provider unavailable"
+                                );
+                            }
+                        })
+                    }
+                    Err(_) => {
+                        tracing::warn!(provider = %row.id, "provider instance config is invalid");
+                        None
+                    }
                 }
-            }
+            });
+            futures::stream::iter(probes)
+                .buffered(8)
+                .collect::<Vec<_>>()
+                .await;
         });
     }
 

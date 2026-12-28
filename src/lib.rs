@@ -59,7 +59,11 @@ use axum::middleware::{from_fn, from_fn_with_state};
 use axum::routing::get;
 use axum::Router;
 use tokio::sync::{oneshot, Mutex};
-use tower_http::{compression::CompressionLayer, limit::RequestBodyLimitLayer, trace::TraceLayer};
+use tower_http::{
+    compression::{CompressionLayer, CompressionLevel},
+    limit::RequestBodyLimitLayer,
+    trace::TraceLayer,
+};
 
 /// A permission request that is awaiting a user decision.
 pub struct PendingPermissionRequest {
@@ -349,7 +353,7 @@ pub fn build_app(state: AppState) -> Router {
             async move { security::extract_client_ip(tp, req, next).await }
         }))
         .layer(TraceLayer::new_for_http())
-        .layer(CompressionLayer::new());
+        .layer(CompressionLayer::new().quality(CompressionLevel::Precise(6)));
 
     // Opt-in CORS for native clients. Only enabled when the admin explicitly
     // configures an allowed origin. Same-origin web requests are unaffected.

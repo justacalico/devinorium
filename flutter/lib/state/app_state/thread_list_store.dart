@@ -160,6 +160,7 @@ mixin ThreadListStore on AppStateBase {
   Future<void> _loadProjectThreadsChunk(
     int projectId, {
     bool reset = false,
+    Future<void>? mergeAfter,
   }) async {
     if (_authRequired) return;
     if (reset) {
@@ -181,6 +182,7 @@ mixin ThreadListStore on AppStateBase {
         limit: _threadChunkSize,
         offset: offset,
       );
+      if (mergeAfter != null) await mergeAfter;
       if (gen != _serverSeq) return;
       _mergeThreads(chunk);
       _projectThreadOffsets[projectId] = offset + chunk.length;

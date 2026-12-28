@@ -99,8 +99,10 @@ Future<void> loadGoldenFonts() async {
   final robotoBytes = artifactBytes('Roboto-Regular.ttf');
   final roboto = FontLoader('Roboto')..addFont(robotoBytes);
   await roboto.load();
-  final monospace = FontLoader('monospace')
-    ..addFont(rootBundle.load('assets/fonts/NotoSansMono-Regular.ttf'));
+  final monospaceBytes = File(
+    'assets/fonts/NotoSansMono-Regular.ttf',
+  ).readAsBytes().then((bytes) => ByteData.sublistView(bytes));
+  final monospace = FontLoader('monospace')..addFont(monospaceBytes);
   await monospace.load();
   final icons = FontLoader('MaterialIcons')
     ..addFont(artifactBytes('MaterialIcons-Regular.otf'));

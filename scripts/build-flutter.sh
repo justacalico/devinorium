@@ -38,5 +38,29 @@ rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR"
 cp -r "$BUILD_OUTPUT"/* "$DIST_DIR/"
 
+echo "Content-hashing Flutter entrypoints..."
+hash_entrypoint() {
+  local file="$1"
+  local hash hashed bootstrap tmp
+  if command -v sha256sum >/dev/null 2>&1; then
+    hash="$(sha256sum "$DIST_DIR/$file")"
+  else
+    hash="$(shasum -a 256 "$DIST_DIR/$file")"
+  fi
+  hash="${hash%% *}"
+  hash="${hash:0:16}"
+  hashed="${file%.*}.${hash}.${file##*.}"
+  mv "$DIST_DIR/$file" "$DIST_DIR/$hashed"
+  for bootstrap in "$DIST_DIR/index.html" "$DIST_DIR/flutter_bootstrap.js" "$DIST_DIR/flutter_service_worker.js"; do
+    [ -f "$bootstrap" ] || continue
+    tmp="$bootstrap.hash-tmp"
+    sed "s/\"${file//./\\.}\"/\"$hashed\"/g" "$bootstrap" > "$tmp"
+    mv "$tmp" "$bootstrap"
+  done
+}
+hash_entrypoint main.dart.wasm
+hash_entrypoint main.dart.mjs
+hash_entrypoint main.dart.js
+
 echo "Flutter frontend build complete. Output in $DIST_DIR"
 echo "Rebuild the Rust binary (cargo build --release) to embed it."

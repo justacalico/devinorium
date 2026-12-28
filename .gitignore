@@ -23,6 +23,9 @@
 /frontend/dist/main.dart.js
 /frontend/dist/main.dart.mjs
 /frontend/dist/main.dart.wasm
+/frontend/dist/main.dart.*.js
+/frontend/dist/main.dart.*.mjs
+/frontend/dist/main.dart.*.wasm
 /frontend/dist/manifest.json
 /frontend/dist/version.json
 /frontend/dist/favicon.png

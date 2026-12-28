@@ -688,7 +688,7 @@ abstract class AppStateBase extends ChangeNotifier {
   void _dropRunEventState(String threadId);
   Future<void> loadProjects();
   Future<void> loadMoreProjects();
-  Future<void> loadProjectGroups();
+  Future<void> loadProjectGroups({Future<void>? mergeAfter});
   void selectProjectGroup(int? id);
   void openNewProjectGroupDialog({int? projectId, bool fromManage = false});
   void openManageProjectGroupsDialog();
@@ -706,11 +706,15 @@ abstract class AppStateBase extends ChangeNotifier {
   // owner-only denial and must not sign the user out.
   bool _checkAuthFailure(Object e);
   Future<void> _routeToLogin();
-  Future<void> _loadUserAndData();
+  Future<void> _loadUserAndData({Future<User>? userLoad});
   Future<void> _loadDeferredUserData();
   String? get _activeProjectNodeId;
   Future<void> _loadUserThreadsChunk({bool reset = false});
-  Future<void> _loadProjectThreadsChunk(int projectId, {bool reset = false});
+  Future<void> _loadProjectThreadsChunk(
+    int projectId, {
+    bool reset = false,
+    Future<void>? mergeAfter,
+  });
   void _mergeThreads(List<Thread> incoming);
 
   /// Whether the loaded sidebar copy of a thread is flagged unread.

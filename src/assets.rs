@@ -119,6 +119,26 @@ mod tests {
     }
 
     #[test]
+    fn embedded_index_uses_content_hashed_entrypoints() {
+        let file = FRONTEND_DIST
+            .get_file("index.html")
+            .expect("index.html must be embedded");
+        let html = std::str::from_utf8(file.contents()).unwrap();
+        for stable in [
+            r#""mainWasmPath":"main.dart.wasm""#,
+            r#""jsSupportRuntimePath":"main.dart.mjs""#,
+            r#""mainJsPath":"main.dart.js""#,
+        ] {
+            assert!(!html.contains(stable), "{stable}");
+        }
+        assert!(html.contains(r#""mainWasmPath":"main.dart."#));
+        assert!(html.contains(r#""jsSupportRuntimePath":"main.dart."#));
+        assert!(html.contains(r#""mainJsPath":"main.dart."#));
+        assert!(html.contains("_flutter.loader.load();"));
+        assert!(!html.contains("_flutter.loader.load({"));
+    }
+
+    #[test]
     fn manifest_json_uses_pwa_content_type() {
         assert_eq!(
             content_type_for("manifest.json"),
