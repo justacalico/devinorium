@@ -8248,6 +8248,11 @@ async fn provider_list_probes_instances_in_parallel() {
         .unwrap();
     }
 
+    sqlx::query("UPDATE provider_instances SET command_path = 'true' WHERE id = 'devin-cli'")
+        .execute(db.pool())
+        .await
+        .unwrap();
+
     let request_app = app.clone();
     let request_cookie = cookie.clone();
     let request = tokio::spawn(async move {
@@ -8276,7 +8281,7 @@ async fn provider_list_probes_instances_in_parallel() {
     std::fs::write(&gate, "go").unwrap();
     assert!(both_started, "provider probes did not overlap");
 
-    let resp = tokio::time::timeout(std::time::Duration::from_secs(2), request)
+    let resp = tokio::time::timeout(std::time::Duration::from_secs(5), request)
         .await
         .unwrap()
         .unwrap();

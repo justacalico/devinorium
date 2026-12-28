@@ -430,6 +430,9 @@ case "${1:-}" in
         mkdir -p build/web/icons
         echo '<html>web</html>' > build/web/index.html
         echo '{}' > build/web/manifest.json
+        echo wasm > build/web/main.dart.wasm
+        echo mjs > build/web/main.dart.mjs
+        echo js > build/web/main.dart.js
         ;;
       ios)
         mkdir -p build/ios/iphoneos/Runner.app
