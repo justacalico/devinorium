@@ -82,25 +82,36 @@ class _GitPanelState extends State<GitPanel> {
     final state = context.read<AppState>();
 
     return Selector<AppState, _GitPanelModel>(
-      selector: (_, s) => (
-        projectId: s.activeProjectId,
-        activeThreadId: s.activeThreadId,
-        appMode: s.appMode,
-        changes: s.gitPanelChanges,
-        repoInfo: s.gitPanelRepoInfo,
-        loading: s.gitPanelLoading,
-        busy: s.gitActionBusy,
-        unsupported: s.gitPanelUnsupported,
-        error: s.gitPanelError,
-        scopeKey: s.activeFilesScopeKey,
-        loadedScopeKey: s.gitPanelScopeKey,
-        diffsSeq: s.gitDiffsSeq,
-        history: s.gitHistory,
-        historyOpen: s.gitHistoryOpen,
-        historyLoading: s.gitHistoryLoading,
-        historyHasMore: s.gitHistoryHasMore,
-        historyError: s.gitHistoryError,
-      ),
+      selector: (_, s) {
+        final projectId = s.activeProjectId;
+        final scopeKey = s.activeFilesScopeKey;
+        final worktreeScope = scopeKey?.startsWith('worktree:') ?? false;
+        return (
+          projectId: projectId,
+          activeThreadId: s.activeThreadId,
+          appMode: s.appMode,
+          changes: s.gitPanelChanges,
+          repoInfo:
+              s.gitPanelRepoInfo ??
+              (projectId == null
+                  ? null
+                  : worktreeScope
+                  ? s.gitRepoInfo(projectId, threadId: s.activeThreadId)
+                  : s.gitRepoInfo(projectId)),
+          loading: s.gitPanelLoading,
+          busy: s.gitActionBusy,
+          unsupported: s.gitPanelUnsupported,
+          error: s.gitPanelError,
+          scopeKey: scopeKey,
+          loadedScopeKey: s.gitPanelScopeKey,
+          diffsSeq: s.gitDiffsSeq,
+          history: s.gitHistory,
+          historyOpen: s.gitHistoryOpen,
+          historyLoading: s.gitHistoryLoading,
+          historyHasMore: s.gitHistoryHasMore,
+          historyError: s.gitHistoryError,
+        );
+      },
       builder: (context, model, _) {
         final showPanel =
             model.projectId != null &&
@@ -201,13 +212,8 @@ class _GitPanelState extends State<GitPanel> {
     if (model.unsupported) {
       return _Placeholder(text: l.changesUnsupportedBackend);
     }
-    if (model.changes == null) {
-      if (model.loading) {
-        return const Padding(
-          padding: EdgeInsets.all(16),
-          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        );
-      }
+    final pending = model.changes == null && model.loading;
+    if (model.changes == null && !pending) {
       if (model.error.isNotEmpty) {
         return Padding(
           padding: const EdgeInsets.all(16),
@@ -222,16 +228,18 @@ class _GitPanelState extends State<GitPanel> {
       return _Placeholder(text: l.notGitRepo);
     }
 
-    final changes = model.changes!;
+    final changes =
+        model.changes ??
+        GitChanges(branch: model.repoInfo?.branch ?? '', ahead: 0, behind: 0);
     final staged = changes.staged;
     final unstaged = changes.unstaged;
-    final busy = model.busy;
+    final busy = model.busy || pending;
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 16),
       children: [
-        _branchHeader(context, state, changes, model, l, theme),
-        _commitBox(context, state, changes, l, theme, busy),
+        _branchHeader(context, state, changes, model, l, theme, busy, pending),
+        _commitBox(context, state, changes, l, theme, model.busy),
         if (staged.isNotEmpty) ...[
           _sectionHeader(
             l.stagedChanges,
@@ -284,7 +292,7 @@ class _GitPanelState extends State<GitPanel> {
           for (final e in unstaged)
             _changeRow(context, state, e, staged: false, busy: busy),
         ],
-        if (changes.isClean)
+        if (!pending && changes.isClean)
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
@@ -306,8 +314,9 @@ class _GitPanelState extends State<GitPanel> {
     _GitPanelModel model,
     AppLocalizations l,
     ThemeData theme,
+    bool busy,
+    bool pending,
   ) {
-    final busy = model.busy;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 8, 8, 4),
       child: Row(
@@ -320,7 +329,7 @@ class _GitPanelState extends State<GitPanel> {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              changes.branch.isEmpty ? 'HEAD' : changes.branch,
+              changes.branch.isEmpty ? (pending ? '' : 'HEAD') : changes.branch,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodyMedium?.copyWith(
@@ -376,9 +385,7 @@ class _GitPanelState extends State<GitPanel> {
     bool busy,
   ) {
     final canCommit =
-        _commitController.text.trim().isNotEmpty &&
-        !changes.isClean &&
-        !busy;
+        _commitController.text.trim().isNotEmpty && !changes.isClean && !busy;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
       child: Column(
@@ -774,7 +781,8 @@ class _GitPanelState extends State<GitPanel> {
               ),
             ),
           for (final c in model.history) _commitRow(context, c, l, theme),
-          if (!model.historyLoading &&
+          if (!model.loading &&
+              !model.historyLoading &&
               model.history.isEmpty &&
               model.historyError.isEmpty)
             Padding(

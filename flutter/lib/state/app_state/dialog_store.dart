@@ -6,6 +6,8 @@ mixin DialogStore on AppStateBase {
   @override
   String? _mergeRequestUrl;
   @override
+  final Map<String, MergeRequestDetail> _mergeRequestDetailCache = {};
+  @override
   String? _issueUrl;
   @override
   int? _renameProjectId;
@@ -35,6 +37,7 @@ mixin DialogStore on AppStateBase {
     _userMenuOpen = false;
     notifyListeners();
   }
+
   @override
   void closeDialog() {
     _dialog = DialogKind.none;
@@ -51,6 +54,23 @@ mixin DialogStore on AppStateBase {
     _cloneRepoResult = null;
     notifyListeners();
   }
+
+  @override
+  MergeRequestDetail? mergeRequestDetailFor(String url) =>
+      _mergeRequestDetailCache[_mergeRequestCacheKey(url)];
+
+  @override
+  void cacheMergeRequestDetail(MergeRequestDetail detail) {
+    if (detail.webUrl.isEmpty) return;
+    _mergeRequestDetailCache[_mergeRequestCacheKey(detail.webUrl)] = detail;
+  }
+
+  String _mergeRequestCacheKey(String url) {
+    final ref = LinkedMergeRequestRef.tryParse(url);
+    if (ref == null) return url;
+    return '${ref.provider}:${ref.hostname}:${ref.projectPath}:${ref.iid}';
+  }
+
   @override
   Future<void> openLink(String url) async {
     if (GitLabMergeRequestProvider.canHandleUrl(url) ||

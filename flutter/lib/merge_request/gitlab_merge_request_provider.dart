@@ -17,7 +17,7 @@ import 'merge_request_provider.dart';
 class GitLabMergeRequestProvider extends MergeRequestProvider {
   final BaseApiClient _client;
 
-  AsyncValue<MergeRequestDetail> _value = const AsyncValue.empty();
+  late AsyncValue<MergeRequestDetail> _value;
   _MergeRequestRef? _ref;
   String? _url;
 
@@ -33,7 +33,15 @@ class GitLabMergeRequestProvider extends MergeRequestProvider {
   /// Bigger payloads fall back to the text placeholder.
   static const _maxImageFileSize = 10 * 1024 * 1024;
 
-  GitLabMergeRequestProvider(this._client);
+  final void Function(MergeRequestDetail)? onDetail;
+
+  GitLabMergeRequestProvider(
+    this._client, {
+    MergeRequestDetail? initialDetail,
+    this.onDetail,
+  }) : _value = initialDetail == null
+           ? const AsyncValue.empty()
+           : AsyncValue.ready(initialDetail);
 
   @override
   AsyncValue<MergeRequestDetail> get value => _value;
@@ -70,9 +78,20 @@ class GitLabMergeRequestProvider extends MergeRequestProvider {
     if (!identical(ref, _ref)) _fileCache.clear();
     _ref = ref;
     _url = url;
-    _emit(const AsyncValue.loading());
+    final detail = _value.valueOrNull;
+    final detailRef = detail == null
+        ? null
+        : LinkedMergeRequestRef.tryParse(detail.webUrl);
+    final hasDetail =
+        detail != null &&
+        detailRef != null &&
+        detailRef.provider == 'gitlab' &&
+        detailRef.hostname == ref.hostname &&
+        detailRef.projectPath == ref.projectPath &&
+        detailRef.iid == ref.iid;
+    if (!hasDetail) _emit(const AsyncValue.loading());
 
-    await _refresh(ref, url, generation);
+    await _refresh(ref, url, generation, keepOnError: hasDetail);
   }
 
   @override
@@ -229,7 +248,10 @@ class GitLabMergeRequestProvider extends MergeRequestProvider {
   }) async {
     try {
       final detail = await _fetchDetail(ref, url);
-      if (!_stale(generation, ref)) _emit(AsyncValue.ready(detail));
+      if (!_stale(generation, ref)) {
+        onDetail?.call(detail);
+        _emit(AsyncValue.ready(detail));
+      }
     } catch (e) {
       if (!_stale(generation, ref) && !(keepOnError && _value.isReady)) {
         _emit(AsyncValue.error(e));

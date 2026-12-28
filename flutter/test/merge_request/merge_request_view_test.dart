@@ -52,9 +52,38 @@ void main() {
           ),
         );
 
-    testWidgets('shows loading state', (tester) async {
-      await tester.pumpWidget(wrap(const AsyncValue.loading()));
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    testWidgets('shows the merge request shell while loading', (tester) async {
+      await tester.pumpWidget(
+        wrap(
+          const AsyncValue.loading(),
+          url: 'https://gitlab.com/group/project/-/merge_requests/1',
+        ),
+      );
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text('group/project'), findsOneWidget);
+      expect(find.text('MR !1'), findsOneWidget);
+      expect(find.text('Changes'), findsOneWidget);
+      expect(find.text('Comments'), findsOneWidget);
+      expect(find.text('Pipelines'), findsOneWidget);
+      expect(find.text('Changes (0)'), findsNothing);
+      expect(find.text('Comments (0)'), findsNothing);
+      expect(find.text('Pipelines (0)'), findsNothing);
+    });
+
+    testWidgets('shows the pull request shell while loading', (tester) async {
+      await tester.pumpWidget(
+        wrap(
+          const AsyncValue.loading(),
+          url: 'https://github.com/owner/repo/pull/7',
+        ),
+      );
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text('owner/repo'), findsOneWidget);
+      expect(find.text('PR #7'), findsOneWidget);
     });
 
     testWidgets('shows title and branches when ready', (tester) async {

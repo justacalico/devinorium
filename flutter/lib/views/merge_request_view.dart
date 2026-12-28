@@ -8,6 +8,7 @@ import 'package:markdown/markdown.dart' as markdown;
 import '../l10n/l10n.dart';
 import '../merge_request/diff_stats.dart';
 import '../merge_request/merge_request_models.dart';
+import '../models/models.dart' show LinkedMergeRequestRef;
 import '../state/async_value.dart';
 import '../theme/semantic_colors.dart';
 import '../utils/link_opener.dart';
@@ -72,7 +73,17 @@ class MergeRequestView extends StatelessWidget {
       );
     }
     if (detail.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return _MergeRequestBody(
+        detail: _pendingDetail(url, l10n(context).mergeRequest),
+        url: url,
+        pending: true,
+        onLinkTap: onLinkTap,
+        onLoadJobs: onLoadJobs,
+        onJobTap: onJobTap,
+        onCancelPipeline: onCancelPipeline,
+        onAction: onAction,
+        onLoadFile: onLoadFile,
+      );
     }
     if (detail.isError) {
       return _ErrorView(error: '${detail.errorOrNull}', onRetry: onRetry);
@@ -84,6 +95,7 @@ class MergeRequestView extends StatelessWidget {
 class _MergeRequestBody extends StatefulWidget {
   final MergeRequestDetail detail;
   final String? url;
+  final bool pending;
   final ValueChanged<String>? onLinkTap;
   final PipelineJobsLoader? onLoadJobs;
   final PipelineJobTap? onJobTap;
@@ -94,6 +106,7 @@ class _MergeRequestBody extends StatefulWidget {
   const _MergeRequestBody({
     required this.detail,
     this.url,
+    this.pending = false,
     this.onLinkTap,
     this.onLoadJobs,
     this.onJobTap,
@@ -137,19 +150,31 @@ class _MergeRequestBodyState extends State<_MergeRequestBody>
           controller: _tabController,
           tabs: [
             Tab(text: l10n(context).overview),
-            Tab(text: '${l10n(context).changes} (${detail.changes.length})'),
-            Tab(text: '${l10n(context).comments} (${detail.comments.length})'),
             Tab(
-              text: '${l10n(context).pipelines} (${detail.pipelines.length})',
+              text: widget.pending
+                  ? l10n(context).changes
+                  : '${l10n(context).changes} (${detail.changes.length})',
+            ),
+            Tab(
+              text: widget.pending
+                  ? l10n(context).comments
+                  : '${l10n(context).comments} (${detail.comments.length})',
+            ),
+            Tab(
+              text: widget.pending
+                  ? l10n(context).pipelines
+                  : '${l10n(context).pipelines} (${detail.pipelines.length})',
             ),
           ],
         ),
+        if (widget.pending) const LinearProgressIndicator(minHeight: 2),
         Expanded(
           child: TabBarView(
             controller: _tabController,
             children: [
               _OverviewTab(
                 detail: detail,
+                pending: widget.pending,
                 onLinkTap: widget.onLinkTap,
                 onLoadJobs: widget.onLoadJobs,
                 onJobTap: widget.onJobTap,
@@ -157,6 +182,7 @@ class _MergeRequestBodyState extends State<_MergeRequestBody>
               ),
               _ChangesTab(
                 changes: detail.changes,
+                pending: widget.pending,
                 onLoadFile: widget.onLoadFile,
                 // The diff refs pin the exact commits the diff was computed
                 // against; fall back to the branch names when they are
@@ -170,10 +196,12 @@ class _MergeRequestBodyState extends State<_MergeRequestBody>
               ),
               _CommentsTab(
                 comments: detail.comments,
+                pending: widget.pending,
                 onLinkTap: widget.onLinkTap,
               ),
               _PipelinesTab(
                 pipelines: detail.pipelines,
+                pending: widget.pending,
                 onLinkTap: widget.onLinkTap,
                 onLoadJobs: widget.onLoadJobs,
                 onJobTap: widget.onJobTap,
@@ -226,27 +254,33 @@ class _Header extends StatelessWidget {
         const SizedBox(height: 8),
         Row(
           children: [
-            Text(
-              'MR !${detail.iid}',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            if (detail.iid > 0) ...[
+              Text(
+                detail.webUrl.contains('/pull/')
+                    ? 'PR #${detail.iid}'
+                    : 'MR !${detail.iid}',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Row(
                 children: [
-                  Flexible(
-                    flex: 3,
-                    child: Text(
-                      detail.branches,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.colorScheme.primary,
+                  if (detail.sourceBranch.isNotEmpty ||
+                      detail.targetBranch.isNotEmpty)
+                    Flexible(
+                      flex: 3,
+                      child: Text(
+                        detail.branches,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.primary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
                   if (author != null) ...[
                     const SizedBox(width: 12),
                     Flexible(
@@ -300,8 +334,20 @@ Widget? _stateChip(BuildContext context, MergeRequestDetail detail) {
   );
 }
 
+MergeRequestDetail _pendingDetail(String? url, String fallbackTitle) {
+  final ref = url == null ? null : LinkedMergeRequestRef.tryParse(url);
+  return MergeRequestDetail(
+    title: ref?.projectPath ?? fallbackTitle,
+    sourceBranch: '',
+    targetBranch: '',
+    iid: ref?.iid ?? 0,
+    webUrl: url ?? '',
+  );
+}
+
 class _OverviewTab extends StatelessWidget {
   final MergeRequestDetail detail;
+  final bool pending;
   final ValueChanged<String>? onLinkTap;
   final PipelineJobsLoader? onLoadJobs;
   final PipelineJobTap? onJobTap;
@@ -309,6 +355,7 @@ class _OverviewTab extends StatelessWidget {
 
   const _OverviewTab({
     required this.detail,
+    this.pending = false,
     this.onLinkTap,
     this.onLoadJobs,
     this.onJobTap,
@@ -324,7 +371,9 @@ class _OverviewTab extends StatelessWidget {
 
     final highlighter = SyntaxHighlighter(theme);
     final description = detail.description.isEmpty
-        ? _NoDescription()
+        ? pending
+              ? const SizedBox.shrink()
+              : _NoDescription()
         : MarkdownBody(
             data: detail.description,
             selectable: false,
@@ -775,6 +824,7 @@ IconData _pipelineIcon(String status) {
 
 class _PipelinesTab extends StatelessWidget {
   final List<MergeRequestPipeline> pipelines;
+  final bool pending;
   final ValueChanged<String>? onLinkTap;
   final PipelineJobsLoader? onLoadJobs;
   final PipelineJobTap? onJobTap;
@@ -782,6 +832,7 @@ class _PipelinesTab extends StatelessWidget {
 
   const _PipelinesTab({
     required this.pipelines,
+    this.pending = false,
     this.onLinkTap,
     this.onLoadJobs,
     this.onJobTap,
@@ -792,6 +843,9 @@ class _PipelinesTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    if (pipelines.isEmpty && pending) {
+      return const SizedBox.shrink();
+    }
     if (pipelines.isEmpty) {
       return Center(
         child: Text(
@@ -823,6 +877,7 @@ class _PipelinesTab extends StatelessWidget {
 
 class _ChangesTab extends StatefulWidget {
   final List<MergeRequestChange> changes;
+  final bool pending;
 
   /// Loads file bytes at a git ref for inline image diffs. When null, binary
   /// image files keep the text diff placeholder.
@@ -836,6 +891,7 @@ class _ChangesTab extends StatefulWidget {
 
   const _ChangesTab({
     required this.changes,
+    this.pending = false,
     this.onLoadFile,
     this.oldRef = '',
     this.newRef = '',
@@ -879,6 +935,9 @@ class _ChangesTabState extends State<_ChangesTab> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    if (widget.changes.isEmpty && widget.pending) {
+      return const SizedBox.shrink();
+    }
     if (widget.changes.isEmpty) {
       return Center(
         child: Text(
@@ -1005,14 +1064,22 @@ class _ChangesTabState extends State<_ChangesTab> {
 
 class _CommentsTab extends StatelessWidget {
   final List<MergeRequestComment> comments;
+  final bool pending;
   final ValueChanged<String>? onLinkTap;
 
-  const _CommentsTab({required this.comments, this.onLinkTap});
+  const _CommentsTab({
+    required this.comments,
+    this.pending = false,
+    this.onLinkTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    if (comments.isEmpty && pending) {
+      return const SizedBox.shrink();
+    }
     if (comments.isEmpty) {
       return Center(
         child: Text(

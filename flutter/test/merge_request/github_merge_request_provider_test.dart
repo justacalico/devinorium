@@ -44,6 +44,74 @@ void main() {
       expect(GitHubMergeRequestProvider.canHandleUrl('not-a-url'), isFalse);
     });
 
+    test('keeps a matching seeded detail visible while refreshing', () async {
+      const url = 'https://github.com/owner/repo/pull/7';
+      const cached = MergeRequestDetail(
+        title: 'Cached title',
+        state: 'open',
+        sourceBranch: 'feature',
+        targetBranch: 'main',
+        iid: 7,
+        webUrl: url,
+      );
+      final mock = MockClient((req) async {
+        final path = req.url.queryParameters['path'] ?? '';
+        if (path.endsWith('/pulls/7')) {
+          return _json(200, {
+            'number': 7,
+            'title': 'Fresh title',
+            'state': 'open',
+            'html_url': url,
+            'head': {'ref': 'feature', 'sha': 'deadbeef'},
+            'base': {'ref': 'main', 'sha': 'beefdead'},
+          });
+        }
+        return _json(404, {'error': 'missing'});
+      });
+      final reported = <MergeRequestDetail>[];
+      final provider = GitHubMergeRequestProvider(
+        ApiClient.withClient(mock),
+        initialDetail: cached,
+        onDetail: reported.add,
+      );
+
+      final loading = provider.load(url);
+      expect(provider.value.valueOrNull, same(cached));
+      expect(provider.value.isLoading, isFalse);
+      await loading;
+
+      expect(provider.value.valueOrNull?.title, 'Fresh title');
+      expect(reported.single.title, 'Fresh title');
+    });
+
+    test('keeps a seeded detail when the refresh fails', () async {
+      const url = 'https://github.com/owner/repo/pull/7';
+      const cached = MergeRequestDetail(
+        title: 'Cached title',
+        state: 'open',
+        sourceBranch: 'feature',
+        targetBranch: 'main',
+        iid: 7,
+        webUrl: url,
+      );
+      final mock = MockClient((req) async {
+        final path = req.url.queryParameters['path'] ?? '';
+        if (path.endsWith('/pulls/7')) {
+          return _json(500, {'error': 'boom'});
+        }
+        return _json(404, {'error': 'missing'});
+      });
+      final provider = GitHubMergeRequestProvider(
+        ApiClient.withClient(mock),
+        initialDetail: cached,
+      );
+
+      await provider.load(url);
+
+      expect(provider.value.valueOrNull, same(cached));
+      expect(provider.value.isError, isFalse);
+    });
+
     test('reports pipeline and file support', () {
       final provider = GitHubMergeRequestProvider(
         ApiClient.withClient(MockClient((_) async => _json(200, {}))),
@@ -233,15 +301,14 @@ void main() {
         bool admin = false,
         bool maintain = false,
         bool push = false,
-      }) =>
-          {
-            'permissions': {
-              'admin': admin,
-              'maintain': maintain,
-              'push': push,
-              'pull': true,
-            },
-          };
+      }) => {
+        'permissions': {
+          'admin': admin,
+          'maintain': maintain,
+          'push': push,
+          'pull': true,
+        },
+      };
 
       expect(await loadPermission(permissions()), isFalse);
       expect(await loadPermission(permissions(push: true)), isTrue);

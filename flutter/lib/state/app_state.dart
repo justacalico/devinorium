@@ -25,6 +25,7 @@ import '../generated/l10n/app_localizations.dart';
 import '../l10n/global_l10n.dart';
 import '../merge_request/github_merge_request_provider.dart';
 import '../merge_request/gitlab_merge_request_provider.dart';
+import '../merge_request/merge_request_models.dart';
 import '../models/composer_mode.dart';
 import '../utils/link_opener.dart' as link_opener;
 import '../utils/debug_log.dart';
