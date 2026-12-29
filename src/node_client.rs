@@ -20,8 +20,8 @@ use crate::db::federation_nodes::FederationNodeRow;
 use crate::git::{Branch, ChangeList, CommitPage, CommitResult, GitError, RepoStatus, Worktree};
 use crate::node::{
     CallbackOutcome, CallbackRequest, CloneNodeRequest, CloneNodeResponse, CreateNodeTerminal,
-    NodeError, NodeInfo, OrchestrationNodeCallback, PairRequest, PairResponse, ProviderOpRequest,
-    RunRequest, StatOut, StatRequest, StatResponse,
+    NodeError, NodeInfo, NodeUpdateResponse, OrchestrationNodeCallback, PairRequest, PairResponse,
+    ProviderOpRequest, RunRequest, StatOut, StatRequest, StatResponse,
 };
 
 /// A paired node's connection details.
@@ -251,6 +251,18 @@ impl NodeClient {
             return Err(NodeCallError::from_response(resp).await);
         }
         Ok(())
+    }
+
+    pub async fn apply_update(&self) -> Result<NodeUpdateResponse, NodeCallError> {
+        let resp = self
+            .authed(self.client.post(self.url("update/apply")))
+            .send()
+            .await
+            .map_err(NodeCallError::transport)?;
+        if !resp.status().is_success() {
+            return Err(NodeCallError::from_response(resp).await);
+        }
+        json_capped(resp).await
     }
 
     /// `POST /api/node/run`; the response body is the NodeEvent SSE stream.

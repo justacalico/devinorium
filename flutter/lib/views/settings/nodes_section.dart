@@ -47,6 +47,42 @@ class _NodesSection extends StatelessWidget {
     }
   }
 
+  Future<void> _update(
+    BuildContext context,
+    AppState state,
+    FederationNode node,
+  ) async {
+    final l = l10n(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: Text(l.updateNodeConfirm(node.name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l.updateNode),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final result = await state.updateFederationNode(node.id);
+    if (!context.mounted) return;
+    if (result.error != null) {
+      state.setGlobalError(result.error!);
+    } else {
+      showAppMessage(
+        context,
+        l.nodeUpdateRestarting(node.name, result.version ?? ''),
+        kind: MessageKind.success,
+      );
+    }
+  }
+
   Future<void> _showLog(
     BuildContext context,
     AppState state,
@@ -206,6 +242,15 @@ class _NodesSection extends StatelessWidget {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            IconButton(
+                              key: Key('node_update_${node.id}'),
+                              icon: const Icon(Icons.update),
+                              tooltip: l.updateNode,
+                              onPressed: node.online
+                                  ? () =>
+                                        unawaited(_update(context, state, node))
+                                  : null,
+                            ),
                             IconButton(
                               key: Key('node_repair_${node.id}'),
                               icon: const Icon(Icons.build_outlined),

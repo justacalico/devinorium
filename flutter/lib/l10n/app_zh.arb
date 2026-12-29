@@ -1062,6 +1062,31 @@
   "@nodeUpdateRecommended": {
     "description": "Actionable hint shown when a paired machine has an incompatible version"
   },
+  "updateNode": "更新机器",
+  "@updateNode": {
+    "description": "Button to update Devinorium on a paired machine"
+  },
+  "updateNodeConfirm": "更新“{name}”并重启其上的 Devinorium？正在运行的智能体将停止。",
+  "@updateNodeConfirm": {
+    "description": "Confirmation before updating a paired machine",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nodeUpdateRestarting": "{name}正在重启到版本 {version}",
+  "@nodeUpdateRestarting": {
+    "description": "Shown after a paired machine accepts an update",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "removeNode": "移除机器",
   "@removeNode": {
     "description": "Button to deregister a federation satellite"

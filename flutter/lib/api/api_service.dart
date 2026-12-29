@@ -1859,6 +1859,14 @@ class ApiService {
     return j['message'] as String? ?? '';
   }
 
+  Future<String> updateFederationNode(String nodeId) async {
+    final j = await _client.post(
+      '/api/federation/nodes/$nodeId/update',
+      const {},
+    );
+    return j['version'] as String? ?? '';
+  }
+
   /// Remove a satellite registration from this hub (owner only).
   Future<void> removeFederationNode(String nodeId) =>
       _client.delete('/api/federation/nodes/$nodeId');

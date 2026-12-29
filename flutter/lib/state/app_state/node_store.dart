@@ -186,6 +186,21 @@ mixin NodeStore on AppStateBase {
     }
   }
 
+  @override
+  Future<({String? version, String? error})> updateFederationNode(
+    String nodeId,
+  ) async {
+    try {
+      final version = await hubApi.updateFederationNode(nodeId);
+      await refreshFederationNodes();
+      return (version: version, error: null);
+    } on ApiException catch (e) {
+      return (version: null, error: e.message);
+    } catch (e) {
+      return (version: null, error: '$e');
+    }
+  }
+
   /// Deregister a satellite from the active hub (owner only). Returns an
   /// error string on failure.
   @override

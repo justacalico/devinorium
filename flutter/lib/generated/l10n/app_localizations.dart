@@ -3314,6 +3314,24 @@ abstract class AppLocalizations {
   /// **'Update recommended: this machine runs a different version.'**
   String get nodeUpdateRecommended;
 
+  /// Button to update Devinorium on a paired machine
+  ///
+  /// In en, this message translates to:
+  /// **'Update machine'**
+  String get updateNode;
+
+  /// Confirmation before updating a paired machine
+  ///
+  /// In en, this message translates to:
+  /// **'Update \"{name}\" and restart Devinorium on it? Agents running there will stop.'**
+  String updateNodeConfirm(String name);
+
+  /// Shown after a paired machine accepts an update
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is restarting into version {version}'**
+  String nodeUpdateRestarting(String name, String version);
+
   /// Button to deregister a federation satellite
   ///
   /// In en, this message translates to:

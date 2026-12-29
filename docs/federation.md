@@ -30,7 +30,7 @@ This is useful for a cloud host or a machine in another network. For a machine y
 
 When creating a project, choose the machine that should run it. Agents, files, Git, worktrees, terminals, model listings, and browser sessions for that project run there.
 
-A machine that stops answering is shown as offline. Check that the computer is awake and machine sharing is still enabled. Use **Repair** on the machine entry to probe it again. Update Devinorium on the machine when the interface says its version is incompatible.
+A machine that stops answering is shown as offline. Check that the computer is awake and machine sharing is still enabled. Use **Repair** on the machine entry to probe it again. Use **Update machine** while the machine is online to install the latest Devinorium release and restart machine sharing. Machines running versions before remote update support need one manual update first.
 
 Removing a machine revokes its access when it can be reached and removes the pairing from the main server. Projects assigned to it stop working until it is paired again.
 

@@ -131,6 +131,12 @@ pub struct PairResponse {
     pub signature: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeUpdateResponse {
+    pub status: String,
+    pub version: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct WireEnvironment {
     pub name: String,

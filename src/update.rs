@@ -81,6 +81,17 @@ pub struct UpdateEnv {
     pub dev_mode: bool,
 }
 
+pub(crate) fn not_updatable_message(reason: NotUpdatable) -> &'static str {
+    match reason {
+        NotUpdatable::LocalMode => "the bundled server is updated with the app",
+        NotUpdatable::DevMode => "development instances cannot be updated",
+        NotUpdatable::UnsupportedPlatform => "no prebuilt release is published for this platform",
+        NotUpdatable::UnwritableExeDir => {
+            "the executable directory is not writable; update the package instead"
+        }
+    }
+}
+
 impl UpdateEnv {
     pub fn not_updatable(&self) -> Option<NotUpdatable> {
         if self.local_mode {
@@ -677,24 +688,24 @@ async fn file_sync(path: &Path) -> Result<()> {
 pub fn schedule_restart(
     exe: PathBuf,
     staged: PathBuf,
+    args: Vec<OsString>,
     drain: impl std::future::Future<Output = ()> + Send + 'static,
 ) {
     tokio::spawn(async move {
         tokio::time::sleep(RESTART_DELAY).await;
         drain.await;
-        restart_process(&exe, &staged);
+        restart_process(&exe, &staged, &args);
     });
 }
 
 /// Hand the process off to the new binary. Never returns.
 #[cfg(unix)]
-fn restart_process(exe: &Path, _staged: &Path) -> ! {
+fn restart_process(exe: &Path, _staged: &Path, args: &[OsString]) -> ! {
     use std::os::unix::process::CommandExt;
 
     // The staged file already replaced `exe`; exec keeps the PID, env and
     // cwd while sockets close on exec, letting the new image rebind.
-    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let err = std::process::Command::new(exe).args(&args).exec();
+    let err = std::process::Command::new(exe).args(args).exec();
     tracing::error!("re-exec into updated binary failed: {err}");
     std::process::exit(1);
 }
@@ -703,8 +714,8 @@ fn restart_process(exe: &Path, _staged: &Path) -> ! {
 /// waits for this process to exit, moves the staged binary over the exe,
 /// and starts it again.
 #[cfg(windows)]
-fn restart_process(exe: &Path, staged: &Path) -> ! {
-    match spawn_swap_helper(exe, staged) {
+fn restart_process(exe: &Path, staged: &Path, args: &[OsString]) -> ! {
+    match spawn_swap_helper(exe, staged, args) {
         Ok(()) => std::process::exit(0),
         Err(e) => {
             tracing::error!("failed to spawn update helper: {e}");
@@ -714,7 +725,7 @@ fn restart_process(exe: &Path, staged: &Path) -> ! {
 }
 
 #[cfg(windows)]
-fn spawn_swap_helper(exe: &Path, staged: &Path) -> std::io::Result<()> {
+fn spawn_swap_helper(exe: &Path, staged: &Path, args: &[OsString]) -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
     use std::process::Stdio;
 
@@ -726,8 +737,8 @@ fn spawn_swap_helper(exe: &Path, staged: &Path) -> std::io::Result<()> {
     let batch_safe = |s: &str| !s.chars().any(|c| matches!(c, '%' | '\r' | '\n'));
     let exe_s = exe.to_string_lossy();
     let staged_s = staged.to_string_lossy();
-    let args: Vec<String> = std::env::args_os()
-        .skip(1)
+    let args: Vec<String> = args
+        .iter()
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
     if !batch_safe(&exe_s) || !batch_safe(&staged_s) || args.iter().any(|a| !batch_safe(a)) {
