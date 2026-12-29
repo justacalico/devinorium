@@ -47,7 +47,9 @@ mixin ModelStore on AppStateBase {
   final Map<String, List<ProviderInfo>> _providersByMachine = {};
   String _providersMachine = '';
   int _providersRequestSeq = 0;
+  @override
   final Set<String> _favoriteModelKeys = {};
+  Future<void> _favoriteModelsWrite = Future.value();
   @override
   List<ModelInfo> get models => _models;
   @override
@@ -85,14 +87,37 @@ mixin ModelStore on AppStateBase {
     if (!_favoriteModelKeys.remove(key)) {
       _favoriteModelKeys.add(key);
     }
-    unawaited(_saveFavoriteModels());
+    _queueFavoriteModelsSave();
     notifyListeners();
   }
 
-  Future<void> _saveFavoriteModels() async {
+  void _queueFavoriteModelsSave() {
+    final keys = _favoriteModelKeys.toList()..sort();
+    final service = api;
+    final serverBacked = _user?.supportsFavoriteModels ?? false;
+    final gen = _serverSeq;
+    _favoriteModelsWrite = _favoriteModelsWrite.then(
+      (_) => _saveFavoriteModels(keys, service, serverBacked, gen),
+    );
+    unawaited(_favoriteModelsWrite);
+  }
+
+  Future<void> _saveFavoriteModels(
+    List<String> keys,
+    ApiService service,
+    bool serverBacked,
+    int gen,
+  ) async {
     try {
+      if (serverBacked) {
+        final updated = await service.updateMe(favoriteModels: keys);
+        final user = _user;
+        if (gen == _serverSeq && user != null) {
+          _user = user.copyWith(favoriteModels: updated.favoriteModels);
+        }
+        return;
+      }
       final prefs = await SharedPreferences.getInstance();
-      final keys = _favoriteModelKeys.toList()..sort();
       await prefs.setStringList(_favoriteModelsKey, keys);
     } catch (_) {}
   }
@@ -435,9 +460,14 @@ mixin ModelStore on AppStateBase {
       final model = prefs.getString(_selectedModelKey) ?? '';
       final reasoning = prefs.getString(_selectedReasoningKey) ?? '';
       final permission = prefs.getString(_selectedPermissionKey) ?? '';
+      final user = _user;
       _favoriteModelKeys
         ..clear()
-        ..addAll(prefs.getStringList(_favoriteModelsKey) ?? const []);
+        ..addAll(
+          user?.supportsFavoriteModels == true
+              ? user!.favoriteModels
+              : prefs.getStringList(_favoriteModelsKey) ?? const [],
+        );
       if (provider.isNotEmpty) _selectedProvider = provider;
       if (model.isNotEmpty) _selectedModel = model;
       if (reasoning.isNotEmpty) _selectedReasoning = reasoning;

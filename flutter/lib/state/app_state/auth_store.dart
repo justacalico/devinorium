@@ -1303,6 +1303,8 @@ mixin AuthStore on AppStateBase {
     _selectedModel = '';
     _selectedPermission = 'normal';
     _selectedProvider = '';
+    _favoriteModelKeys.clear();
+    _favoriteModelsWrite = Future.value();
     _modelsProvider = '';
     _modelsNode = '';
     _models = [];

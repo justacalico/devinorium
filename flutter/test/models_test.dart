@@ -1961,6 +1961,29 @@ void main() {
       expect(copied.supportsDefaultThreadEnvMode, isFalse);
       expect(local.supportsDefaultThreadEnvMode, isTrue);
     });
+    test('User parses favorite models and detects server support', () {
+      final user = User.fromJson({
+        'id': 1,
+        'username': 'o',
+        'role': 'user',
+        'totp_enabled': false,
+        'favorite_models': ['devin-cli:m1'],
+      });
+      expect(user.favoriteModels, ['devin-cli:m1']);
+      expect(user.supportsFavoriteModels, isTrue);
+
+      final missing = User.fromJson({
+        'id': 1,
+        'username': 'o',
+        'role': 'user',
+        'totp_enabled': false,
+      });
+      expect(missing.favoriteModels, isEmpty);
+      expect(missing.supportsFavoriteModels, isFalse);
+      final copied = user.copyWith(favoriteModels: ['codex:c1']);
+      expect(copied.favoriteModels, ['codex:c1']);
+      expect(copied.supportsFavoriteModels, isTrue);
+    });
   });
 
   group('TailscaleInfo', () {

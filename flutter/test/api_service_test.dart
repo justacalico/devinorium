@@ -139,6 +139,7 @@ void main() {
         expect(body['provider_command'], 'devin-cli');
         expect(body['provider_commands'], {'opencode': '/opt/oc'});
         expect(body['default_thread_env_mode'], 'local');
+        expect(body['favorite_models'], ['devin-cli:m1']);
         return _json(200, {
           'id': 1,
           'username': 'owner',
@@ -148,6 +149,7 @@ void main() {
           'provider_command': 'devin-cli',
           'provider_commands': {'opencode': '/opt/oc'},
           'default_thread_env_mode': 'local',
+          'favorite_models': ['devin-cli:m1'],
         });
       });
       final service = _serviceFor(mock);
@@ -156,10 +158,12 @@ void main() {
         providerCommand: 'devin-cli',
         providerCommands: {'opencode': '/opt/oc'},
         defaultThreadEnvMode: 'local',
+        favoriteModels: ['devin-cli:m1'],
       );
       expect(user.providerCommand, 'devin-cli');
       expect(user.providerCommands['opencode'], '/opt/oc');
       expect(user.defaultThreadEnvMode, 'local');
+      expect(user.favoriteModels, ['devin-cli:m1']);
     });
 
     test('updateMe can send only the new thread workspace', () async {

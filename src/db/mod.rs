@@ -227,12 +227,17 @@ pub struct UserRow {
     /// JSON object mapping provider id -> CLI command, e.g.
     /// `{"devin-cli": "devin", "opencode": "opencode"}`.
     pub provider_commands: String,
+    pub favorite_models: String,
 }
 
 impl UserRow {
     /// Parse the per-provider command map. A corrupt value behaves as empty.
     pub fn provider_commands_map(&self) -> std::collections::HashMap<String, String> {
         serde_json::from_str(&self.provider_commands).unwrap_or_default()
+    }
+
+    pub fn favorite_models_vec(&self) -> Vec<String> {
+        serde_json::from_str(&self.favorite_models).unwrap_or_default()
     }
 
     /// The command configured for `provider_id`: the per-provider map first,

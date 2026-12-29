@@ -118,6 +118,7 @@ class _FakeApiService extends ApiService {
     String? providerCommand,
     Map<String, String>? providerCommands,
     String? defaultThreadEnvMode,
+    List<String>? favoriteModels,
   }) async {
     updateMeCalls++;
     savedProviderCommand = providerCommand;
@@ -132,6 +133,7 @@ class _FakeApiService extends ApiService {
       providerCommand: providerCommand ?? '',
       defaultThreadEnvMode: defaultThreadEnvMode ?? 'worktree',
       providerCommands: providerCommands ?? const {},
+      favoriteModels: favoriteModels ?? const [],
     );
   }
 

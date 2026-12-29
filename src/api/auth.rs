@@ -179,10 +179,12 @@ pub struct MeResponse {
     /// CLI command configured per provider id. Providers absent from the map
     /// use their built-in default command.
     pub provider_commands: std::collections::HashMap<String, String>,
+    pub favorite_models: Vec<String>,
 }
 
 fn me_response(user: crate::db::UserRow) -> MeResponse {
     let provider_commands = user.provider_commands_map();
+    let favorite_models = user.favorite_models_vec();
     MeResponse {
         id: user.id,
         username: user.username,
@@ -193,6 +195,7 @@ fn me_response(user: crate::db::UserRow) -> MeResponse {
         provider_command: user.provider_command,
         default_thread_env_mode: user.default_thread_env_mode,
         provider_commands,
+        favorite_models,
     }
 }
 
@@ -212,6 +215,8 @@ pub struct UpdateMeRequest {
     pub provider_commands: Option<std::collections::HashMap<String, String>>,
     #[serde(default)]
     pub default_thread_env_mode: Option<String>,
+    #[serde(default)]
+    pub favorite_models: Option<Vec<String>>,
 }
 
 pub async fn update_me(
@@ -279,6 +284,16 @@ pub async fn update_me(
         }
         None => None,
     };
+
+    let favorite_models = req.favorite_models.map(|models| {
+        models
+            .into_iter()
+            .map(|model| model.trim().to_string())
+            .filter(|model| !model.is_empty())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>()
+    });
 
     // The provider the command applies to: the requested one, or the current
     // default when only a command update was sent.
@@ -370,6 +385,7 @@ pub async fn update_me(
         || provider_command.is_some()
         || !patch.is_empty()
         || default_thread_env_mode.is_some()
+        || favorite_models.is_some()
     {
         if let Err(e) = state
             .db
@@ -379,6 +395,7 @@ pub async fn update_me(
                 provider_command.as_deref(),
                 &patch,
                 default_thread_env_mode.as_deref(),
+                favorite_models.as_deref(),
             )
             .await
         {

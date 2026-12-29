@@ -313,6 +313,7 @@ class AppState extends AppStateBase
     }
     _linkedMergeRequest = linkedMergeRequest;
     _user = user;
+    _favoriteModelKeys.addAll(user?.favoriteModels ?? const []);
     _users = users;
     _projects = projects;
     _projectsOffset = projects.length;

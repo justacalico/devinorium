@@ -47,19 +47,23 @@ impl super::Db {
         provider_command: Option<&str>,
         commands_patch: &serde_json::Map<String, serde_json::Value>,
         default_thread_env_mode: Option<&str>,
+        favorite_models: Option<&[String]>,
     ) -> anyhow::Result<()> {
+        let favorite_models = favorite_models.map(serde_json::to_string).transpose()?;
         sqlx::query(
             "UPDATE users
              SET provider_id = COALESCE(?, provider_id),
                  provider_command = COALESCE(?, provider_command),
                  provider_commands = json_patch(provider_commands, ?),
-                 default_thread_env_mode = COALESCE(?, default_thread_env_mode)
+                 default_thread_env_mode = COALESCE(?, default_thread_env_mode),
+                 favorite_models = COALESCE(?, favorite_models)
              WHERE id = ?",
         )
         .bind(provider_id)
         .bind(provider_command)
         .bind(serde_json::Value::Object(commands_patch.clone()).to_string())
         .bind(default_thread_env_mode)
+        .bind(favorite_models)
         .bind(user_id)
         .execute(self.pool())
         .await?;

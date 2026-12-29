@@ -89,6 +89,8 @@ abstract class AppStateBase extends ChangeNotifier {
   Thread? _threadById(String id);
   List<ModelInfo> get _models;
   set _models(List<ModelInfo> value);
+  Set<String> get _favoriteModelKeys;
+  set _favoriteModelsWrite(Future<void> value);
   Map<String, List<ModelInfo>> get _modelsByProvider;
   Map<String, List<ProviderInfo>> get _providersByMachine;
   List<ProviderInfo> get _providers;
