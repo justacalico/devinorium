@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.148.1 - 2026-12-29
+#### Bug Fixes
+- 打开线程时保留侧栏分区 - (2a2fab0) - HttpAnimations, *Devin*
+
+- - -
+
 ## v0.148.0 - 2026-12-29
 #### Features
 - 支持远程更新配对机器 - (1f61c47) - HttpAnimations
