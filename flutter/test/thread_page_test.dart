@@ -162,11 +162,37 @@ class _CatalogApi extends _FakeApiService {
 
   final Map<String, List<ModelInfo>> catalogs;
   final requestedProviders = <String?>[];
+  final favoriteModelSaves = <List<String>>[];
 
   @override
   Future<List<ModelInfo>> listModels({String? provider, String? nodeId}) {
     requestedProviders.add(provider);
     return Future.value(catalogs[provider] ?? const []);
+  }
+
+  @override
+  Future<User> updateMe({
+    String? providerId,
+    String? providerCommand,
+    Map<String, String>? providerCommands,
+    String? defaultThreadEnvMode,
+    List<String>? favoriteModels,
+  }) {
+    if (favoriteModels != null) favoriteModelSaves.add(List.of(favoriteModels));
+    return Future.value(
+      User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: providerId ?? 'devin-cli',
+        providerCommand: providerCommand ?? 'devin',
+        defaultThreadEnvMode: defaultThreadEnvMode ?? 'worktree',
+        providerCommands: providerCommands ?? const {},
+        favoriteModels: favoriteModels ?? const [],
+      ),
+    );
   }
 }
 
@@ -282,6 +308,7 @@ AppState _modelPickerState({
   required String selectedModel,
   bool providerLocked = false,
   bool isOwner = true,
+  bool supportsFavoriteModels = true,
 }) {
   SharedPreferences.setMockInitialValues({});
   final state = AppState.test(
@@ -294,6 +321,7 @@ AppState _modelPickerState({
       isOwner: isOwner,
       providerId: selectedProvider,
       providerCommand: 'devin',
+      supportsFavoriteModels: supportsFavoriteModels,
     ),
     providers: providers,
     models: models,
@@ -1117,8 +1145,9 @@ void main() {
     expect(state.selectedModel, 'm1');
     expect(find.byKey(const Key('model_selector_popover')), findsOneWidget);
 
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getStringList('devinorium_favorite_models'), ['devin-cli:m1']);
+    expect(api.favoriteModelSaves, [
+      ['devin-cli:m1'],
+    ]);
 
     await tester.tap(find.byKey(const Key('model_provider_tab_favorites')));
     await tester.pumpAndSettle();
@@ -1133,7 +1162,41 @@ void main() {
     await tester.tap(find.byTooltip('Remove from favorites').first);
     await tester.pumpAndSettle();
     expect(state.isFavoriteModel('devin-cli', 'm1'), isFalse);
+    expect(api.favoriteModelSaves, [
+      ['devin-cli:m1'],
+      <String>[],
+    ]);
     expect(find.text('No favorites yet'), findsOneWidget);
+  });
+
+  testWidgets('Model favorites use local storage on older servers', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _CatalogApi({
+      'devin-cli': [
+        ModelInfo(id: 'm1', label: 'SWE', costTier: 'free', family: 'f'),
+      ],
+    });
+    final state = _modelPickerState(
+      api: api,
+      providers: [ProviderInfo(id: 'devin-cli', name: 'Devin CLI')],
+      models: api.catalogs['devin-cli']!,
+      selectedProvider: 'devin-cli',
+      selectedModel: 'm1',
+      supportsFavoriteModels: false,
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model_selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add to favorites').first);
+    await tester.pumpAndSettle();
+
+    expect(api.favoriteModelSaves, isEmpty);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('devinorium_favorite_models'), ['devin-cli:m1']);
   });
 
   testWidgets('Arrow keys and Enter choose a model', (tester) async {

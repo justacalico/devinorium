@@ -188,6 +188,39 @@ class _StreamableApiService extends ApiService {
   }
 }
 
+class _FavoriteModelsApiService extends ApiService {
+  final favoriteModelWrites = <List<String>>[];
+  final _favoriteModelWriteGates = <Completer<void>>[];
+
+  @override
+  Future<User> updateMe({
+    String? providerId,
+    String? providerCommand,
+    Map<String, String>? providerCommands,
+    String? defaultThreadEnvMode,
+    List<String>? favoriteModels,
+  }) {
+    favoriteModelWrites.add(List.of(favoriteModels ?? const []));
+    final gate = Completer<void>();
+    _favoriteModelWriteGates.add(gate);
+    return gate.future.then(
+      (_) => User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        providerId: 'devin-cli',
+        providerCommand: '',
+        favoriteModels: favoriteModels ?? const [],
+      ),
+    );
+  }
+
+  void completeFavoriteModelWrite() {
+    _favoriteModelWriteGates.removeAt(0).complete();
+  }
+}
+
 void main() {
   group('Basic state mutations', () {
     test('attachments can be added and removed', () {
@@ -244,6 +277,40 @@ void main() {
       final state = AppState.test();
       await state.bootstrap();
       expect(state.composerMode, ComposerMode.plan);
+    });
+
+    test('favorite model writes are serialized in toggle order', () async {
+      final api = _FavoriteModelsApiService();
+      final state = AppState.test(
+        api: api,
+        user: User(
+          id: 1,
+          username: 'owner',
+          role: 'user',
+          totpEnabled: false,
+          providerId: 'devin-cli',
+          providerCommand: '',
+        ),
+      );
+
+      state.toggleFavoriteModel('devin-cli', 'm1');
+      state.toggleFavoriteModel('devin-cli', 'm2');
+      await pumpEventQueue();
+
+      expect(api.favoriteModelWrites, [
+        ['devin-cli:m1'],
+      ]);
+
+      api.completeFavoriteModelWrite();
+      await pumpEventQueue();
+
+      expect(api.favoriteModelWrites, [
+        ['devin-cli:m1'],
+        ['devin-cli:m1', 'devin-cli:m2'],
+      ]);
+
+      api.completeFavoriteModelWrite();
+      await pumpEventQueue();
     });
 
     test('menu and dialog toggles', () {
@@ -433,6 +500,7 @@ void main() {
               'totp_enabled': false,
               'provider_id': 'devin-cli',
               'provider_command': 'devin',
+              'favorite_models': ['devin-cli:glm-5-2'],
             }),
             _json(200, [
               {'id': 'devin-cli', 'name': 'Devin CLI'},
@@ -473,6 +541,7 @@ void main() {
       expect(state.providers, hasLength(1));
       expect(state.projects, hasLength(1));
       expect(state.activeProjectId, 1);
+      expect(state.isFavoriteModel('devin-cli', 'glm-5-2'), isTrue);
     });
 
     test('bootstrap restores persisted composer selections', () async {
@@ -480,6 +549,7 @@ void main() {
         'devinorium_selected_provider': 'opencode',
         'devinorium_selected_model': 'oc-m2',
         'devinorium_selected_permission': 'bypass',
+        'devinorium_favorite_models': ['opencode:oc-m2'],
       });
       final state = AppState(
         api: ApiService(
@@ -528,6 +598,7 @@ void main() {
       expect(state.selectedModel, 'oc-m2');
       expect(state.selectedPermission, 'bypass');
       expect(state.defaultPermission, 'bypass');
+      expect(state.isFavoriteModel('opencode', 'oc-m2'), isTrue);
     });
 
     test(

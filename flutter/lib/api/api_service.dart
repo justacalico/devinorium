@@ -970,6 +970,7 @@ class ApiService {
     String? providerCommand,
     Map<String, String>? providerCommands,
     String? defaultThreadEnvMode,
+    List<String>? favoriteModels,
   }) async {
     final body = <String, dynamic>{};
     if (providerId != null) body['provider_id'] = providerId;
@@ -983,6 +984,9 @@ class ApiService {
     }
     if (defaultThreadEnvMode != null) {
       body['default_thread_env_mode'] = defaultThreadEnvMode;
+    }
+    if (favoriteModels != null) {
+      body['favorite_models'] = favoriteModels;
     }
     final j = await _client.patch('/api/auth/me', body);
     return User.fromJson(j);

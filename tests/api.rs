@@ -8826,6 +8826,81 @@ async fn default_thread_env_mode_round_trip_through_me() {
 }
 
 #[tokio::test]
+async fn favorite_models_round_trip_through_me() {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/auth/me", &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["favorite_models"], serde_json::json!([]));
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/auth/me",
+            &cookie,
+            r#"{"favorite_models":[" devin-cli:m2 ","devin-cli:m1","devin-cli:m1"]}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(
+        v["favorite_models"],
+        serde_json::json!(["devin-cli:m1", "devin-cli:m2"])
+    );
+
+    create_user(&app, &cookie, "alice", "alicepass123").await;
+    let alice_cookie = login_as(&app, "alice", "alicepass123").await;
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/auth/me",
+            &alice_cookie,
+            r#"{"favorite_models":["codex:c1"]}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/auth/me", &cookie, ""))
+        .await
+        .unwrap();
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(
+        v["favorite_models"],
+        serde_json::json!(["devin-cli:m1", "devin-cli:m2"])
+    );
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/auth/me",
+            &cookie,
+            r#"{"favorite_models":[]}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(v["favorite_models"], serde_json::json!([]));
+}
+
+#[tokio::test]
 async fn provider_commands_are_owner_only() {
     let (app, db) = make_app().await;
     let owner_cookie = login(&app).await;

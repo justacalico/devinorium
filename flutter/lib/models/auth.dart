@@ -13,6 +13,8 @@ class User {
 
   /// CLI command configured per provider id.
   final Map<String, String> providerCommands;
+  final List<String> favoriteModels;
+  final bool supportsFavoriteModels;
 
   User({
     required this.id,
@@ -27,6 +29,8 @@ class User {
     this.defaultThreadEnvMode = 'worktree',
     this.supportsDefaultThreadEnvMode = true,
     this.providerCommands = const {},
+    this.favoriteModels = const [],
+    this.supportsFavoriteModels = true,
   });
 
   factory User.fromJson(Map<String, dynamic> j) => User(
@@ -46,6 +50,12 @@ class User {
           (k, v) => MapEntry(k, v as String),
         ) ??
         const {},
+    favoriteModels:
+        (j['favorite_models'] as List<dynamic>?)
+            ?.map((model) => model as String)
+            .toList() ??
+        const [],
+    supportsFavoriteModels: j.containsKey('favorite_models'),
   );
 
   User copyWith({
@@ -54,6 +64,8 @@ class User {
     String? defaultThreadEnvMode,
     bool? supportsDefaultThreadEnvMode,
     Map<String, String>? providerCommands,
+    List<String>? favoriteModels,
+    bool? supportsFavoriteModels,
     bool? isOwner,
     bool? disabled,
     String? createdAt,
@@ -71,6 +83,9 @@ class User {
     supportsDefaultThreadEnvMode:
         supportsDefaultThreadEnvMode ?? this.supportsDefaultThreadEnvMode,
     providerCommands: providerCommands ?? this.providerCommands,
+    favoriteModels: favoriteModels ?? this.favoriteModels,
+    supportsFavoriteModels:
+        supportsFavoriteModels ?? this.supportsFavoriteModels,
   );
 }
 
