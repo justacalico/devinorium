@@ -94,8 +94,9 @@ class _HubMock {
     if (path.startsWith('/api/federation/nodes/') &&
         path.endsWith('/update') &&
         req.method == 'POST') {
-      if (updateStatus != 200)
+      if (updateStatus != 200) {
         return _json(updateStatus, {'error': updateError});
+      }
       return _json(200, {'status': 'restarting', 'version': updateVersion});
     }
     if (path.startsWith('/api/federation/nodes/')) {
