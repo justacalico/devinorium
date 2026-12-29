@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.148.2 - 2026-12-29
+#### Bug Fixes
+- 修复新版 MSVC 下的 Windows 桌面构建 - (52e4f53) - HttpAnimations
+
+- - -
+
 ## v0.148.1 - 2026-12-29
 #### Bug Fixes
 - 打开线程时保留侧栏分区 - (2a2fab0) - HttpAnimations, *Devin*
