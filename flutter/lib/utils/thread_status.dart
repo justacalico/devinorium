@@ -40,6 +40,10 @@ import '../theme/semantic_colors.dart';
   };
 }
 
+bool isReviewStatusTag(String? tag) {
+  return tag == 'done' || tag == 'failed' || tag == 'stopped';
+}
+
 String? activeThreadTag({
   required bool sending,
   required List<Message> messages,

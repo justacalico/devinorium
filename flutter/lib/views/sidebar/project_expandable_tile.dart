@@ -145,7 +145,8 @@ enum _SmartThreadSection { needsReview, recent }
 
 _SmartThreadSection _smartThreadSection(AppState state, Thread thread) {
   final tag = _threadTag(state, thread);
-  if (thread.unread && (tag == 'done' || tag == 'failed' || tag == 'stopped')) {
+  if (thread.id == state.heldReviewThreadId ||
+      (thread.unread && isReviewStatusTag(tag))) {
     return _SmartThreadSection.needsReview;
   }
   return _SmartThreadSection.recent;

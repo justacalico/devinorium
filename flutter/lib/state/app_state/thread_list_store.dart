@@ -41,6 +41,8 @@ mixin ThreadListStore on AppStateBase {
   final Map<String, Future<ThreadStore?>> _threadStoreLoads = {};
   @override
   ThreadStore? _activeStore;
+  String? _heldReviewThreadId;
+  String? get heldReviewThreadId => _heldReviewThreadId;
   @override
   List<Thread> get threads => _threads;
   @override
@@ -619,9 +621,32 @@ mixin ThreadListStore on AppStateBase {
     }
   }
 
+  bool _needsReviewBeforeOpen(String id) {
+    Thread? thread;
+    for (final candidate in _threads) {
+      if (candidate.id == id) {
+        thread = candidate;
+        break;
+      }
+    }
+    if (thread == null || !thread.unread) return false;
+    final tag = backgroundThreadTag(
+      running: _runningThreadIds.contains(id),
+      unread: thread.unread,
+      runStatus: threadRunStatus(id),
+      attention: threadRunAttention(id),
+      lastMessageRole: thread.lastMessageRole,
+    );
+    return isReviewStatusTag(tag);
+  }
+
   @override
   Future<void> openThread(String id) async {
     if (_authRequired) return;
+    final keepInReview = _needsReviewBeforeOpen(id);
+    if (keepInReview) {
+      _heldReviewThreadId = id;
+    }
     final stopwatch = kDebugMode ? (Stopwatch()..start()) : null;
     final previous = _threadStores[id];
     final reusable =

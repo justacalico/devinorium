@@ -85,11 +85,42 @@ class _ThrowingClient extends BaseApiClient {
 class _FakeApiService extends ApiService {
   _FakeApiService() : super(client: _ThrowingClient());
 
+  final threadDetails = <String, Thread>{};
+
   @override
   Future<bool> checkHealth() => Future.value(true);
 
   @override
   Future<List<String>> getThreadRuns() => Future.value([]);
+
+  @override
+  Future<Map<String, dynamic>> getThreadRun(String id) =>
+      Future.value({'status': 'idle'});
+
+  @override
+  Future<ThreadDetail> getThread(
+    String id, {
+    bool includeMessages = false,
+    int? turnLimit,
+  }) {
+    final thread = threadDetails[id]!.copyWith(unread: false);
+    threadDetails[id] = thread;
+    return Future.value(ThreadDetail(thread: thread));
+  }
+
+  @override
+  Future<Map<String, dynamic>> getThreadProject(String id) =>
+      Future.value({'project_id': threadDetails[id]!.projectId});
+
+  @override
+  Future<List<Thread>> listThreadsForProject(
+    int id, {
+    int? limit,
+    int? offset,
+  }) => Future.value([
+    for (final thread in threadDetails.values)
+      if (thread.projectId == id) thread,
+  ]);
 
   @override
   Future<List<ThreadGroup>> listThreadGroups({int? limit, int? offset}) =>
@@ -255,6 +286,47 @@ void main() {
       tester.getTopLeft(review).dy,
       lessThan(tester.getTopLeft(recent).dy),
     );
+  });
+
+  testWidgets('Opening a review thread keeps its section until leaving', (
+    tester,
+  ) async {
+    final api = _FakeApiService();
+    final done = _thread('done', 1, lastMessageRole: 'assistant');
+    final other = _thread('other', 1, unread: false);
+    api.threadDetails.addAll({'done': done, 'other': other});
+    final state = AppState.test(
+      api: api,
+      user: _user(),
+      projects: [_project(1)],
+      threads: [done, other],
+      activeProjectId: 1,
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+    await tester.tap(find.text('p1'));
+    await tester.pumpAndSettle();
+
+    final reviewSection = find.byKey(const Key('thread_section_needsReview'));
+    expect(reviewSection, findsOneWidget);
+
+    await tester.tap(find.text('Thread done'));
+    await tester.pumpAndSettle();
+
+    expect(reviewSection, findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Thread done')).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const Key('thread_section_recent'))).dy,
+      ),
+    );
+
+    await tester.tap(find.text('Thread other'));
+    await tester.pumpAndSettle();
+
+    expect(reviewSection, findsNothing);
+    expect(find.text('Thread done'), findsOneWidget);
   });
 
   testWidgets('Running threads stay in the recent section', (tester) async {
