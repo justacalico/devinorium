@@ -656,6 +656,10 @@ mod tests {
             pair_attempts: Mutex::new(HashMap::new()),
             orchestration_pending: Mutex::new(HashMap::new()),
             control_token: "test-control-token".into(),
+            update_env: crate::update::UpdateEnv {
+                local_mode: false,
+                dev_mode: false,
+            },
         }
     }
 

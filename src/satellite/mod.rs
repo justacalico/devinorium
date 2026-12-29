@@ -41,8 +41,8 @@ use tower_http::trace::TraceLayer;
 use crate::node::{
     generate_identity_keypair, generate_node_token, generate_numeric_pairing_code,
     generate_pairing_code, hash_node_token, pairing_code_matches, sign_identity_message,
-    DiscoveryProbe, DiscoveryResponse, NodeError, NodeInfo, PairRequest, PairResponse,
-    DISCOVERY_PORT, DISCOVERY_PROTOCOL,
+    DiscoveryProbe, DiscoveryResponse, NodeError, NodeInfo, NodeUpdateResponse, PairRequest,
+    PairResponse, DISCOVERY_PORT, DISCOVERY_PROTOCOL,
 };
 use crate::providers::{AskOutcome, PermissionOutcome};
 
@@ -101,6 +101,7 @@ pub struct SatelliteState {
     /// Failed pairing attempts per client address.
     pair_attempts: Mutex<HashMap<IpAddr, PairAttempts>>,
     control_token: String,
+    update_env: crate::update::UpdateEnv,
 }
 
 struct PairAttempts {
@@ -229,6 +230,10 @@ impl SatelliteState {
             state_file,
             pair_attempts: Mutex::new(HashMap::new()),
             control_token: load_control_token(&cfg.home_dir).await,
+            update_env: crate::update::UpdateEnv {
+                local_mode: cfg.is_local_mode(),
+                dev_mode: cfg.dev_mode,
+            },
         });
         if saved.is_none() || identity_created {
             state.persist().await;
@@ -541,6 +546,7 @@ pub fn build_app(state: Arc<SatelliteState>) -> Router {
         .merge(terminal::router())
         .merge(clone::router())
         .route("/api/node/revoke", post(revoke))
+        .route("/api/node/update/apply", post(update_apply))
         .merge(orchestration::protected_router())
         .route_layer(from_fn_with_state(state.clone(), node_auth))
         .route_layer(RequestBodyLimitLayer::new(state.max_body_bytes));
@@ -787,6 +793,117 @@ async fn revoke(State(state): State<Arc<SatelliteState>>, req: axum::extract::Re
     StatusCode::NO_CONTENT.into_response()
 }
 
+fn replace_random_port_args(
+    mut args: Vec<std::ffi::OsString>,
+    port: u16,
+) -> Vec<std::ffi::OsString> {
+    if port == 0 {
+        return args;
+    }
+    let replacement = port.to_string();
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].to_string_lossy().into_owned();
+        if arg == "--port=0" {
+            args[i] = std::ffi::OsString::from(format!("--port={replacement}"));
+        } else if arg == "--port"
+            && args
+                .get(i + 1)
+                .is_some_and(|value| value.as_os_str() == "0")
+        {
+            args[i + 1] = std::ffi::OsString::from(replacement.clone());
+            i += 1;
+        }
+        i += 1;
+    }
+    args
+}
+
+fn update_restart_args(state: &SatelliteState) -> Vec<std::ffi::OsString> {
+    let port = state
+        .bound_addr
+        .get()
+        .map(|addr| addr.port())
+        .unwrap_or(state.bind_port);
+    replace_random_port_args(std::env::args_os().skip(1).collect(), port)
+}
+
+fn update_error_response(e: crate::update::UpdateError) -> Response {
+    if let crate::update::UpdateError::NotUpdatable(reason) = &e {
+        return node_error(
+            StatusCode::CONFLICT,
+            "not_updatable",
+            crate::update::not_updatable_message(*reason),
+        );
+    }
+    match &e {
+        crate::update::UpdateError::InProgress => {
+            node_error(StatusCode::CONFLICT, "in_progress", e.to_string())
+        }
+        crate::update::UpdateError::NoUpdate | crate::update::UpdateError::NoAsset => {
+            node_error(StatusCode::CONFLICT, "no_update", e.to_string())
+        }
+        other => {
+            tracing::error!("machine update failed: {other}");
+            node_error(StatusCode::BAD_GATEWAY, "update_failed", "update failed")
+        }
+    }
+}
+
+async fn update_apply(State(state): State<Arc<SatelliteState>>) -> Response {
+    let env = state.update_env;
+    if let Some(reason) = env.not_updatable() {
+        return node_error(
+            StatusCode::CONFLICT,
+            "not_updatable",
+            crate::update::not_updatable_message(reason),
+        );
+    }
+    if crate::update::service().is_updating() {
+        return node_error(
+            StatusCode::CONFLICT,
+            "in_progress",
+            "an update is already in progress",
+        );
+    }
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(e) => {
+            tracing::error!("cannot resolve current executable: {e}");
+            return node_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "internal error",
+            );
+        }
+    };
+
+    match crate::update::service().apply(env, &exe).await {
+        Ok(applied) => {
+            let version = applied.version.clone();
+            tracing::info!(version = %version, tag = %applied.tag, "machine update staged; restarting");
+            let drain_state = state.clone();
+            crate::update::schedule_restart(
+                applied.exe,
+                applied.staged,
+                update_restart_args(&state),
+                async move {
+                    for run in drain_state.runs.lock().await.values() {
+                        run.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    drain_state.terminal_manager.kill_all().await;
+                },
+            );
+            Json(NodeUpdateResponse {
+                status: "restarting".into(),
+                version,
+            })
+            .into_response()
+        }
+        Err(e) => update_error_response(e),
+    }
+}
+
 /// Answer active LAN discovery probes. Responses carry a signature over the
 /// probe nonce so hubs can safely readdress known machines after DHCP moves.
 fn spawn_discovery_responder(state: Arc<SatelliteState>) {
@@ -940,6 +1057,10 @@ mod tests {
             state_file: dir.path().join("state.json"),
             pair_attempts: Mutex::new(HashMap::new()),
             control_token: "test-control-token".into(),
+            update_env: crate::update::UpdateEnv {
+                local_mode: false,
+                dev_mode: false,
+            },
         })
     }
 
@@ -1069,6 +1190,72 @@ mod tests {
         let res = pair(State(state.clone()), addr_octet(21), req("123456")).await;
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(state.pairing.read().await.long_code, "AAAA-BBBB-CCCC");
+    }
+
+    #[test]
+    fn update_restart_args_preserve_the_bound_port() {
+        let args = vec![
+            std::ffi::OsString::from("--satellite"),
+            std::ffi::OsString::from("--port"),
+            std::ffi::OsString::from("0"),
+            std::ffi::OsString::from("--host=127.0.0.1"),
+        ];
+
+        let replaced = replace_random_port_args(args, 45678);
+
+        assert_eq!(replaced[2], std::ffi::OsString::from("45678"));
+    }
+
+    #[test]
+    fn update_restart_args_preserve_equals_style_port() {
+        let args = vec![std::ffi::OsString::from("--port=0")];
+
+        let replaced = replace_random_port_args(args, 45678);
+
+        assert_eq!(replaced[0], std::ffi::OsString::from("--port=45678"));
+    }
+
+    #[test]
+    fn update_restart_args_keep_fixed_ports() {
+        let args = vec![
+            std::ffi::OsString::from("--port"),
+            std::ffi::OsString::from("7878"),
+        ];
+
+        let replaced = replace_random_port_args(args, 45678);
+
+        assert_eq!(replaced[1], std::ffi::OsString::from("7878"));
+    }
+
+    #[tokio::test]
+    async fn update_apply_requires_a_node_token() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state("AAAA-BBBB-CCCC", &dir);
+        let app = build_app(state);
+
+        let resp = tower::ServiceExt::oneshot(
+            app,
+            axum::http::Request::builder()
+                .method("POST")
+                .uri("/api/node/update/apply")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn update_apply_rejects_bundled_instances_before_downloading() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = state("AAAA-BBBB-CCCC", &dir);
+        Arc::get_mut(&mut state).unwrap().update_env.local_mode = true;
+
+        let resp = update_apply(State(state)).await;
+
+        assert_eq!(resp.status(), StatusCode::CONFLICT);
     }
 
     #[tokio::test]

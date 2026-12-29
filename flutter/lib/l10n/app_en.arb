@@ -1131,6 +1131,31 @@
   "@nodeUpdateRecommended": {
     "description": "Actionable hint shown when a paired machine has an incompatible version"
   },
+  "updateNode": "Update machine",
+  "@updateNode": {
+    "description": "Button to update Devinorium on a paired machine"
+  },
+  "updateNodeConfirm": "Update \"{name}\" and restart Devinorium on it? Agents running there will stop.",
+  "@updateNodeConfirm": {
+    "description": "Confirmation before updating a paired machine",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nodeUpdateRestarting": "{name} is restarting into version {version}",
+  "@nodeUpdateRestarting": {
+    "description": "Shown after a paired machine accepts an update",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "removeNode": "Remove machine",
   "@removeNode": {
     "description": "Button to deregister a federation satellite"

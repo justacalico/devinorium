@@ -1765,6 +1765,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nodeUpdateRecommended => '建议更新：这台机器运行的是不同版本。';
 
   @override
+  String get updateNode => '更新机器';
+
+  @override
+  String updateNodeConfirm(String name) {
+    return '更新“$name”并重启其上的 Devinorium？正在运行的智能体将停止。';
+  }
+
+  @override
+  String nodeUpdateRestarting(String name, String version) {
+    return '$name正在重启到版本 $version';
+  }
+
+  @override
   String get removeNode => '移除机器';
 
   @override

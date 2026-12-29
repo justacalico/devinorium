@@ -45,6 +45,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/federation/nodes/:id", delete(remove_node))
         .route("/api/federation/nodes/:id/log", get(node_tunnel_log))
         .route("/api/federation/nodes/:id/repair", post(repair_node))
+        .route("/api/federation/nodes/:id/update", post(update_node))
 }
 
 pub fn tunnel_router() -> Router<AppState> {
@@ -828,6 +829,71 @@ async fn repair_node(
         )
         .await;
     bad_gateway("machine is unreachable; check machine sharing on the paired computer")
+}
+
+async fn update_node(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Response {
+    if !user.is_owner {
+        return forbidden();
+    }
+    let Some(node) = state.db.get_federation_node(&id).await.ok().flatten() else {
+        return not_found();
+    };
+    let Some(client) = NodeClient::for_node(&state, &node) else {
+        return bad_gateway("machine has no pairing credential");
+    };
+
+    match client.apply_update().await {
+        Ok(applied) => {
+            let _ = state
+                .db
+                .audit(
+                    Some(user.id),
+                    "federation.update_node",
+                    &serde_json::json!({
+                        "node_id": id,
+                        "from": node.version,
+                        "to": applied.version,
+                    }),
+                    None,
+                )
+                .await;
+            state
+                .tunnels
+                .record(
+                    &id,
+                    format!("machine is restarting into version {}", applied.version),
+                )
+                .await;
+            Json(serde_json::json!({
+                "status": applied.status,
+                "version": applied.version,
+            }))
+            .into_response()
+        }
+        Err(crate::node_client::NodeCallError::Transport(_)) => {
+            bad_gateway("machine did not answer; check whether it restarted")
+        }
+        Err(crate::node_client::NodeCallError::Remote { kind, message }) => {
+            if kind == "404" {
+                return (
+                    StatusCode::CONFLICT,
+                    Json(ApiError::new(
+                        "this machine does not support remote updates; update it manually once",
+                    )),
+                )
+                    .into_response();
+            }
+            let status = match kind.as_str() {
+                "not_updatable" | "in_progress" | "no_update" => StatusCode::CONFLICT,
+                _ => StatusCode::BAD_GATEWAY,
+            };
+            (status, Json(ApiError::new(message))).into_response()
+        }
+    }
 }
 
 async fn remove_node(

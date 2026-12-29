@@ -64,6 +64,9 @@ class _HubMock {
   List<Map<String, dynamic>> discovered = [];
   int pairStatus = 201;
   String? pairBody;
+  int updateStatus = 200;
+  String updateVersion = '1.0.1';
+  String updateError = 'update failed';
 
   http.BaseClient get client => MockClient((req) async {
     requests.add((req.method, req.url.path));
@@ -87,6 +90,13 @@ class _HubMock {
         return _json(pairStatus, {'error': 'invalid pairing code'});
       }
       return _json(pairStatus, pairResponse ?? _node('paired'));
+    }
+    if (path.startsWith('/api/federation/nodes/') &&
+        path.endsWith('/update') &&
+        req.method == 'POST') {
+      if (updateStatus != 200)
+        return _json(updateStatus, {'error': updateError});
+      return _json(200, {'status': 'restarting', 'version': updateVersion});
     }
     if (path.startsWith('/api/federation/nodes/')) {
       return _json(204, const {});
@@ -286,6 +296,39 @@ void main() {
       expect(error, 'invalid pairing code');
     });
 
+    test('update posts to the machine update endpoint', () async {
+      final mock = _HubMock()..nodes = [_node('a')];
+      final state = _state(mock);
+      addTearDown(state.dispose);
+
+      await state.refreshFederationNodes();
+      final result = await state.updateFederationNode('a');
+
+      expect(result.error, isNull);
+      expect(result.version, '1.0.1');
+      expect(
+        mock.requests.where(
+          (r) => r.$1 == 'POST' && r.$2 == '/api/federation/nodes/a/update',
+        ),
+        hasLength(1),
+      );
+    });
+
+    test('update surfaces the server error message', () async {
+      final mock = _HubMock()
+        ..nodes = [_node('a')]
+        ..updateStatus = 409
+        ..updateError = 'machine cannot update';
+      final state = _state(mock);
+      addTearDown(state.dispose);
+
+      await state.refreshFederationNodes();
+      final result = await state.updateFederationNode('a');
+
+      expect(result.version, isNull);
+      expect(result.error, 'machine cannot update');
+    });
+
     test('remove deletes the node and refreshes', () async {
       final mock = _HubMock()..nodes = [_node('a'), _node('b')];
       final state = _state(mock);
@@ -417,6 +460,51 @@ void main() {
       expect(find.text('offline'), findsWidgets);
       expect(find.text('Pair machine'), findsWidgets);
     });
+
+    testWidgets('nodes settings card updates a machine after confirmation', (
+      tester,
+    ) async {
+      final mock = _HubMock()..nodes = [_node('a')];
+      await pumpSection(tester, mock);
+
+      await tester.ensureVisible(find.byKey(const Key('node_update_a')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('node_update_a')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Update "node-a" and restart Devinorium on it? Agents running there will stop.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Update machine'));
+      await tester.pumpAndSettle();
+
+      expect(
+        mock.requests.where(
+          (r) => r.$1 == 'POST' && r.$2 == '/api/federation/nodes/a/update',
+        ),
+        hasLength(1),
+      );
+      expect(
+        find.text('node-a is restarting into version 1.0.1'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'nodes settings card disables update while a machine is offline',
+      (tester) async {
+        final mock = _HubMock()..nodes = [_node('a', online: false)];
+        await pumpSection(tester, mock);
+
+        final button = tester.widget<IconButton>(
+          find.byKey(const Key('node_update_a')),
+        );
+        expect(button.onPressed, isNull);
+      },
+    );
 
     testWidgets('nodes settings card warns when a machine version differs', (
       tester,

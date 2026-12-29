@@ -497,6 +497,9 @@ abstract class AppStateBase extends ChangeNotifier {
   });
 
   Future<String?> repairFederationNode(String nodeId);
+  Future<({String? version, String? error})> updateFederationNode(
+    String nodeId,
+  );
   String get selectedModel;
   String get selectedReasoning;
   String get selectedPermission;

@@ -711,6 +711,7 @@ async fn hub_nodes_endpoints_owner_only() {
         ("GET", "/api/federation/discovered"),
         ("POST", "/api/federation/nodes/pair"),
         ("DELETE", "/api/federation/nodes/node-1"),
+        ("POST", "/api/federation/nodes/node-1/update"),
     ] {
         let resp = app
             .clone()
@@ -1275,6 +1276,81 @@ async fn outbound_tunnel_carries_node_calls_and_revocation() {
 }
 
 #[tokio::test]
+async fn hub_update_node_forwards_to_the_satellite() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().unwrap();
+    let node_app = axum::Router::new().route(
+        "/api/node/update/apply",
+        axum::routing::post(|| async {
+            axum::Json(serde_json::json!({"status":"restarting","version":"9.9.9"}))
+        }),
+    );
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, node_app).await;
+    });
+    let node_url = format!("http://{addr}");
+
+    let (state, db) = make_state().await;
+    db.upsert_federation_node("node-1", "box", &node_url, "1.0.0", "token", "")
+        .await
+        .unwrap();
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let resp = app
+        .oneshot(authed(
+            "POST",
+            "/api/federation/nodes/node-1/update",
+            &cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    assert_eq!(v["status"], "restarting");
+    assert_eq!(v["version"], "9.9.9");
+}
+
+#[tokio::test]
+async fn hub_update_node_explains_when_the_machine_is_too_old() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().unwrap();
+    let node_app = axum::Router::new();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, node_app).await;
+    });
+    let node_url = format!("http://{addr}");
+
+    let (state, db) = make_state().await;
+    db.upsert_federation_node("node-1", "box", &node_url, "1.0.0", "token", "")
+        .await
+        .unwrap();
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let resp = app
+        .oneshot(authed(
+            "POST",
+            "/api/federation/nodes/node-1/update",
+            &cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    assert!(body_str(resp.into_body())
+        .await
+        .contains("does not support remote updates"));
+}
+
+#[tokio::test]
 async fn machine_sharing_and_node_repair_require_an_existing_node() {
     let (state, _db) = make_state().await;
     let app = devinorium::build_app(state);
@@ -1293,6 +1369,7 @@ async fn machine_sharing_and_node_repair_require_an_existing_node() {
     for (method, path) in [
         ("GET", "/api/federation/nodes/missing/log"),
         ("POST", "/api/federation/nodes/missing/repair"),
+        ("POST", "/api/federation/nodes/missing/update"),
     ] {
         let resp = app
             .clone()

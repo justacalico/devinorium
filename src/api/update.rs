@@ -42,15 +42,11 @@ fn env_of(state: &AppState) -> UpdateEnv {
 }
 
 fn not_updatable_response(reason: NotUpdatable) -> Response {
-    let message = match reason {
-        NotUpdatable::LocalMode => "the bundled server is updated with the app",
-        NotUpdatable::DevMode => "development instances cannot be updated",
-        NotUpdatable::UnsupportedPlatform => "no prebuilt release is published for this platform",
-        NotUpdatable::UnwritableExeDir => {
-            "the executable directory is not writable; update the package instead"
-        }
-    };
-    (StatusCode::CONFLICT, Json(ApiError::new(message))).into_response()
+    (
+        StatusCode::CONFLICT,
+        Json(ApiError::new(update::not_updatable_message(reason))),
+    )
+        .into_response()
 }
 
 fn update_error_response(e: UpdateError) -> Response {
@@ -129,13 +125,18 @@ async fn apply(State(state): State<AppState>, CurrentUser(user): CurrentUser) ->
                     None,
                 )
                 .await;
-            update::schedule_restart(applied.exe, applied.staged, async move {
-                state
-                    .thread_runner
-                    .stop_all(std::time::Duration::from_secs(12))
-                    .await;
-                state.terminal_manager.kill_all().await;
-            });
+            update::schedule_restart(
+                applied.exe,
+                applied.staged,
+                std::env::args_os().skip(1).collect(),
+                async move {
+                    state
+                        .thread_runner
+                        .stop_all(std::time::Duration::from_secs(12))
+                        .await;
+                    state.terminal_manager.kill_all().await;
+                },
+            );
             Json(ApplyResponse {
                 status: "restarting",
                 version: applied.version,

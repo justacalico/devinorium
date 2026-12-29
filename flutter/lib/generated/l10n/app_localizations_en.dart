@@ -1851,6 +1851,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'Update recommended: this machine runs a different version.';
 
   @override
+  String get updateNode => 'Update machine';
+
+  @override
+  String updateNodeConfirm(String name) {
+    return 'Update \"$name\" and restart Devinorium on it? Agents running there will stop.';
+  }
+
+  @override
+  String nodeUpdateRestarting(String name, String version) {
+    return '$name is restarting into version $version';
+  }
+
+  @override
   String get removeNode => 'Remove machine';
 
   @override
