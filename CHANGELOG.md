@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.146.0 - 2026-12-29
+#### Features
+- 收藏模型保存到服务器 - (ecef6c1) - HttpAnimations
+#### Bug Fixes
+- 消除变更评审和合并请求的加载屏 - (01fede8) - HttpAnimations
+
+- - -
+
 ## v0.145.2 - 2026-12-28
 #### Bug Fixes
 - 修复打开会话时线程列表重置 - (027ef06) - HttpAnimations
