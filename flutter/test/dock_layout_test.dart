@@ -36,10 +36,11 @@ void main() {
 
     test('opening a panel docks it on the remembered edge', () {
       final slot = defaultSlot(DockWorkspace.agents, DockPanel.browser);
+      expect(slot.edge, DockEdge.right);
       final layout = DockLayout.agents().ensure(DockPanel.browser, slot);
       final root = layout.root as DockSplit;
       final main = root.second as DockSplit;
-      expect(main.axis, Axis.vertical);
+      expect(main.axis, Axis.horizontal);
       expect((main.second as DockLeaf).tabs, [DockPanel.browser]);
       expect(layout.contains(DockPanel.chat), isTrue);
     });
@@ -306,6 +307,49 @@ void main() {
       expect(raw.contains('Coding'), isFalse);
       store.dispose();
       restored.dispose();
+    });
+
+    test('version one browser layouts migrate to the right edge', () async {
+      final bottom = DockLayout.agents()
+          .ensure(
+            DockPanel.browser,
+            defaultSlot(DockWorkspace.agents, DockPanel.browser),
+          )
+          .move(DockPanel.browser, DockPanel.chat, DockEdge.bottom);
+      final closed = bottom.close(DockPanel.browser);
+      SharedPreferences.setMockInitialValues({
+        LayoutStore.storageKey: jsonEncode({
+          'v': 1,
+          'agents': bottom.toJson(),
+          'editor': closed.toJson(),
+          'saved': [
+            {
+              'id': 'saved-browser',
+              'name': 'Browsing',
+              'workspace': 'agents',
+              'layout': bottom.toJson(),
+            },
+          ],
+        }),
+      });
+      final store = LayoutStore(prefs: await SharedPreferences.getInstance());
+      await store.load();
+
+      final agents = store.layoutFor(DockWorkspace.agents);
+      expect(agents.contains(DockPanel.browser), isTrue);
+      expect(agents.slots[DockPanel.browser]?.edge, DockEdge.right);
+      final root = agents.root as DockSplit;
+      final main = root.second as DockSplit;
+      expect(main.axis, Axis.horizontal);
+      expect((main.second as DockLeaf).tabs, [DockPanel.browser]);
+
+      final editor = store.layoutFor(DockWorkspace.editor);
+      expect(editor.contains(DockPanel.browser), isFalse);
+      expect(editor.slots[DockPanel.browser], isNull);
+
+      final saved = store.savedFor(DockWorkspace.agents).single.layout;
+      expect(saved.slots[DockPanel.browser]?.edge, DockEdge.right);
+      store.dispose();
     });
 
     test('corrupt prefs keep the default layout', () async {

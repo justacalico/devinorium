@@ -4,29 +4,29 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/l10n.dart';
-import 'browser_feed.dart';
+import 'browser_session.dart';
 import 'browser_input.dart';
+import 'browser_workspace.dart';
 
 class BrowserChrome extends StatelessWidget {
   const BrowserChrome({
     super.key,
-    required this.feed,
+    required this.workspace,
     required this.onClose,
     required this.child,
   });
 
-  final BrowserFeedClient feed;
+  final BrowserWorkspaceController workspace;
   final VoidCallback onClose;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final frame = feed.frame;
-    final active = frame.activeTab;
+    final active = workspace.session.browser.activeTab;
     return Column(
       children: [
-        BrowserTabStrip(feed: feed, onClose: onClose),
-        BrowserAddressBar(feed: feed, tab: active),
+        BrowserTabStrip(workspace: workspace, onClose: onClose),
+        BrowserAddressBar(workspace: workspace, tab: active),
         Expanded(child: child),
       ],
     );
@@ -34,15 +34,19 @@ class BrowserChrome extends StatelessWidget {
 }
 
 class BrowserTabStrip extends StatelessWidget {
-  const BrowserTabStrip({super.key, required this.feed, required this.onClose});
+  const BrowserTabStrip({
+    super.key,
+    required this.workspace,
+    required this.onClose,
+  });
 
-  final BrowserFeedClient feed;
+  final BrowserWorkspaceController workspace;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final frame = feed.frame;
+    final browser = workspace.session.browser;
     return Container(
       height: 38,
       color: theme.colorScheme.surfaceContainerHighest,
@@ -54,14 +58,14 @@ class BrowserTabStrip extends StatelessWidget {
               padding: const EdgeInsets.only(left: 6, top: 5),
               child: Row(
                 children: [
-                  for (final tab in frame.tabs)
+                  for (final tab in browser.tabs)
                     Padding(
                       padding: const EdgeInsets.only(right: 3),
                       child: BrowserTabChip(
                         tab: tab,
-                        active: tab.id == frame.activeTabId,
-                        onSelect: () => feed.selectTab(tab.id),
-                        onClose: () => feed.closeTab(tab.id),
+                        active: tab.id == browser.activeTab?.id,
+                        onSelect: () => workspace.selectTab(tab.id),
+                        onClose: () => workspace.closeTab(tab.id),
                       ),
                     ),
                   IconButton(
@@ -69,7 +73,7 @@ class BrowserTabStrip extends StatelessWidget {
                     tooltip: l10n(context).browserAddTab,
                     visualDensity: VisualDensity.compact,
                     iconSize: 18,
-                    onPressed: feed.newTab,
+                    onPressed: workspace.openTab,
                     icon: const Icon(Icons.add),
                   ),
                 ],
@@ -193,9 +197,9 @@ class BrowserFavicon extends StatelessWidget {
 }
 
 class BrowserAddressBar extends StatefulWidget {
-  const BrowserAddressBar({super.key, required this.feed, this.tab});
+  const BrowserAddressBar({super.key, required this.workspace, this.tab});
 
-  final BrowserFeedClient feed;
+  final BrowserWorkspaceController workspace;
   final BrowserTab? tab;
 
   @override
@@ -236,7 +240,7 @@ class _BrowserAddressBarState extends State<BrowserAddressBar> {
   void _submit(String input) {
     final url = normalizeBrowserAddress(input);
     if (url.isEmpty) return;
-    widget.feed.navigate(url);
+    widget.workspace.openUrl(url);
     _focus.unfocus();
   }
 
@@ -256,7 +260,7 @@ class _BrowserAddressBarState extends State<BrowserAddressBar> {
             tooltip: l10n(context).browserBack,
             visualDensity: VisualDensity.compact,
             iconSize: 19,
-            onPressed: tab?.canGoBack == true ? widget.feed.back : null,
+            onPressed: tab?.canGoBack == true ? widget.workspace.goBack : null,
             icon: const Icon(Icons.arrow_back),
           ),
           IconButton(
@@ -264,7 +268,9 @@ class _BrowserAddressBarState extends State<BrowserAddressBar> {
             tooltip: l10n(context).browserForward,
             visualDensity: VisualDensity.compact,
             iconSize: 19,
-            onPressed: tab?.canGoForward == true ? widget.feed.forward : null,
+            onPressed: tab?.canGoForward == true
+                ? widget.workspace.goForward
+                : null,
             icon: const Icon(Icons.arrow_forward),
           ),
           IconButton(
@@ -274,7 +280,9 @@ class _BrowserAddressBarState extends State<BrowserAddressBar> {
                 : l10n(context).browserReload,
             visualDensity: VisualDensity.compact,
             iconSize: 19,
-            onPressed: loading ? widget.feed.stop : widget.feed.reload,
+            onPressed: loading
+                ? widget.workspace.stopLoading
+                : widget.workspace.reload,
             icon: Icon(loading ? Icons.close : Icons.refresh),
           ),
           const SizedBox(width: 4),

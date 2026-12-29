@@ -929,8 +929,8 @@ dev_dependencies:
           '}\n',
       newText:
           'class ThreadPage extends StatelessWidget {\n'
-          '  const ThreadPage({super.key, required this.embedBrowser});\n'
-          '  final bool embedBrowser;\n'
+          '  const ThreadPage({super.key, this.threadId});\n'
+          '  final String? threadId;\n'
           '}\n',
     );
   }

@@ -27,7 +27,6 @@ Map<String, dynamic> _serverConfigBody() => {
   'secure_cookie': false,
   'allowed_origin': null,
   'push_contact': 'mailto:test@example.com',
-  'browser_binary_path': null,
   'data_dir': '/data',
   'setup_completed': false,
 };

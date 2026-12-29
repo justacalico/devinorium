@@ -79,7 +79,7 @@ async fn make_app() -> (axum::Router, db::Db, tempfile::TempDir, AppState) {
             database.clone(),
             reqwest::Client::new(),
         ),
-        browser_feeds: devinorium::browser_feed::Feeds::default(),
+        browser_sessions: devinorium::browser_sessions::BrowserSessions::default(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
@@ -301,8 +301,7 @@ async fn owner_can_save_config_and_complete_setup() {
             "port": 9000,
             "secure_cookie": true,
             "trust_proxy": true,
-            "allowed_origin": "https://devinorium.example",
-            "browser_binary_path": "/usr/bin/chromium"
+            "allowed_origin": "https://devinorium.example"
         }),
     )
     .await;
@@ -332,37 +331,6 @@ async fn owner_can_save_config_and_complete_setup() {
 }
 
 #[tokio::test]
-async fn browser_binary_can_be_set_and_cleared() {
-    let (app, db, _dir, _state) = make_app().await;
-    let token = create_owner(&app).await;
-
-    let (status, _) = json_request(
-        &app,
-        "PUT",
-        "/api/server/config",
-        Some(&token),
-        serde_json::json!({"browser_binary_path": "/opt/chrome"}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        db.get_browser_binary().await.unwrap().as_deref(),
-        Some("/opt/chrome")
-    );
-
-    let (status, _) = json_request(
-        &app,
-        "PUT",
-        "/api/server/config",
-        Some(&token),
-        serde_json::json!({"browser_binary_path": null}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(db.get_browser_binary().await.unwrap(), None);
-}
-
-#[tokio::test]
 async fn invalid_config_is_rejected() {
     let (app, _db, _dir, _state) = make_app().await;
     let token = create_owner(&app).await;
@@ -386,37 +354,6 @@ async fn invalid_config_is_rejected() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-}
-
-#[tokio::test]
-async fn legacy_browser_binary_imports_only_once() {
-    let (_app, db, dir, state) = make_app().await;
-    let migration = devinorium::config::LegacyMigration {
-        imported_at: "2026-01-01T00:00:00Z".into(),
-        env_file_found: true,
-        imported_keys: vec!["DEVINORIUM_BROWSER_BINARY".into()],
-        database_copied_from: None,
-        browser_binary: Some("/legacy/chrome".into()),
-    };
-    std::fs::write(
-        dir.path().join("data").join("legacy-migration.json"),
-        serde_json::to_vec(&migration).unwrap(),
-    )
-    .unwrap();
-
-    devinorium::config::import_legacy_browser_binary(&db, &state.config)
-        .await
-        .unwrap();
-    assert_eq!(
-        db.get_browser_binary().await.unwrap().as_deref(),
-        Some("/legacy/chrome")
-    );
-
-    db.set_browser_binary(None).await.unwrap();
-    devinorium::config::import_legacy_browser_binary(&db, &state.config)
-        .await
-        .unwrap();
-    assert_eq!(db.get_browser_binary().await.unwrap(), None);
 }
 
 #[tokio::test]
@@ -454,7 +391,6 @@ async fn completed_status_hides_legacy_migration_details() {
         env_file_found: true,
         imported_keys: vec!["DEVINORIUM_HOST".into()],
         database_copied_from: Some(std::path::PathBuf::from("/old/devinorium.db")),
-        browser_binary: None,
     };
     std::fs::write(
         dir.path().join("data").join("legacy-migration.json"),

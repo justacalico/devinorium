@@ -129,7 +129,7 @@ async fn cleanup_state() -> (AppState, db::Db, UserRow, tempfile::TempDir) {
             database.clone(),
             reqwest::Client::new(),
         ),
-        browser_feeds: crate::browser_feed::Feeds::default(),
+        browser_sessions: crate::browser_sessions::BrowserSessions::default(),
         tunnels: crate::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: crate::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: crate::machine_sharing::MachineSharing::default(),

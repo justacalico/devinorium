@@ -142,7 +142,7 @@ class AppState extends AppStateBase
 
   final EditorLauncher editorLauncher;
 
-  /// Open state for the agent-browser preview panel in the thread view.
+  /// Open state for the browser panel.
   @override
   late final BrowserPanelStore browserPanelStore = BrowserPanelStore();
 

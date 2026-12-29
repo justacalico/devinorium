@@ -1,5 +1,4 @@
 import 'package:devinorium_frontend/browser/browser_input.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -17,13 +16,5 @@ void main() {
       'https://www.google.com/search?q=what%20is%20devinorium',
     );
     expect(normalizeBrowserAddress('  '), '');
-  });
-
-  test('maps physical keys to chromium key names', () {
-    expect(browserKeyName(LogicalKeyboardKey.enter), 'Enter');
-    expect(browserKeyName(LogicalKeyboardKey.arrowDown), 'ArrowDown');
-    expect(browserKeyName(LogicalKeyboardKey.space), ' ');
-    expect(browserKeyName(LogicalKeyboardKey.keyA), 'a');
-    expect(browserKeyName(LogicalKeyboardKey.controlLeft), isNull);
   });
 }

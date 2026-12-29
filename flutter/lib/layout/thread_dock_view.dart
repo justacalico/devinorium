@@ -15,7 +15,6 @@ class ThreadDockView extends StatelessWidget {
     super.key,
     required this.layout,
     required this.draggingSource,
-    required this.embedBrowser,
     required this.onChanged,
     required this.onActivate,
     required this.onClose,
@@ -26,7 +25,6 @@ class ThreadDockView extends StatelessWidget {
 
   final ThreadDockLayout layout;
   final ThreadDragSource? draggingSource;
-  final bool embedBrowser;
   final ValueChanged<ThreadDockLayout> onChanged;
   final ValueChanged<String> onActivate;
   final ValueChanged<String> onClose;
@@ -44,7 +42,6 @@ class ThreadDockView extends StatelessWidget {
       layout: layout,
       soloWorkspace: root is ThreadDockLeaf,
       draggingSource: draggingSource,
-      embedBrowser: embedBrowser,
       onChanged: onChanged,
       onActivate: onActivate,
       onClose: onClose,
@@ -62,7 +59,6 @@ class _ThreadDockNodeView extends StatelessWidget {
     required this.layout,
     required this.soloWorkspace,
     required this.draggingSource,
-    required this.embedBrowser,
     required this.onChanged,
     required this.onActivate,
     required this.onClose,
@@ -76,7 +72,6 @@ class _ThreadDockNodeView extends StatelessWidget {
   final ThreadDockLayout layout;
   final bool soloWorkspace;
   final ThreadDragSource? draggingSource;
-  final bool embedBrowser;
   final ValueChanged<ThreadDockLayout> onChanged;
   final ValueChanged<String> onActivate;
   final ValueChanged<String> onClose;
@@ -92,7 +87,6 @@ class _ThreadDockNodeView extends StatelessWidget {
         focused: layout.focusedLeafId == leaf.id,
         showTabStrip: !soloWorkspace || leaf.threadIds.length > 1,
         draggingSource: draggingSource,
-        embedBrowser: embedBrowser,
         onActivate: onActivate,
         onClose: onClose,
         onDrop: onDrop,
@@ -105,7 +99,6 @@ class _ThreadDockNodeView extends StatelessWidget {
         layout: layout,
         soloWorkspace: soloWorkspace,
         draggingSource: draggingSource,
-        embedBrowser: embedBrowser,
         onChanged: onChanged,
         onActivate: onActivate,
         onClose: onClose,
@@ -124,7 +117,6 @@ class _ThreadDockSplitView extends StatelessWidget {
     required this.layout,
     required this.soloWorkspace,
     required this.draggingSource,
-    required this.embedBrowser,
     required this.onChanged,
     required this.onActivate,
     required this.onClose,
@@ -138,7 +130,6 @@ class _ThreadDockSplitView extends StatelessWidget {
   final ThreadDockLayout layout;
   final bool soloWorkspace;
   final ThreadDragSource? draggingSource;
-  final bool embedBrowser;
   final ValueChanged<ThreadDockLayout> onChanged;
   final ValueChanged<String> onActivate;
   final ValueChanged<String> onClose;
@@ -161,7 +152,6 @@ class _ThreadDockSplitView extends StatelessWidget {
             layout: layout,
             soloWorkspace: soloWorkspace,
             draggingSource: draggingSource,
-            embedBrowser: embedBrowser,
             onChanged: onChanged,
             onActivate: onActivate,
             onClose: onClose,
@@ -245,7 +235,6 @@ class _ThreadDockLeafView extends StatelessWidget {
     required this.focused,
     required this.showTabStrip,
     required this.draggingSource,
-    required this.embedBrowser,
     required this.onActivate,
     required this.onClose,
     required this.onDrop,
@@ -257,7 +246,6 @@ class _ThreadDockLeafView extends StatelessWidget {
   final bool focused;
   final bool showTabStrip;
   final ThreadDragSource? draggingSource;
-  final bool embedBrowser;
   final ValueChanged<String> onActivate;
   final ValueChanged<String> onClose;
   final void Function(Thread thread, String leafId, ThreadDockEdge edge) onDrop;
@@ -300,7 +288,6 @@ class _ThreadDockLeafView extends StatelessWidget {
                       child: ThreadPage(
                         key: threadPageKey?.call(threadId),
                         threadId: threadId,
-                        embedBrowser: embedBrowser,
                       ),
                     ),
                 ],

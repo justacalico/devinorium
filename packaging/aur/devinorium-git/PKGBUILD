@@ -8,7 +8,7 @@ arch=('x86_64')
 url="https://gitlab.com/HttpAnimations/devinorium"
 license=('AGPL-3.0-only')
 options=('!lto')
-depends=('gtk3' 'glibc' 'gcc-libs' 'git')
+depends=('gtk3' 'webkit2gtk-4.1' 'glibc' 'gcc-libs' 'git')
 makedepends=('cargo' 'git' 'clang' 'cmake' 'ninja' 'pkgconf' 'unzip' 'zip' 'curl')
 optdepends=('openssh: clone repositories over SSH'
             'xdg-utils: open URLs from the app'

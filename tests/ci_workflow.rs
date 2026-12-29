@@ -115,11 +115,24 @@ fn desktop_bundled_servers_embed_the_web_frontend() {
 }
 
 #[test]
-fn backend_ci_allows_chromium_user_namespaces() {
-    let workflow = ci_contents();
-    assert!(workflow.contains("name: Allow Chromium user namespaces"));
-    assert!(workflow
-        .contains("echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns"));
+fn linux_webview_dependencies_are_installed_and_packaged() {
+    let workflow =
+        fs::read_to_string(".github/workflows/build.yml").expect("failed to read workflow");
+    assert!(workflow.contains("libwebkit2gtk-4.1-dev"));
+    assert!(workflow.contains("Depends: libgtk-3-0, libwebkit2gtk-4.1-0, libepoxy0, git"));
+
+    let rpm = fs::read_to_string("scripts/build-rpm.sh").expect("failed to read rpm script");
+    assert!(rpm.contains("Requires: webkit2gtk4.1"));
+    for path in [
+        "packaging/aur/devinorium/PKGBUILD",
+        "packaging/aur/devinorium-git/PKGBUILD",
+    ] {
+        let contents = fs::read_to_string(path).expect("failed to read PKGBUILD");
+        assert!(
+            contents.contains("depends=('gtk3' 'webkit2gtk-4.1'"),
+            "missing webkit dependency in {path}"
+        );
+    }
 }
 
 #[test]

@@ -495,7 +495,7 @@ async fn app_state() -> (AppState, db::Db) {
             database.clone(),
             reqwest::Client::new(),
         ),
-        browser_feeds: devinorium::browser_feed::Feeds::default(),
+        browser_sessions: devinorium::browser_sessions::BrowserSessions::default(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
@@ -14645,92 +14645,90 @@ fn websocket_request(
     request.body(()).unwrap()
 }
 
+async fn next_browser_state(
+    ws: &mut tokio_tungstenite::WebSocketStream<
+        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+    >,
+) -> serde_json::Value {
+    tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        loop {
+            match ws.next().await {
+                Some(Ok(Message::Text(text))) => {
+                    let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+                    if value["type"] == "state" {
+                        break value;
+                    }
+                }
+                Some(Ok(Message::Ping(_))) => continue,
+                other => panic!("browser websocket failed: {other:?}"),
+            }
+        }
+    })
+    .await
+    .expect("browser websocket emits a state")
+}
+
 #[tokio::test]
-async fn browser_feed_ws_carries_frames_and_reverse_controls() {
-    let (mut state, _db) = app_state().await;
-    let feeds = state.browser_feeds.clone();
-    let app = devinorium::build_app(state.clone());
+async fn browser_ws_syncs_tab_state_and_commands() {
+    let (state, _db) = app_state().await;
+    let app = devinorium::build_app(state);
     let cookie = login(&app).await;
     let project_id = create_project(&app, &cookie).await;
     let thread_id = make_thread(&app, &cookie, project_id, "browser").await;
-    let feed = feeds.for_thread(&thread_id);
-    state.browser_feeds = feeds;
-    let app = devinorium::build_app(state);
     let (port, shutdown) = spawn_router(app).await;
     let origin = format!("http://127.0.0.1:{port}");
-
-    let control_url = format!("ws://127.0.0.1:{port}/api/browser-feed/control/ws");
-    let control_req = websocket_request(
-        &control_url,
-        port,
-        None,
-        None,
-        Some(&format!("Bearer {}", feed.token)),
-    );
-    let (mut control, _) = tokio_tungstenite::connect_async(control_req)
-        .await
-        .expect("control websocket connects");
 
     let viewer_url = format!("ws://127.0.0.1:{port}/api/threads/{thread_id}/browser/ws");
     let viewer_req = websocket_request(&viewer_url, port, Some(&origin), Some(&cookie), None);
     let (mut viewer, _) = tokio_tungstenite::connect_async(viewer_req)
         .await
-        .expect("viewer websocket connects");
+        .expect("browser websocket connects");
 
-    control
+    let initial = next_browser_state(&mut viewer).await;
+    assert_eq!(initial["browser"]["tabs"].as_array().unwrap().len(), 0);
+    assert!(initial["browser"]["active_tab_id"].is_null());
+
+    viewer
+        .send(Message::Text(
+            r#"{"action":"open_tab","url":"https://example.com"}"#.into(),
+        ))
+        .await
+        .unwrap();
+    let opened = next_browser_state(&mut viewer).await;
+    let tab_id = opened["browser"]["tabs"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(opened["browser"]["tabs"][0]["url"], "https://example.com/");
+    assert_eq!(opened["browser"]["active_tab_id"], tab_id);
+
+    viewer
         .send(Message::Text(
             serde_json::json!({
-                "type": "post",
-                "post": {
-                    "url": "https://example.com",
-                    "title": "Example",
-                    "data": "aGk=",
-                    "tab_id": "tab-1",
-                    "active_tab_id": "tab-1",
-                    "tabs": [{
-                        "id": "tab-1",
-                        "url": "https://example.com",
-                        "title": "Example",
-                        "favicon": "https://example.com/favicon.ico",
-                        "can_go_back": true,
-                    }]
-                }
+                "action": "metadata",
+                "tab_id": tab_id,
+                "title": "Example",
+                "can_go_back": true,
+                "loading": false
             })
             .to_string(),
         ))
         .await
         .unwrap();
+    let metadata = next_browser_state(&mut viewer).await;
+    assert_eq!(metadata["browser"]["tabs"][0]["title"], "Example");
+    assert_eq!(metadata["browser"]["tabs"][0]["can_go_back"], true);
+    assert_eq!(metadata["browser"]["tabs"][0]["loading"], false);
 
-    let frame = tokio::time::timeout(std::time::Duration::from_secs(3), async {
-        loop {
-            match viewer.next().await {
-                Some(Ok(Message::Text(text))) if text.contains("\"type\":\"frame\"") => break text,
-                Some(Ok(Message::Text(_))) | Some(Ok(Message::Ping(_))) => continue,
-                other => panic!("viewer frame failed: {other:?}"),
-            }
-        }
-    })
-    .await
-    .expect("viewer receives the frame");
-    let frame: serde_json::Value = serde_json::from_str(&frame).unwrap();
-    assert_eq!(frame["active_tab_id"], "tab-1");
-    assert_eq!(frame["tabs"][0]["title"], "Example");
-    assert_eq!(frame["tabs"][0]["can_go_back"], true);
-
-    let command = r#"{"type":"command","action":"reload"}"#;
-    viewer.send(Message::Text(command.into())).await.unwrap();
-    let reverse = tokio::time::timeout(std::time::Duration::from_secs(3), async {
-        loop {
-            match control.next().await {
-                Some(Ok(Message::Text(text))) => break text,
-                Some(Ok(Message::Ping(_))) => continue,
-                other => panic!("reverse command failed: {other:?}"),
-            }
-        }
-    })
-    .await
-    .expect("browser receives the reverse command");
-    assert_eq!(reverse, command);
+    viewer
+        .send(Message::Text(
+            serde_json::json!({"action":"close_tab","tab_id":tab_id}).to_string(),
+        ))
+        .await
+        .unwrap();
+    let closed = next_browser_state(&mut viewer).await;
+    assert_eq!(closed["browser"]["tabs"].as_array().unwrap().len(), 0);
+    assert!(closed["browser"]["active_tab_id"].is_null());
 
     let _ = shutdown.send(());
 }
@@ -17959,7 +17957,7 @@ impl Provider for LongWaitProvider {
     }
 }
 
-// ---------- Agent web access (builtin browser MCP server) ----------
+// ---------- Builtin orchestrator injection ----------
 
 /// Records the MCP server names handed to the provider on each run.
 struct McpSeenProvider {
@@ -18033,7 +18031,7 @@ async fn web_access_settings_endpoint_is_removed() {
 }
 
 #[tokio::test]
-async fn web_access_injects_builtin_browser_mcp_server() {
+async fn agent_runs_inject_builtin_orchestrator_mcp_server() {
     let provider = Arc::new(McpSeenProvider {
         seen: std::sync::Mutex::new(Vec::new()),
     });
@@ -18047,13 +18045,17 @@ async fn web_access_injects_builtin_browser_mcp_server() {
     let seen = provider.seen.lock().unwrap();
     assert_eq!(seen.len(), 1);
     assert!(
-        seen[0].iter().any(|n| n == "devinorium-browser"),
-        "expected builtin browser in mcp list, got {seen:?}"
+        seen[0].iter().any(|n| n == "devinorium-orchestrator"),
+        "expected builtin orchestrator in mcp list, got {seen:?}"
+    );
+    assert!(
+        !seen[0].iter().any(|n| n == "devinorium-browser"),
+        "browser automation must not be injected as a separate MCP server"
     );
 }
 
 #[tokio::test]
-async fn web_access_injects_builtin_browser_for_non_owners() {
+async fn agent_runs_inject_builtin_orchestrator_for_non_owners() {
     let provider = Arc::new(McpSeenProvider {
         seen: std::sync::Mutex::new(Vec::new()),
     });
@@ -18073,8 +18075,8 @@ async fn web_access_injects_builtin_browser_for_non_owners() {
     let seen = provider.seen.lock().unwrap();
     assert_eq!(seen.len(), 1);
     assert!(
-        seen[0].iter().any(|n| n == "devinorium-browser"),
-        "expected builtin browser in mcp list, got {seen:?}"
+        seen[0].iter().any(|n| n == "devinorium-orchestrator"),
+        "expected builtin orchestrator in mcp list, got {seen:?}"
     );
 }
 

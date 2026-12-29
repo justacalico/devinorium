@@ -521,13 +521,6 @@ impl NodeClient {
         ))
     }
 
-    /// WebSocket URL for the node's browser feed. The feed token travels
-    /// in [`crate::browser_feed::FEED_TOKEN_HEADER`], not the URL, so it
-    /// stays out of request logs.
-    pub fn browser_feed_ws_url(&self) -> String {
-        Self::ws_url(&format!("{}/api/node/browser-feed/ws", self.base_url))
-    }
-
     fn ws_url(http: &str) -> String {
         if let Some(rest) = http.strip_prefix("https://") {
             format!("wss://{rest}")

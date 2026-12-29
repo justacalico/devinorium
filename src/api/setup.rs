@@ -13,7 +13,6 @@ use crate::db::NewUser;
 use crate::AppState;
 
 const SETUP_COMPLETE_KEY: &str = "setup_complete";
-const BROWSER_BINARY_KEY: &str = "browser_binary";
 const OWNER_RECOVERY_FILE_NAME: &str = "owner-recovery-code";
 
 pub fn public_router() -> Router<AppState> {
@@ -400,15 +399,6 @@ pub struct ServerConfigRequest {
     pub secure_cookie: Option<bool>,
     pub allowed_origin: Option<String>,
     pub push_contact: Option<String>,
-    #[serde(default, deserialize_with = "explicit_nullable_string")]
-    pub browser_binary_path: Option<Option<String>>,
-}
-
-fn explicit_nullable_string<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    Option::<String>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Serialize)]
@@ -421,18 +411,12 @@ pub struct ServerConfigResponse {
     pub secure_cookie: bool,
     pub allowed_origin: Option<String>,
     pub push_contact: String,
-    pub browser_binary_path: Option<String>,
     pub data_dir: Option<String>,
     pub setup_completed: bool,
 }
 
 async fn config_response(state: &AppState) -> anyhow::Result<ServerConfigResponse> {
     let values = state.config.server_config_values();
-    let browser_binary = state
-        .db
-        .get_server_setting(BROWSER_BINARY_KEY)
-        .await?
-        .filter(|v| !v.trim().is_empty());
     Ok(ServerConfigResponse {
         host: values.host,
         port: values.port,
@@ -442,7 +426,6 @@ async fn config_response(state: &AppState) -> anyhow::Result<ServerConfigRespons
         secure_cookie: values.secure_cookie,
         allowed_origin: values.allowed_origin,
         push_contact: values.push_contact,
-        browser_binary_path: browser_binary,
         data_dir: state.config.data_dir().map(|p| p.display().to_string()),
         setup_completed: state
             .db
@@ -554,16 +537,6 @@ async fn persist_config(
         || values.push_contact != current.push_contact;
     if let Err(e) = state.config.save_server_config(values) {
         return Err(map_err_internal(e).into_response());
-    }
-
-    if let Some(browser_binary) = req.browser_binary_path {
-        let value = browser_binary
-            .as_deref()
-            .map(str::trim)
-            .filter(|v| !v.is_empty());
-        if let Err(e) = state.db.set_browser_binary(value).await {
-            return Err(map_err_internal(e).into_response());
-        }
     }
 
     let _ = state

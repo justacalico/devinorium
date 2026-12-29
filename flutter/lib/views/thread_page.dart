@@ -14,7 +14,6 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart'
 import 'package:markdown/markdown.dart' as markdown;
 import 'package:provider/provider.dart';
 
-import '../browser/browser_panel.dart';
 import '../l10n/l10n.dart';
 import '../models/composer_mode.dart';
 import '../models/models.dart';
@@ -87,17 +86,11 @@ part 'thread/linked_mr_chip.dart';
 part 'thread/plan_overlay.dart';
 
 class ThreadPage extends StatelessWidget {
-  const ThreadPage({
-    super.key,
-    this.openInLauncher,
-    this.embedBrowser = true,
-    this.threadId,
-  });
+  const ThreadPage({super.key, this.openInLauncher, this.threadId});
 
   /// Injectable editor launcher for tests; the real one probes the desktop
   /// for installed editors.
   final EditorLauncher? openInLauncher;
-  final bool embedBrowser;
   final String? threadId;
 
   @override
@@ -121,10 +114,7 @@ class ThreadPage extends StatelessWidget {
             body: Center(child: CircularProgressIndicator()),
           );
         }
-        final body = _ThreadPageBody(
-          openInLauncher: openInLauncher,
-          embedBrowser: embedBrowser,
-        );
+        final body = _ThreadPageBody(openInLauncher: openInLauncher);
         if (store == null) return body;
         return Provider<ThreadStore>.value(
           key: ObjectKey(store),
@@ -137,10 +127,9 @@ class ThreadPage extends StatelessWidget {
 }
 
 class _ThreadPageBody extends StatelessWidget {
-  const _ThreadPageBody({this.openInLauncher, required this.embedBrowser});
+  const _ThreadPageBody({this.openInLauncher});
 
   final EditorLauncher? openInLauncher;
-  final bool embedBrowser;
 
   @override
   Widget build(BuildContext context) {
@@ -264,13 +253,7 @@ class _ThreadPageBody extends StatelessWidget {
             backgroundColor: theme.colorScheme.surface,
             scrolledUnderElevation: 0,
           ),
-          body: Column(
-            children: [
-              const Expanded(child: ChatView()),
-              if (embedBrowser && model.active)
-                BrowserPanel(store: state.browserPanelStore),
-            ],
-          ),
+          body: const ChatView(),
         );
       },
     );

@@ -100,7 +100,7 @@ Useful command line flags:
 
 Notifications are available under **Settings → Personalization**. For background push notifications, set a contact URI you control in **Settings → Servers**.
 
-Agents can use a controlled Chromium browser when Chrome or Chromium is installed on the machine running the agent. The browser panel shows the session live and lets you take over when needed.
+The browser panel opens on the right side of a thread and uses the native webview on the client device. People control the pages. Agents can open or close tabs, but cannot read page content.
 
 Voice input uses a speech model on the server. Download or select a model under **Settings → Speech**.
 

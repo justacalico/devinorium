@@ -1966,7 +1966,7 @@ class ApiService {
     return _webSocketUri('/api/terminal/sessions/$sessionId/ws');
   }
 
-  /// Build the WebSocket URL streaming a thread's agent-browser feed.
+  /// Build the WebSocket URL synchronizing a thread's browser tabs.
   Future<Uri> browserWebSocketUri(String threadId) async {
     return _webSocketUri('/api/threads/$threadId/browser/ws');
   }

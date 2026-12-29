@@ -1,3 +1,4 @@
+pub mod browser;
 pub mod cancellation;
 pub mod delivery;
 pub mod policy;

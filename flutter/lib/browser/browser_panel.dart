@@ -1,78 +1,74 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
 import '../state/app_state.dart';
 import 'browser_chrome.dart';
-import 'browser_feed.dart';
-import 'browser_viewport.dart';
+import 'browser_session.dart';
 import 'browser_store.dart';
+import 'browser_viewport.dart';
+import 'browser_workspace.dart';
 
-/// Fixed remote viewport: the agent's Chromium always runs at this size
-/// and the panel only scales the picture, so resizing here can never feed
-/// back into the browser.
-const kBrowserViewportWidth = 1280.0;
-const kBrowserViewportHeight = 800.0;
-
-/// Live preview of the agent's browser for the active thread.
-///
-/// The feed socket is created lazily while the panel is open and dropped
-/// on close, thread switch, or unmount.
 class BrowserPanel extends StatefulWidget {
   const BrowserPanel({
     super.key,
     required this.store,
     this.onClose,
-    this.feedFactory,
-    this.fitted = false,
+    this.sessionFactory,
+    this.webViewFactory,
   });
 
   final BrowserPanelStore store;
-
-  /// Called when the user hides the panel. Defaults to closing the store.
   final VoidCallback? onClose;
-
-  /// Injectable feed factory for tests.
-  final BrowserFeedClient Function(Uri uri, String? token)? feedFactory;
-  final bool fitted;
-
-  static const _maxHeightRatio = 0.5;
+  final BrowserSessionClient Function(Uri uri, String? token)? sessionFactory;
+  final BrowserWebViewFactory? webViewFactory;
 
   @override
   State<BrowserPanel> createState() => _BrowserPanelState();
 }
 
 class _BrowserPanelState extends State<BrowserPanel> {
-  BrowserFeedClient? _feed;
-  String? _feedThreadId;
+  BrowserSessionClient? _session;
+  BrowserWorkspaceController? _workspace;
+  String? _sessionThreadId;
   int _connectGen = 0;
+  bool _connectFailed = false;
 
   Future<void> _connect(AppState state, String threadId) async {
     final gen = ++_connectGen;
     try {
       final uri = await state.api.browserWebSocketUri(threadId);
       final token = await state.api.terminalToken;
-      if (!mounted || gen != _connectGen || _feedThreadId != threadId) return;
-      final factory = widget.feedFactory ?? widget.store.feedFactory;
-      _feed =
+      if (!mounted || gen != _connectGen || _sessionThreadId != threadId) {
+        return;
+      }
+      final factory = widget.sessionFactory ?? widget.store.sessionFactory;
+      final session =
           factory?.call(uri, token) ??
-          BrowserFeedClient(uri: uri, token: token);
+          BrowserSessionClient(uri: uri, token: token);
+      _session = session;
+      _workspace = BrowserWorkspaceController(
+        session: session,
+        webViewFactory: widget.webViewFactory ?? widget.store.webViewFactory,
+      );
       setState(() {});
     } catch (_) {
-      // A failed URL/token lookup leaves _feed null; the panel shows its
-      // empty state until the next sync (thread switch or reopen).
+      if (mounted && gen == _connectGen && _sessionThreadId == threadId) {
+        setState(() => _connectFailed = true);
+      }
     }
   }
 
-  void _syncFeed(AppState state) {
-    final threadId = widget.store.open ? state.activeThreadId : null;
-    if (threadId == _feedThreadId) return;
-    _feedThreadId = threadId;
+  void _syncSession(AppState state, String? activeThreadId) {
+    final threadId = widget.store.open ? activeThreadId : null;
+    if (threadId == _sessionThreadId) return;
+    _sessionThreadId = threadId;
     _connectGen++;
-    _feed?.dispose();
-    _feed = null;
+    _workspace?.dispose();
+    _workspace = null;
+    _session?.dispose();
+    _session = null;
+    _connectFailed = false;
     if (threadId != null) {
       _connect(state, threadId);
     }
@@ -81,177 +77,76 @@ class _BrowserPanelState extends State<BrowserPanel> {
   @override
   void dispose() {
     _connectGen++;
-    _feed?.dispose();
+    _workspace?.dispose();
+    _session?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final state = context.read<AppState>();
-    // Selecting here rebuilds when the thread changes; the
-    // ListenableBuilder below covers open/height changes. The socket sync
-    // runs inside the builder so either path re-keys the feed.
-    context.select<AppState, String?>((s) => s.activeThreadId);
+    final activeThreadId = context.select<AppState, String?>(
+      (s) => s.activeThreadId,
+    );
 
     return ListenableBuilder(
       listenable: widget.store,
       builder: (context, _) {
-        _syncFeed(state);
+        _syncSession(state, activeThreadId);
         if (!widget.store.open) return const SizedBox.shrink();
-        if (widget.fitted) {
-          return _FeedView(
-            feed: _feed,
-            onClose: widget.onClose ?? () => widget.store.setOpen(false),
+        final workspace = _workspace;
+        if (workspace == null) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                _connectFailed
+                    ? l10n(context).browserConnectionFailed
+                    : l10n(context).loading,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           );
         }
-
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final maxHeight = math.min(
-              MediaQuery.sizeOf(context).height * BrowserPanel._maxHeightRatio,
-              constraints.maxHeight,
-            );
-            final minHeight = math.min(BrowserPanelStore.minHeight, maxHeight);
-            final height = widget.store.height.clamp(minHeight, maxHeight);
-
-            return SizedBox(
-              height: height,
-              child: Column(
-                children: [
-                  _DragHandle(
-                    onDragUpdate: (delta) => widget.store.setHeight(
-                      (widget.store.height - delta).clamp(minHeight, maxHeight),
-                    ),
+        return ListenableBuilder(
+          listenable: workspace,
+          builder: (context, _) {
+            final browser = workspace.session.browser;
+            final status = workspace.session.status;
+            final Widget body;
+            if (status == BrowserSessionStatus.closed) {
+              body = Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    l10n(context).browserConnectionFailed,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  Expanded(
-                    child: _FeedView(
-                      feed: _feed,
-                      onClose:
-                          widget.onClose ?? () => widget.store.setOpen(false),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              );
+            } else if (!browser.hasSnapshot) {
+              body = Center(
+                child: Text(
+                  l10n(context).loading,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              );
+            } else {
+              body = BrowserWebViewArea(
+                browser: browser,
+                entries: workspace.entries,
+                onOpenUrl: workspace.openUrl,
+              );
+            }
+            return BrowserChrome(
+              workspace: workspace,
+              onClose: widget.onClose ?? () => widget.store.setOpen(false),
+              child: body,
             );
           },
         );
       },
-    );
-  }
-}
-
-class _FeedView extends StatelessWidget {
-  const _FeedView({required this.feed, required this.onClose});
-
-  final BrowserFeedClient? feed;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final feed = this.feed;
-    if (feed == null) {
-      return BrowserEmpty(text: l10n(context).browserEmpty);
-    }
-    return ListenableBuilder(
-      listenable: feed,
-      builder: (context, _) {
-        final frame = feed.frame;
-        if (!frame.hasTabList) {
-          return _InactivePanel(
-            text: l10n(context).browserEmpty,
-            onClose: onClose,
-          );
-        }
-        return BrowserChrome(
-          feed: feed,
-          onClose: onClose,
-          child: frame.tabs.isEmpty
-              ? BrowserEmpty(text: l10n(context).browserEmpty)
-              : InteractiveBrowserViewport(feed: feed, frame: frame),
-        );
-      },
-    );
-  }
-}
-
-class _InactivePanel extends StatelessWidget {
-  const _InactivePanel({required this.text, required this.onClose});
-
-  final String text;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      children: [
-        Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          color: theme.colorScheme.surfaceContainerHighest,
-          child: Row(
-            children: [
-              Icon(
-                Icons.public,
-                size: 16,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l10n(context).browser,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: l10n(context).browserHide,
-                visualDensity: VisualDensity.compact,
-                iconSize: 18,
-                onPressed: onClose,
-                icon: const Icon(Icons.close),
-              ),
-            ],
-          ),
-        ),
-        Expanded(child: BrowserEmpty(text: text)),
-      ],
-    );
-  }
-}
-
-class _DragHandle extends StatelessWidget {
-  const _DragHandle({required this.onDragUpdate});
-
-  final ValueChanged<double> onDragUpdate;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return GestureDetector(
-      key: const ValueKey('browserDragHandle'),
-      behavior: HitTestBehavior.translucent,
-      onVerticalDragUpdate: (details) => onDragUpdate(details.delta.dy),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.resizeRow,
-        child: Container(
-          height: 8,
-          color: colorScheme.surface,
-          alignment: Alignment.center,
-          child: Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: colorScheme.outline,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

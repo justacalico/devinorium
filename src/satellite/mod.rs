@@ -12,7 +12,6 @@
 //! pairings. The pairing codes rotate while the machine stays unpaired and
 //! are never persisted.
 
-mod browser_feed;
 mod clone;
 mod files;
 mod git;
@@ -76,9 +75,8 @@ pub struct SatelliteState {
     pub home_dir: PathBuf,
     pub node_name: String,
     pub max_body_bytes: usize,
-    /// Configured bind host/port, used to point browser-mcp back at this
-    /// process's own ingest endpoint. `bound_addr` wins once set since a
-    /// port of 0 resolves to a real one only after bind.
+    /// Configured bind host/port. `bound_addr` wins once set since a port of
+    /// 0 resolves to a real one only after bind.
     bind_host: String,
     bind_port: u16,
     bound_addr: std::sync::OnceLock<std::net::SocketAddr>,
@@ -91,10 +89,6 @@ pub struct SatelliteState {
     /// SHA-256 hashes of issued node tokens.
     tokens: RwLock<std::collections::HashSet<String>>,
     hubs: RwLock<std::collections::HashMap<String, String>>,
-    /// Live browser feeds keyed by the hub-minted feed token from each run
-    /// request. browser-mcp posts in with the token; the hub's viewer
-    /// tunnel subscribes with it.
-    browser_feeds: Mutex<HashMap<String, Arc<crate::browser_feed::BrowserFeed>>>,
     /// Runs in flight, keyed by hub-supplied run id.
     pub runs: Mutex<HashMap<String, NodeRun>>,
     /// Open permission/ask requests awaiting a hub decision.
@@ -224,7 +218,6 @@ impl SatelliteState {
             bind_host: cfg.host.clone(),
             bind_port: cfg.port,
             bound_addr: std::sync::OnceLock::new(),
-            browser_feeds: Mutex::new(HashMap::new()),
             runs: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
             orchestration_pending: Mutex::new(HashMap::new()),
@@ -423,40 +416,6 @@ impl SatelliteState {
         let _ = self.bound_addr.set(addr);
     }
 
-    /// The feed registered for an ingest/viewer token, if any.
-    pub async fn browser_feed(&self, token: &str) -> Option<Arc<crate::browser_feed::BrowserFeed>> {
-        self.browser_feeds
-            .lock()
-            .await
-            .values()
-            .find(|f| constant_time_eq::constant_time_eq(f.token.as_bytes(), token.as_bytes()))
-            .cloned()
-    }
-
-    /// Get or create the feed for a run's browser token. Feeds nobody
-    /// watches are evicted past the table cap.
-    pub async fn register_browser_feed(
-        &self,
-        token: &str,
-    ) -> Arc<crate::browser_feed::BrowserFeed> {
-        let mut map = self.browser_feeds.lock().await;
-        if let Some(feed) = map.get(token) {
-            return feed.clone();
-        }
-        if map.len() >= 256 {
-            map.retain(|_, f| f.active());
-        }
-        let feed = crate::browser_feed::BrowserFeed::with_token(token);
-        map.insert(token.to_string(), feed.clone());
-        feed
-    }
-
-    /// The ingest URL the spawned browser-mcp should post frames to: this
-    /// node's own listener, mapped to loopback when bound to a wildcard.
-    pub fn browser_feed_url(&self) -> String {
-        self.local_url("/api/node/browser-feed")
-    }
-
     pub fn orchestration_call_url(&self) -> String {
         self.local_url("/api/node/orchestration/call")
     }
@@ -581,17 +540,11 @@ pub fn build_app(state: Arc<SatelliteState>) -> Router {
         .merge(git::router())
         .merge(terminal::router())
         .merge(clone::router())
-        .merge(browser_feed::router())
         .route("/api/node/revoke", post(revoke))
         .merge(orchestration::protected_router())
         .route_layer(from_fn_with_state(state.clone(), node_auth))
         .route_layer(RequestBodyLimitLayer::new(state.max_body_bytes));
 
-    // Frame posts come from the spawned browser-mcp with only the feed
-    // token, so the route skips node_auth and gets a frame-sized body cap.
-    let browser_feed = browser_feed::ingest_router().route_layer(RequestBodyLimitLayer::new(
-        crate::browser_feed::MAX_POST_BODY_BYTES,
-    ));
     let orchestration = orchestration::public_router().route_layer(RequestBodyLimitLayer::new(
         orchestration::MAX_CALL_BODY_BYTES,
     ));
@@ -600,7 +553,6 @@ pub fn build_app(state: Arc<SatelliteState>) -> Router {
         .merge(public)
         .merge(protected)
         .merge(runs)
-        .merge(browser_feed)
         .merge(orchestration)
         .layer(TraceLayer::new_for_http())
         .with_state(state)
@@ -985,7 +937,6 @@ mod tests {
             bind_host: "127.0.0.1".into(),
             bind_port: 0,
             bound_addr: std::sync::OnceLock::new(),
-            browser_feeds: Mutex::new(HashMap::new()),
             state_file: dir.path().join("state.json"),
             pair_attempts: Mutex::new(HashMap::new()),
             control_token: "test-control-token".into(),

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../browser/browser_panel.dart';
 import '../models/models.dart';
 import '../models/thread_drag.dart';
 import '../state/app_state.dart';
@@ -14,9 +13,7 @@ import 'thread_dock_store.dart';
 import 'thread_dock_view.dart';
 
 class ThreadDockWorkspace extends StatefulWidget {
-  const ThreadDockWorkspace({super.key, this.embedBrowser = true});
-
-  final bool embedBrowser;
+  const ThreadDockWorkspace({super.key});
 
   @override
   State<ThreadDockWorkspace> createState() => _ThreadDockWorkspaceState();
@@ -167,9 +164,7 @@ class _ThreadDockWorkspaceState extends State<ThreadDockWorkspace> {
   @override
   Widget build(BuildContext context) {
     final dockStore = context.watch<ThreadDockStore?>();
-    if (dockStore == null) {
-      return ThreadPage(embedBrowser: widget.embedBrowser);
-    }
+    if (dockStore == null) return const ThreadPage();
     final appState = context.read<AppState>();
     final Widget content;
     if (!dockStore.loaded ||
@@ -180,7 +175,6 @@ class _ThreadDockWorkspaceState extends State<ThreadDockWorkspace> {
         key: activeThreadId == null
             ? _emptyThreadPageKey
             : _threadPageKey(activeThreadId),
-        embedBrowser: false,
       );
     } else {
       content = ThreadDockView(
@@ -190,7 +184,6 @@ class _ThreadDockWorkspaceState extends State<ThreadDockWorkspace> {
             : dockStore.draggedThreadId != null
             ? ThreadDragSource.sidebar
             : null,
-        embedBrowser: false,
         onChanged: dockStore.update,
         onActivate: _activateThread,
         onClose: _closeThread,
@@ -199,12 +192,6 @@ class _ThreadDockWorkspaceState extends State<ThreadDockWorkspace> {
         threadPageKey: _threadPageKey,
       );
     }
-    if (!widget.embedBrowser) return content;
-    return Column(
-      children: [
-        Expanded(child: content),
-        BrowserPanel(store: appState.browserPanelStore),
-      ],
-    );
+    return content;
   }
 }

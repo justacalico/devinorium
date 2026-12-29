@@ -1933,11 +1933,11 @@
   },
   "browser": "浏览器",
   "@browser": {
-    "description": "Title of the agent browser panel"
+    "description": "Title of the browser panel"
   },
-  "browserEmpty": "代理使用浏览器时，画面会显示在这里。",
+  "browserEmpty": "在这里打开任意网站。代理可以打开或关闭标签页，但不能读取页面内容。",
   "@browserEmpty": {
-    "description": "Empty state in the browser panel when no browser session is live"
+    "description": "Home page copy in the human browser panel"
   },
   "browserHide": "隐藏浏览器",
   "browserNewTab": "新标签页",
@@ -1949,6 +1949,8 @@
   "browserStop": "停止加载",
   "browserAddressHint": "搜索或输入网址",
   "browserOpenExternal": "在系统浏览器中打开",
+  "browserUnavailable": "这台设备上的原生浏览器不可用。",
+  "browserConnectionFailed": "无法连接到浏览器同步服务。",
   "@browserHide": {
     "description": "Tooltip for hiding the browser panel"
   },
@@ -2174,8 +2176,6 @@
   "@setupPort": {},
   "setupDefaultModel": "默认模型",
   "@setupDefaultModel": {},
-  "setupBrowserBinaryPath": "浏览器程序路径",
-  "@setupBrowserBinaryPath": {},
   "setupSecureCookie": "使用安全 Cookie",
   "@setupSecureCookie": {},
   "setupTrustProxy": "信任反向代理请求头",
@@ -2196,7 +2196,7 @@
   "@setupInvalidPort": {},
   "serverConfiguration": "服务器配置",
   "@serverConfiguration": {},
-  "serverConfigHint": "此服务器的网络和浏览器设置。主机和端口修改会在重启后生效。",
+  "serverConfigHint": "此服务器的网络设置。主机和端口修改会在重启后生效。",
   "@serverConfigHint": {},
   "serverConfigSaved": "服务器设置已保存。",
   "@serverConfigSaved": {},

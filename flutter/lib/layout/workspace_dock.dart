@@ -110,16 +110,13 @@ class _WorkspaceDockState extends State<WorkspaceDock> {
     final local = state.multiServerState.activeProfile?.isLocal ?? false;
     return switch (panel) {
       DockPanel.threads => const Sidebar(),
-      DockPanel.chat => const ThreadDockWorkspace(embedBrowser: false),
+      DockPanel.chat => const ThreadDockWorkspace(),
       DockPanel.terminal => TerminalPanel(
         store: state.terminalStore,
         allowRemote: !local,
         fitted: true,
       ),
-      DockPanel.browser => BrowserPanel(
-        store: state.browserPanelStore,
-        fitted: true,
-      ),
+      DockPanel.browser => BrowserPanel(store: state.browserPanelStore),
       DockPanel.editor => const EditorSurface(),
       DockPanel.agent => const AgentPanel(),
     };

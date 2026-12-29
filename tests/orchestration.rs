@@ -165,7 +165,7 @@ async fn app_state(delay_ms: u64) -> (AppState, db::Db) {
             std::collections::HashMap::new(),
         )),
         rate_limiter: devinorium::security::RateLimiter::new(500, 2.0),
-        browser_feeds: devinorium::browser_feed::Feeds::default(),
+        browser_sessions: devinorium::browser_sessions::BrowserSessions::default(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
@@ -1296,4 +1296,78 @@ async fn capabilities_do_not_execute_or_expose_instance_configuration() {
     assert!(!raw.contains("plain-value"));
     assert!(!raw.contains(script.to_string_lossy().as_ref()));
     assert!(!marker.exists());
+}
+
+#[tokio::test]
+async fn browser_tools_open_and_close_tabs_without_page_access() {
+    let (state, _database) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let (_, _, parent, token) = seed_parent(&state, "normal", "code").await;
+
+    let (status, opened) = orchestrate(
+        &app,
+        &token,
+        "devinorium_browser_open_tab",
+        serde_json::json!({"url": "https://example.com/docs"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{opened}");
+    let tab_id = opened["tab_id"].as_str().unwrap().to_string();
+    assert_eq!(opened["url"], "https://example.com/docs");
+    assert_eq!(opened["panel_open"], false);
+    assert!(opened["message"]
+        .as_str()
+        .unwrap()
+        .contains("browser panel is not open"));
+    assert!(opened.get("browser").is_none());
+    assert!(opened.get("screenshot").is_none());
+    assert!(opened.get("snapshot").is_none());
+    assert!(opened.get("content").is_none());
+
+    let (status, rejected) = orchestrate(
+        &app,
+        &token,
+        "devinorium_browser_open_tab",
+        serde_json::json!({"url": "javascript:alert(1)"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{rejected}");
+
+    let session = state.browser_sessions.for_thread(&parent.id);
+    assert_eq!(session.snapshot().tabs.len(), 1);
+
+    let _viewer = session.subscribe();
+    let (status, visible_open) = orchestrate(
+        &app,
+        &token,
+        "devinorium_browser_open_tab",
+        serde_json::json!({"url": "https://example.org"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{visible_open}");
+    assert_eq!(visible_open["panel_open"], true);
+    assert!(visible_open.get("message").is_none());
+    let visible_tab_id = visible_open["tab_id"].as_str().unwrap().to_string();
+    let (status, _) = orchestrate(
+        &app,
+        &token,
+        "devinorium_browser_close_tab",
+        serde_json::json!({"tab_id": visible_tab_id}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, closed) = orchestrate(
+        &app,
+        &token,
+        "devinorium_browser_close_tab",
+        serde_json::json!({"tab_id": tab_id}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(closed["closed"], true);
+    assert_eq!(closed["tab_id"], tab_id);
+    assert!(closed.get("browser").is_none());
+    assert!(closed.get("closed_tab").is_none());
+    assert!(session.snapshot().tabs.is_empty());
 }

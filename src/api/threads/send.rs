@@ -636,7 +636,6 @@ pub(crate) async fn call_provider(
     } else {
         Vec::new()
     };
-    crate::mcp::inject_builtin_browser(&mut mcp_servers);
     crate::mcp::inject_builtin_orchestrator(&mut mcp_servers);
     let orchestration_token = state.orchestration_grants.create(
         user.id,
@@ -662,25 +661,6 @@ pub(crate) async fn call_provider(
             None,
         ),
     }
-    if let Ok(Some(binary)) = state.db.get_browser_binary().await {
-        if !binary.trim().is_empty() {
-            crate::mcp::attach_browser_binary(&mut mcp_servers, binary.trim());
-        }
-    }
-    // Mint (or reuse) the thread's feed token. Local runs get the hub's
-    // ingest endpoint in the MCP env; node-bound runs pass the token over
-    // the wire so the satellite can point the browser at its own endpoint.
-    let feed = state.browser_feeds.for_thread(&thread.id);
-    let browser_feed_token = if node.is_some() {
-        Some(feed.token.clone())
-    } else {
-        crate::mcp::attach_browser_feed(
-            &mut mcp_servers,
-            &format!("{}/api/browser-feed", state.agent_base_url()),
-            &feed.token,
-        );
-        None
-    };
     // User-scope plugin `.mcp.json` servers merge under the same owner
     // gate: a stdio entry is code execution as the server user. Plugins on
     // a satellite merge theirs node-side, gated by the wire flag.
@@ -710,7 +690,6 @@ pub(crate) async fn call_provider(
             .and_then(|v| u64::try_from(v).ok())
             .filter(|v| *v > 0),
         mcp_servers,
-        browser_feed_token,
     };
 
     // A leading `/skill args` reaches the Devin CLI verbatim - its ACP

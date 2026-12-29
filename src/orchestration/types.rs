@@ -143,6 +143,16 @@ pub struct TaskListArgs {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct BrowserOpenTabArgs {
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BrowserCloseTabArgs {
+    pub tab_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct TaskArgs {
     pub task_id: String,
 }
