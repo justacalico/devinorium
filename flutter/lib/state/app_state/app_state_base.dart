@@ -134,6 +134,7 @@ abstract class AppStateBase extends ChangeNotifier {
   set _gitPanelProjectId(int? value);
   int get _gitPanelSeq;
   set _gitPanelSeq(int value);
+  Map<String, _GitPanelSnapshot> get _gitPanelSnapshots;
   // Bumped by `_resetServerState`; async loads capture it at entry and
   // compare after each await so a stale response cannot write old-server
   // data into the reset state.
@@ -188,6 +189,7 @@ abstract class AppStateBase extends ChangeNotifier {
   set _dialog(DialogKind value);
   String? get _mergeRequestUrl;
   set _mergeRequestUrl(String? value);
+  Map<String, MergeRequestDetail> get _mergeRequestDetailCache;
   String? get _issueUrl;
   set _issueUrl(String? value);
   String get _totpSecret;
@@ -441,6 +443,8 @@ abstract class AppStateBase extends ChangeNotifier {
   bool get authRequired;
   DialogKind get dialog;
   String? get mergeRequestUrl;
+  MergeRequestDetail? mergeRequestDetailFor(String url);
+  void cacheMergeRequestDetail(MergeRequestDetail detail);
   String? get issueUrl;
   MergeRequestLink? get linkedMergeRequest;
   bool get loadingLinkedMergeRequest;

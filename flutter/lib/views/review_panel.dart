@@ -187,10 +187,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
     }
     if (model.changes == null) {
       if (model.loading) {
-        return const Padding(
-          padding: EdgeInsets.all(16),
-          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        );
+        return _pendingShell(context, l);
       }
       if (model.error.isNotEmpty) {
         return Padding(
@@ -209,10 +206,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
     if (remote == null ||
         (remote.provider != 'gitlab' && remote.provider != 'github')) {
       if (model.loading || model.remoteLoading) {
-        return const Padding(
-          padding: EdgeInsets.all(16),
-          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        );
+        return _pendingShell(context, l);
       }
       if (model.remoteError.isNotEmpty) {
         return Padding(
@@ -272,6 +266,36 @@ class _ReviewPanelState extends State<ReviewPanel> {
     );
   }
 
+  Widget _pendingShell(BuildContext context, AppLocalizations l) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: _ListSwitch(
+                  label: l.mergeRequests,
+                  selected: !_showIssues,
+                  onTap: () => setState(() => _showIssues = false),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _ListSwitch(
+                  label: l.issues,
+                  selected: _showIssues,
+                  onTap: () => setState(() => _showIssues = true),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Expanded(child: SizedBox()),
+      ],
+    );
+  }
+
   Widget _mergeRequestList(
     BuildContext context,
     AppState state,
@@ -281,10 +305,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
     ThemeData theme,
   ) {
     if (model.mergeRequests.isEmpty && model.mrsLoading) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-      );
+      return const SizedBox.expand();
     }
     return ListView(
       padding: const EdgeInsets.only(bottom: 16),
@@ -328,10 +349,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
     ThemeData theme,
   ) {
     if (model.issues.isEmpty && model.issuesLoading) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-      );
+      return const SizedBox.expand();
     }
     return ListView(
       padding: const EdgeInsets.only(bottom: 16),

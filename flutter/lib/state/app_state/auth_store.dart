@@ -1240,6 +1240,8 @@ mixin AuthStore on AppStateBase {
     // Invalidate any in-flight panel load so its result cannot write stale
     // state from the old server back into the reset fields.
     _gitPanelSeq++;
+    _gitPanelSnapshots.clear();
+    _mergeRequestDetailCache.clear();
     _activeProjectId = null;
     _activeThreadId = null;
     // Open editor tabs hold content from the old target; leaving them would

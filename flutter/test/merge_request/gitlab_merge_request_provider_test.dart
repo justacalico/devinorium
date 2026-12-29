@@ -131,6 +131,77 @@ void main() {
       expect(detail.pipelines.first.updatedAt, '2026-01-02T00:00:00Z');
     });
 
+    test('keeps a matching seeded detail visible while refreshing', () async {
+      const url = 'https://gitlab.com/group/project/-/merge_requests/1';
+      const cached = MergeRequestDetail(
+        title: 'Cached title',
+        state: 'opened',
+        sourceBranch: 'feature',
+        targetBranch: 'main',
+        iid: 1,
+        webUrl: url,
+      );
+      final mock = MockClient((req) async {
+        if (req.url.path == '/api/git-connections/gitlab/pipelines') {
+          return _json(200, []);
+        }
+        final path = req.url.queryParameters['path'] ?? '';
+        if (path.endsWith('/merge_requests/1')) {
+          return _json(200, {
+            'iid': 1,
+            'title': 'Fresh title',
+            'state': 'opened',
+            'source_branch': 'feature',
+            'target_branch': 'main',
+            'web_url': url,
+          });
+        }
+        return _json(404, {'error': 'missing'});
+      });
+      final reported = <MergeRequestDetail>[];
+      final provider = GitLabMergeRequestProvider(
+        ApiClient.withClient(mock),
+        initialDetail: cached,
+        onDetail: reported.add,
+      );
+
+      final loading = provider.load(url);
+      expect(provider.value.valueOrNull, same(cached));
+      expect(provider.value.isLoading, isFalse);
+      await loading;
+
+      expect(provider.value.valueOrNull?.title, 'Fresh title');
+      expect(reported.single.title, 'Fresh title');
+    });
+
+    test('keeps a seeded detail when the refresh fails', () async {
+      const url = 'https://gitlab.com/group/project/-/merge_requests/1';
+      const cached = MergeRequestDetail(
+        title: 'Cached title',
+        state: 'opened',
+        sourceBranch: 'feature',
+        targetBranch: 'main',
+        iid: 1,
+        webUrl: url,
+      );
+      final mock = MockClient((req) async {
+        final path = req.url.queryParameters['path'] ?? '';
+        if (path.endsWith('/merge_requests/1')) {
+          return _json(500, {'error': 'boom'});
+        }
+        return _json(404, {'error': 'missing'});
+      });
+      final provider = GitLabMergeRequestProvider(
+        ApiClient.withClient(mock),
+        initialDetail: cached,
+      );
+
+      await provider.load(url);
+
+      expect(provider.value.valueOrNull, same(cached));
+      expect(provider.value.isError, isFalse);
+    });
+
     test(
       'loads with no pipeline when endpoint returns an empty list',
       () async {

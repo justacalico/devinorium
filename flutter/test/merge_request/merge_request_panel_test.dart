@@ -136,6 +136,52 @@ void main() {
     expect(find.text('Test MR'), findsOneWidget);
   });
 
+  testWidgets('reopening shows the cached merge request immediately', (
+    tester,
+  ) async {
+    final mock = MockClient((req) async {
+      final proxy = req.url.queryParameters['path'] ?? '';
+      if (proxy.endsWith('/merge_requests/1')) {
+        return _json(200, {
+          'iid': 1,
+          'title': 'Cached MR',
+          'state': 'opened',
+          'source_branch': 'feature',
+          'target_branch': 'main',
+          'web_url': 'https://gitlab.com/group/project/-/merge_requests/1',
+          'description': '',
+        });
+      }
+      return _json(200, {'_list': []});
+    });
+    final state = _appState(mock);
+    addTearDown(state.dispose);
+
+    Widget build([String? url]) => MaterialApp(
+      home: ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MergeRequestPanel(
+          url: url ?? 'https://gitlab.com/group/project/-/merge_requests/1',
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(build());
+    await tester.pumpAndSettle();
+    expect(find.text('Cached MR'), findsOneWidget);
+
+    await tester.pumpWidget(Container());
+    await tester.pump();
+    await tester.pumpWidget(
+      build('https://gitlab.com/group/project/-/merge_requests/1/diffs'),
+    );
+    await tester.pump();
+
+    expect(find.text('Cached MR'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
   testWidgets('disposes the provider it created', (tester) async {
     final mock = MockClient((_) async => _json(200, {'_list': []}));
     final state = _appState(mock);

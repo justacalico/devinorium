@@ -1,6 +1,26 @@
 part of 'package:devinorium_frontend/state/app_state.dart';
 
+class _GitPanelSnapshot {
+  final GitChanges? changes;
+  final GitRepoInfo? repoInfo;
+  final GitRemoteInfo? remote;
+  final bool remoteLoaded;
+  final List<MergeRequestLink> mergeRequests;
+  final List<GitIssueSummary> issues;
+
+  const _GitPanelSnapshot({
+    this.changes,
+    this.repoInfo,
+    this.remote,
+    this.remoteLoaded = false,
+    this.mergeRequests = const [],
+    this.issues = const [],
+  });
+}
+
 mixin GitPanelStore on AppStateBase {
+  @override
+  final Map<String, _GitPanelSnapshot> _gitPanelSnapshots = {};
   @override
   bool _gitPanelOpen = false;
   @override
@@ -227,21 +247,30 @@ mixin GitPanelStore on AppStateBase {
       notifyListeners();
       return;
     }
-    // When the scope moved (project switch, thread entered a worktree) the
-    // loaded data is for another root; drop it and show the loading state.
+    // When the scope moved (project switch, thread entered a worktree),
+    // restore any cached snapshot while the fresh load runs.
     final scopeChanged = _gitPanelScopeKey != scopeKey;
+    var revalidateCachedRemote = false;
     _gitPanelScopeKey = scopeKey;
     _gitPanelProjectId = projectId;
     _gitPanelThreadId = scopeKey.startsWith('worktree:')
         ? _activeThreadId
         : null;
     if (scopeChanged) {
-      _gitPanelChanges = null;
-      _gitPanelRepoInfo = null;
       _gitPanelError = '';
       _clearGitDiffs();
       _clearGitHistory();
       _clearGitRemote();
+      final cached = _gitPanelSnapshots[scopeKey];
+      _gitPanelChanges = cached?.changes;
+      _gitPanelRepoInfo = cached?.repoInfo;
+      if (cached != null) {
+        _gitPanelRemote = cached.remote;
+        _gitRemoteLoaded = cached.remoteLoaded;
+        revalidateCachedRemote = cached.remoteLoaded;
+        _gitMergeRequests = List.of(cached.mergeRequests);
+        _gitIssues = List.of(cached.issues);
+      }
     }
     if (force || scopeChanged || _gitPanelChanges == null) {
       _gitPanelLoading = true;
@@ -327,17 +356,41 @@ mixin GitPanelStore on AppStateBase {
         _gitHistoryError.isEmpty) {
       unawaited(_loadGitHistory());
     }
-    // Merge requests and issues load with the review panel, once per
+    // Merge requests and issues load when the review panel enters a
     // scope and on an explicit reload. The git panel and the periodic
     // tick leave them alone.
     if (_reviewPanelOpen &&
         _gitPanelChanges != null &&
-        !_gitRemoteLoaded &&
+        (!_gitRemoteLoaded || revalidateCachedRemote) &&
         !_gitRemoteLoading) {
       unawaited(_loadGitRemote());
     }
+    if (_gitPanelChanges != null) {
+      _cacheGitPanelSnapshot();
+    } else if (_gitPanelError.isEmpty) {
+      _gitPanelSnapshots.remove(scopeKey);
+    }
     _gitPanelLoading = false;
     notifyListeners();
+  }
+
+  void _cacheGitPanelSnapshot() {
+    final scopeKey = _gitPanelScopeKey;
+    final changes = _gitPanelChanges;
+    if (scopeKey == null || changes == null) return;
+    _gitPanelSnapshots[scopeKey] = _GitPanelSnapshot(
+      changes: changes,
+      repoInfo: _gitPanelRepoInfo,
+      remote: _gitPanelRemote,
+      remoteLoaded:
+          _gitRemoteLoaded &&
+          _gitPanelRemote != null &&
+          _gitRemoteError.isEmpty &&
+          _gitMrsError.isEmpty &&
+          _gitIssuesError.isEmpty,
+      mergeRequests: List.of(_gitMergeRequests),
+      issues: List.of(_gitIssues),
+    );
   }
 
   /// Refresh the panel plus the project-level repo info the thread toolbar
@@ -700,6 +753,7 @@ mixin GitPanelStore on AppStateBase {
       _gitRemoteLoaded = true;
     } finally {
       if (seq == _gitRemoteSeq) _gitRemoteLoading = false;
+      _cacheGitPanelSnapshot();
       notifyListeners();
     }
   }

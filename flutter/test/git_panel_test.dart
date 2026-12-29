@@ -52,6 +52,7 @@ class _Harness {
         requests.add(req);
         final path = req.url.path;
         if (path == '/api/projects/1/git/changes') {
+          if (blockGit) await Completer<void>().future;
           return _json(200, changesResponse);
         }
         if (path == '/api/projects/1/git') {
@@ -137,6 +138,8 @@ class _Harness {
   /// `/git` repo-info answers 500 while the rest of the panel still works.
   bool repoFails = false;
 
+  bool blockGit;
+
   _Harness({
     Map<String, dynamic>? changes,
     Map<String, dynamic>? repo,
@@ -145,6 +148,7 @@ class _Harness {
     this.remoteResponse,
     this.mrsResponse = const [],
     this.issuesResponse = const [],
+    this.blockGit = false,
   }) : changesResponse = changes ?? _changes(),
        repoResponse = repo ?? _repoInfo(),
        diffResponse = diff ?? const {'diff': null},
@@ -174,11 +178,7 @@ Map<String, dynamic> _gitlabRemote() => {
   'web_url': 'https://gitlab.example.com/group/project',
 };
 
-Map<String, dynamic> _mrJson(
-  int iid,
-  String title, {
-  bool draft = false,
-}) => {
+Map<String, dynamic> _mrJson(int iid, String title, {bool draft = false}) => {
   'iid': iid,
   'title': title,
   'state': 'opened',
@@ -207,9 +207,11 @@ Future<void> _settleRemote(AppState state) async {
     await Future<void>.delayed(const Duration(milliseconds: 1));
   }
   // The list fetches run after the remote probe; give them a turn too.
-  for (var i = 0;
-      i < 200 && (state.gitMrsLoading || state.gitIssuesLoading);
-      i++) {
+  for (
+    var i = 0;
+    i < 200 && (state.gitMrsLoading || state.gitIssuesLoading);
+    i++
+  ) {
     await Future<void>.delayed(const Duration(milliseconds: 1));
   }
 }
@@ -218,13 +220,15 @@ Future<void> _settleRemote(AppState state) async {
 /// [Future.delayed] never elapses there unless a pump advances time.
 Future<void> _pumpRemote(WidgetTester tester, AppState state) async {
   await tester.pump();
-  for (var i = 0;
-      i < 30 &&
-          (state.gitPanelLoading ||
-              state.gitRemoteLoading ||
-              state.gitMrsLoading ||
-              state.gitIssuesLoading);
-      i++) {
+  for (
+    var i = 0;
+    i < 30 &&
+        (state.gitPanelLoading ||
+            state.gitRemoteLoading ||
+            state.gitMrsLoading ||
+            state.gitIssuesLoading);
+    i++
+  ) {
     await tester.pump();
   }
   await tester.pump();
@@ -257,9 +261,11 @@ void main() {
   group('GitPanelStore', () {
     test('openGitPanel loads changes and closes the files panel', () async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -327,17 +333,21 @@ void main() {
 
     test('gitStagePaths posts paths then reloads changes', () async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
       await state.openGitPanel();
 
-      h.changesResponse = _changes(staged: [
-        {'path': 'a.txt', 'status': 'modified'},
-      ]);
+      h.changesResponse = _changes(
+        staged: [
+          {'path': 'a.txt', 'status': 'modified'},
+        ],
+      );
       final ok = await state.gitStagePaths(['a.txt']);
       expect(ok, isTrue);
 
@@ -351,9 +361,11 @@ void main() {
 
     test('gitUnstagePaths posts paths', () async {
       final h = _Harness(
-        changes: _changes(staged: [
-          {'path': 'a.txt', 'status': 'added'},
-        ]),
+        changes: _changes(
+          staged: [
+            {'path': 'a.txt', 'status': 'added'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -369,9 +381,11 @@ void main() {
 
     test('stageAll and unstageAll send the all flag', () async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -393,9 +407,11 @@ void main() {
 
     test('commit sends all=false when files are staged', () async {
       final h = _Harness(
-        changes: _changes(staged: [
-          {'path': 'a.txt', 'status': 'added'},
-        ]),
+        changes: _changes(
+          staged: [
+            {'path': 'a.txt', 'status': 'added'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -413,9 +429,11 @@ void main() {
 
     test('commit sends all=true when nothing is staged', () async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -526,9 +544,11 @@ void main() {
 
     test('actions stay pinned to the loaded project', () async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = AppState.test(
         api: h.api,
@@ -613,9 +633,11 @@ void main() {
 
     test('toggleGitDiff fetches an unstaged diff and caches it', () async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
         diff: {
           'diff': {
             'path': '/x/a.txt',
@@ -647,9 +669,11 @@ void main() {
 
     test('a staged diff sends staged and orig_path', () async {
       final h = _Harness(
-        changes: _changes(staged: [
-          {'path': 'b.txt', 'status': 'renamed', 'orig_path': 'a.txt'},
-        ]),
+        changes: _changes(
+          staged: [
+            {'path': 'b.txt', 'status': 'renamed', 'orig_path': 'a.txt'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -669,9 +693,11 @@ void main() {
 
     test('a failed diff fetch leaves a null preview, not an error', () async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -691,9 +717,11 @@ void main() {
 
     test('a reload drops previews whose file left the change list', () async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
         diff: {
           'diff': {'path': '/x/a.txt', 'old_text': 'o\n', 'new_text': 'n\n'},
         },
@@ -717,9 +745,11 @@ void main() {
 
     test('a reload re-fetches still-expanded diffs', () async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
         diff: {
           'diff': {'path': '/x/a.txt', 'old_text': 'o\n', 'new_text': 'n\n'},
         },
@@ -753,9 +783,11 @@ void main() {
 
     test('gitDiscardPaths posts the paths then reloads', () async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -811,54 +843,51 @@ void main() {
       expect(body['thread_id'], 't1');
     });
 
-    test(
-      'history opens with the panel and appends on loadMore',
-      () async {
-        final h = _Harness(
-          log: (url) {
-            final offset =
-                int.tryParse(url.queryParameters['offset'] ?? '0') ?? 0;
-            if (offset == 0) {
-              return {
-                'commits': [_commit('aaaa', 'newer commit')],
-                'has_more': true,
-              };
-            }
+    test('history opens with the panel and appends on loadMore', () async {
+      final h = _Harness(
+        log: (url) {
+          final offset =
+              int.tryParse(url.queryParameters['offset'] ?? '0') ?? 0;
+          if (offset == 0) {
             return {
-              'commits': [_commit('bbbb', 'older commit')],
-              'has_more': false,
+              'commits': [_commit('aaaa', 'newer commit')],
+              'has_more': true,
             };
-          },
-        );
-        final state = _state(h.api);
-        addTearDown(state.dispose);
-        await state.openGitPanel();
+          }
+          return {
+            'commits': [_commit('bbbb', 'older commit')],
+            'has_more': false,
+          };
+        },
+      );
+      final state = _state(h.api);
+      addTearDown(state.dispose);
+      await state.openGitPanel();
 
-        // The section opens with the panel and fetches its first page.
-        expect(state.gitHistoryOpen, isTrue);
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-        expect(state.gitHistory, hasLength(1));
-        expect(state.gitHistory.first.subject, 'newer commit');
-        expect(state.gitHistoryHasMore, isTrue);
+      // The section opens with the panel and fetches its first page.
+      expect(state.gitHistoryOpen, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(state.gitHistory, hasLength(1));
+      expect(state.gitHistory.first.subject, 'newer commit');
+      expect(state.gitHistoryHasMore, isTrue);
 
-        await state.loadMoreGitHistory();
-        expect(state.gitHistory, hasLength(2));
-        expect(state.gitHistory.last.subject, 'older commit');
-        expect(state.gitHistoryHasMore, isFalse);
+      await state.loadMoreGitHistory();
+      expect(state.gitHistory, hasLength(2));
+      expect(state.gitHistory.last.subject, 'older commit');
+      expect(state.gitHistoryHasMore, isFalse);
 
-        final req = h.requests.lastWhere(
-          (r) =>
-              r.url.path == '/api/projects/1/git/log' &&
-              r.url.queryParameters['offset'] == '1',
-        );
-        expect(req, isNotNull);
+      final req = h.requests.lastWhere(
+        (r) =>
+            r.url.path == '/api/projects/1/git/log' &&
+            r.url.queryParameters['offset'] == '1',
+      );
+      expect(req, isNotNull);
 
-        // Closing the section keeps the loaded commits for next open.
-        await state.toggleGitHistory();
-        expect(state.gitHistoryOpen, isFalse);
-        expect(state.gitHistory, hasLength(2));
-      },
-    );
+      // Closing the section keeps the loaded commits for next open.
+      await state.toggleGitHistory();
+      expect(state.gitHistoryOpen, isFalse);
+      expect(state.gitHistory, hasLength(2));
+    });
 
     test('history sends thread_id in a worktree scope', () async {
       final h = _Harness(
@@ -912,9 +941,11 @@ void main() {
 
     test('legacy backend diff and discard fail quietly', () async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       )..legacyBackend = true;
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -1267,38 +1298,98 @@ void main() {
       );
     });
 
-    test('invalidating the remote refetches without dropping loaded rows', () async {
+    test(
+      'invalidating the remote refetches without dropping loaded rows',
+      () async {
+        final h = _Harness(
+          remoteResponse: _gitlabRemote(),
+          mrsResponse: [_mrJson(12, 'Add feature')],
+          issuesResponse: [_issueJson(5, 'Bug')],
+        );
+        final state = _state(h.api);
+        addTearDown(state.dispose);
+        await state.openReviewPanel();
+        await _settleRemote(state);
+
+        state.invalidateGitRemote();
+        expect(state.gitMergeRequests, hasLength(1));
+        expect(state.gitIssues, hasLength(1));
+        await _settleRemote(state);
+
+        expect(
+          h.requests.where((r) => r.url.path.endsWith('/git/remote')).length,
+          2,
+        );
+        expect(
+          h.requests
+              .where((r) => r.url.path.endsWith('/git/merge-requests'))
+              .length,
+          2,
+        );
+        expect(
+          h.requests.where((r) => r.url.path.endsWith('/git/issues')).length,
+          2,
+        );
+        expect(state.gitMergeRequests, hasLength(1));
+        expect(state.gitIssues, hasLength(1));
+      },
+    );
+
+    test('restores the cached scope while a reload is pending', () async {
       final h = _Harness(
+        changes: _changes(branch: 'wt-branch'),
         remoteResponse: _gitlabRemote(),
-        mrsResponse: [_mrJson(12, 'Add feature')],
-        issuesResponse: [_issueJson(5, 'Bug')],
+        mrsResponse: [_mrJson(12, 'Cached MR')],
       );
-      final state = _state(h.api);
+      final thread = Thread(
+        id: 't1',
+        title: 't',
+        projectId: 1,
+        model: 'm',
+        permissionMode: 'normal',
+        envMode: 'worktree',
+        worktreePath: '/repo/wt',
+        createdAt: '',
+        updatedAt: '',
+      );
+      final state = AppState.test(
+        api: h.api,
+        projects: [
+          Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+        ],
+        activeProjectId: 1,
+        activeThreadId: thread.id,
+        activeThreadDetail: ThreadDetail(thread: thread, messages: const []),
+        threads: [thread],
+      );
       addTearDown(state.dispose);
+
       await state.openReviewPanel();
       await _settleRemote(state);
-
-      state.invalidateGitRemote();
+      expect(state.gitPanelChanges?.branch, 'wt-branch');
       expect(state.gitMergeRequests, hasLength(1));
-      expect(state.gitIssues, hasLength(1));
+
+      state.clearActiveThread();
+      h.changesResponse = _changes(branch: 'main');
+      await state.refreshGitPanel();
+      expect(state.gitPanelScopeKey, 'project:1');
+      expect(state.gitPanelChanges?.branch, 'main');
+
+      unawaited(state.openThread('t1'));
+      final remoteRequests = h.requests
+          .where((req) => req.url.path.endsWith('/git/remote'))
+          .length;
+      final reload = state.refreshGitPanel();
+      expect(state.gitPanelScopeKey, 'worktree:/repo/wt');
+      expect(state.gitPanelLoading, isTrue);
+      expect(state.gitPanelChanges?.branch, 'wt-branch');
+      expect(state.gitMergeRequests.single.title, 'Cached MR');
+      await reload;
       await _settleRemote(state);
-
       expect(
-        h.requests.where((r) => r.url.path.endsWith('/git/remote')).length,
-        2,
+        h.requests.where((req) => req.url.path.endsWith('/git/remote')).length,
+        greaterThan(remoteRequests),
       );
-      expect(
-        h.requests
-            .where((r) => r.url.path.endsWith('/git/merge-requests'))
-            .length,
-        2,
-      );
-      expect(
-        h.requests.where((r) => r.url.path.endsWith('/git/issues')).length,
-        2,
-      );
-      expect(state.gitMergeRequests, hasLength(1));
-      expect(state.gitIssues, hasLength(1));
     });
 
     test('remote lists send thread_id in a worktree scope', () async {
@@ -1326,132 +1417,163 @@ void main() {
       await _settleRemote(state);
 
       expect(
+        h.lastTo('/api/projects/1/git/remote').url.queryParameters['thread_id'],
+        't1',
+      );
+      expect(
         h
-            .lastTo('/api/projects/1/git/remote')
+            .lastTo('/api/projects/1/git/merge-requests')
             .url
             .queryParameters['thread_id'],
         't1',
       );
       expect(
-        h.lastTo('/api/projects/1/git/merge-requests')
-            .url
-            .queryParameters['thread_id'],
+        h.lastTo('/api/projects/1/git/issues').url.queryParameters['thread_id'],
         't1',
       );
-      expect(
-        h.lastTo('/api/projects/1/git/issues')
-            .url
-            .queryParameters['thread_id'],
-        't1',
+    });
+
+    test('a remote load finishing after a scope change is dropped', () async {
+      final wt = Thread(
+        id: 't1',
+        title: 't',
+        projectId: 1,
+        model: 'm',
+        permissionMode: 'normal',
+        envMode: 'worktree',
+        worktreePath: '/repo/wt',
+        createdAt: '',
+        updatedAt: '',
       );
+      final remoteGate = Completer<http.Response>();
+      final mrsGate = Completer<http.Response>();
+      var remoteCalls = 0;
+      var mrsCalls = 0;
+      final api = ApiService(
+        client: ApiClient.withClient(
+          MockClient((req) async {
+            final path = req.url.path;
+            if (path == '/api/projects/1/git/changes') {
+              return _json(200, _changes());
+            }
+            if (path == '/api/projects/1/git') {
+              return _json(200, _repoInfo());
+            }
+            if (path == '/api/projects/1/git/log') {
+              return _json(200, {
+                'commits': <Map<String, dynamic>>[],
+                'has_more': false,
+              });
+            }
+            if (path == '/api/projects/1/git/remote') {
+              remoteCalls++;
+              // The first probe stays in flight until the scope moves.
+              if (remoteCalls == 1) return remoteGate.future;
+              return _json(404, {
+                'error': 'project remote is not a GitLab repository',
+              });
+            }
+            if (path == '/api/projects/1/git/merge-requests') {
+              mrsCalls++;
+              if (mrsCalls == 1) return mrsGate.future;
+              return _json(200, <Map<String, dynamic>>[]);
+            }
+            if (path == '/api/projects/1/git/issues') {
+              return _json(200, <Map<String, dynamic>>[]);
+            }
+            return _json(404, {'error': 'unexpected $path'});
+          }),
+        ),
+      );
+      final state = AppState.test(
+        api: api,
+        projects: [
+          Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+        ],
+        activeProjectId: 1,
+        threads: [wt],
+      );
+      addTearDown(state.dispose);
+      await state.openReviewPanel();
+      expect(state.gitPanelScopeKey, 'project:1');
+
+      // The panel open already started the first probe, still held by
+      // the gate. Move the scope, then reload so it picks the worktree
+      // up before the first probe returns.
+      await state.openThread('t1');
+      await state.reloadGitChanges();
+      expect(state.gitPanelScopeKey, 'worktree:/repo/wt');
+
+      remoteGate.complete(_json(200, _gitlabRemote()));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      mrsGate.complete(_json(200, [_mrJson(12, 'stale mr')]));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      // The new scope's probe answered 404, so nothing from the stale
+      // project-scope load may leak in.
+      expect(state.gitPanelRemote, isNull);
+      expect(state.gitMergeRequests, isEmpty);
+      expect(state.gitIssues, isEmpty);
     });
 
     test(
-      'a remote load finishing after a scope change is dropped',
+      'tapping a merge request row opens the merge request dialog',
       () async {
-        final wt = Thread(
-          id: 't1',
-          title: 't',
-          projectId: 1,
-          model: 'm',
-          permissionMode: 'normal',
-          envMode: 'worktree',
-          worktreePath: '/repo/wt',
-          createdAt: '',
-          updatedAt: '',
+        final h = _Harness(
+          remoteResponse: _gitlabRemote(),
+          mrsResponse: [_mrJson(12, 'Add feature')],
         );
-        final remoteGate = Completer<http.Response>();
-        final mrsGate = Completer<http.Response>();
-        var remoteCalls = 0;
-        var mrsCalls = 0;
-        final api = ApiService(
-          client: ApiClient.withClient(
-            MockClient((req) async {
-              final path = req.url.path;
-              if (path == '/api/projects/1/git/changes') {
-                return _json(200, _changes());
-              }
-              if (path == '/api/projects/1/git') {
-                return _json(200, _repoInfo());
-              }
-              if (path == '/api/projects/1/git/log') {
-                return _json(200, {
-                  'commits': <Map<String, dynamic>>[],
-                  'has_more': false,
-                });
-              }
-              if (path == '/api/projects/1/git/remote') {
-                remoteCalls++;
-                // The first probe stays in flight until the scope moves.
-                if (remoteCalls == 1) return remoteGate.future;
-                return _json(404, {
-                  'error': 'project remote is not a GitLab repository',
-                });
-              }
-              if (path == '/api/projects/1/git/merge-requests') {
-                mrsCalls++;
-                if (mrsCalls == 1) return mrsGate.future;
-                return _json(200, <Map<String, dynamic>>[]);
-              }
-              if (path == '/api/projects/1/git/issues') {
-                return _json(200, <Map<String, dynamic>>[]);
-              }
-              return _json(404, {'error': 'unexpected $path'});
-            }),
-          ),
-        );
-        final state = AppState.test(
-          api: api,
-          projects: [
-            Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
-          ],
-          activeProjectId: 1,
-          threads: [wt],
-        );
+        final state = _state(h.api);
         addTearDown(state.dispose);
         await state.openReviewPanel();
-        expect(state.gitPanelScopeKey, 'project:1');
+        await _settleRemote(state);
 
-        // The panel open already started the first probe, still held by
-        // the gate. Move the scope, then reload so it picks the worktree
-        // up before the first probe returns.
-        await state.openThread('t1');
-        await state.reloadGitChanges();
-        expect(state.gitPanelScopeKey, 'worktree:/repo/wt');
-
-        remoteGate.complete(_json(200, _gitlabRemote()));
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-        mrsGate.complete(_json(200, [_mrJson(12, 'stale mr')]));
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-
-        // The new scope's probe answered 404, so nothing from the stale
-        // project-scope load may leak in.
-        expect(state.gitPanelRemote, isNull);
-        expect(state.gitMergeRequests, isEmpty);
-        expect(state.gitIssues, isEmpty);
+        await state.openLink(state.gitMergeRequests.first.webUrl);
+        expect(state.dialog, DialogKind.mergeRequest);
+        expect(
+          state.mergeRequestUrl,
+          'https://gitlab.example.com/group/project/-/merge_requests/12',
+        );
       },
     );
-
-    test('tapping a merge request row opens the merge request dialog', () async {
-      final h = _Harness(
-        remoteResponse: _gitlabRemote(),
-        mrsResponse: [_mrJson(12, 'Add feature')],
-      );
-      final state = _state(h.api);
-      addTearDown(state.dispose);
-      await state.openReviewPanel();
-      await _settleRemote(state);
-
-      await state.openLink(state.gitMergeRequests.first.webUrl);
-      expect(state.dialog, DialogKind.mergeRequest);
-      expect(
-        state.mergeRequestUrl,
-        'https://gitlab.example.com/group/project/-/merge_requests/12',
-      );
-    });
   });
 
   group('GitPanel widget', () {
+    testWidgets('renders the changes shell while the first load is pending', (
+      tester,
+    ) async {
+      final h = _Harness(blockGit: true);
+      final state = _state(h.api);
+      addTearDown(state.dispose);
+      unawaited(state.openGitPanel());
+
+      await tester.pumpWidget(_buildWithState(state));
+      await tester.pump();
+
+      expect(find.text('CHANGES'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.text('No changes'), findsNothing);
+      expect(find.text('No commits yet'), findsNothing);
+      expect(find.text('Not a git repository'), findsNothing);
+      expect(find.text('HEAD'), findsNothing);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.download_outlined),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.upload_outlined),
+            )
+            .onPressed,
+        isNull,
+      );
+    });
+
     testWidgets('renders branch, sections, and file rows', (tester) async {
       final h = _Harness(
         repo: _repoInfo(),
@@ -1477,10 +1599,7 @@ void main() {
       expect(find.text('feat/x'), findsOneWidget);
       expect(find.text('STAGED CHANGES (1)'), findsOneWidget);
       expect(find.text('CHANGES (2)'), findsOneWidget);
-      expect(
-        find.text('staged.dart  lib', findRichText: true),
-        findsOneWidget,
-      );
+      expect(find.text('staged.dart  lib', findRichText: true), findsOneWidget);
       expect(
         find.text('modified.dart  lib', findRichText: true),
         findsOneWidget,
@@ -1518,10 +1637,7 @@ void main() {
 
       await tester.tap(stageBtn);
       await tester.pumpAndSettle();
-      expect(
-        h.requests.any((r) => r.url.path.endsWith('/git/stage')),
-        isTrue,
-      );
+      expect(h.requests.any((r) => r.url.path.endsWith('/git/stage')), isTrue);
 
       await tester.tap(unstageBtn);
       await tester.pumpAndSettle();
@@ -1535,9 +1651,11 @@ void main() {
       tester,
     ) async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -1556,9 +1674,11 @@ void main() {
       tester,
     ) async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -1594,26 +1714,22 @@ void main() {
 
       await tester.tap(find.byTooltip('Pull'));
       await tester.pumpAndSettle();
-      expect(
-        h.requests.any((r) => r.url.path.endsWith('/git/pull')),
-        isTrue,
-      );
+      expect(h.requests.any((r) => r.url.path.endsWith('/git/pull')), isTrue);
 
       await tester.tap(find.byTooltip('Push'));
       await tester.pumpAndSettle();
-      expect(
-        h.requests.any((r) => r.url.path.endsWith('/git/push')),
-        isTrue,
-      );
+      expect(h.requests.any((r) => r.url.path.endsWith('/git/push')), isTrue);
     });
 
     testWidgets('editor mode with no thread shows the thread placeholder', (
       tester,
     ) async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -1632,9 +1748,11 @@ void main() {
       tester,
     ) async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -1754,9 +1872,11 @@ void main() {
 
     testWidgets('tapping a change row expands an inline diff', (tester) async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
         diff: {
           'diff': {
             'path': '/x/a.txt',
@@ -1794,9 +1914,11 @@ void main() {
 
     testWidgets('a null diff shows the placeholder text', (tester) async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -1814,9 +1936,11 @@ void main() {
       tester,
     ) async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -1828,7 +1952,10 @@ void main() {
       await tester.tap(find.byTooltip('Discard'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.text('Discard all changes to a.txt? This cannot be undone.'), findsOneWidget);
+      expect(
+        find.text('Discard all changes to a.txt? This cannot be undone.'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
       await tester.pumpAndSettle();
@@ -1839,9 +1966,11 @@ void main() {
 
     testWidgets('cancelling discard sends no request', (tester) async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'a.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'a.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -1863,9 +1992,11 @@ void main() {
 
     testWidgets('untracked discard confirmation offers Delete', (tester) async {
       final h = _Harness(
-        changes: _changes(unstaged: [
-          {'path': 'scratch.txt', 'status': 'untracked'},
-        ]),
+        changes: _changes(
+          unstaged: [
+            {'path': 'scratch.txt', 'status': 'untracked'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -1876,7 +2007,10 @@ void main() {
 
       await tester.tap(find.byTooltip('Discard'));
       await tester.pumpAndSettle();
-      expect(find.text('Permanently delete scratch.txt? This cannot be undone.'), findsOneWidget);
+      expect(
+        find.text('Permanently delete scratch.txt? This cannot be undone.'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await tester.pumpAndSettle();
@@ -1886,9 +2020,11 @@ void main() {
 
     testWidgets('a staged rename discard covers both paths', (tester) async {
       final h = _Harness(
-        changes: _changes(staged: [
-          {'path': 'b.txt', 'status': 'renamed', 'orig_path': 'a.txt'},
-        ]),
+        changes: _changes(
+          staged: [
+            {'path': 'b.txt', 'status': 'renamed', 'orig_path': 'a.txt'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -1927,7 +2063,10 @@ void main() {
 
       await tester.tap(find.text('Discard all'));
       await tester.pumpAndSettle();
-      expect(find.text('Discard all 2 changed files? This cannot be undone.'), findsOneWidget);
+      expect(
+        find.text('Discard all 2 changed files? This cannot be undone.'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.widgetWithText(FilledButton, 'Discard all'));
       await tester.pumpAndSettle();
@@ -1939,9 +2078,11 @@ void main() {
 
     testWidgets('staged discard all sends the staged flag', (tester) async {
       final h = _Harness(
-        changes: _changes(staged: [
-          {'path': 's.txt', 'status': 'modified'},
-        ]),
+        changes: _changes(
+          staged: [
+            {'path': 's.txt', 'status': 'modified'},
+          ],
+        ),
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -2008,7 +2149,9 @@ void main() {
       final h = _Harness(
         remoteResponse: _gitlabRemote(),
         mrsResponse: [_mrJson(12, 'Add feature')],
-        issuesResponse: [_issueJson(5, 'Something broke', labels: ['bug'])],
+        issuesResponse: [
+          _issueJson(5, 'Something broke', labels: ['bug']),
+        ],
       );
       final state = _state(h.api);
       addTearDown(state.dispose);
@@ -2033,6 +2176,26 @@ void main() {
   });
 
   group('ReviewPanel widget', () {
+    testWidgets('renders the review shell while the first load is pending', (
+      tester,
+    ) async {
+      final h = _Harness(blockGit: true);
+      final state = _state(h.api);
+      addTearDown(state.dispose);
+      unawaited(state.openReviewPanel());
+
+      await tester.pumpWidget(_buildReview(state));
+      await tester.pump();
+
+      expect(find.text('GIT'), findsOneWidget);
+      expect(find.text('MERGE REQUESTS'), findsOneWidget);
+      expect(find.text('ISSUES'), findsOneWidget);
+      expect(
+        find.text('This repository has no GitHub or GitLab remote'),
+        findsNothing,
+      );
+    });
+
     testWidgets('lists merge requests and switches to issues', (tester) async {
       final h = _Harness(
         remoteResponse: _gitlabRemote(),

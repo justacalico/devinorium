@@ -65,11 +65,21 @@ class _MergeRequestPanelState extends State<MergeRequestPanel> {
       return widget.provider!;
     }
     _ownsProvider = true;
-    final client = context.read<AppState>().api.client;
+    final state = context.read<AppState>();
+    final client = state.api.client;
+    final initialDetail = state.mergeRequestDetailFor(widget.url);
     if (GitHubMergeRequestProvider.canHandleUrl(widget.url)) {
-      return GitHubMergeRequestProvider(client)..load(widget.url);
+      return GitHubMergeRequestProvider(
+        client,
+        initialDetail: initialDetail,
+        onDetail: state.cacheMergeRequestDetail,
+      )..load(widget.url);
     }
-    return GitLabMergeRequestProvider(client)..load(widget.url);
+    return GitLabMergeRequestProvider(
+      client,
+      initialDetail: initialDetail,
+      onDetail: state.cacheMergeRequestDetail,
+    )..load(widget.url);
   }
 
   @override
