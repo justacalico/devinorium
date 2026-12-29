@@ -30,6 +30,7 @@ import '../models/composer_mode.dart';
 import '../utils/link_opener.dart' as link_opener;
 import '../utils/debug_log.dart';
 import '../utils/permission_modes.dart';
+import '../utils/thread_status.dart';
 import '../models/models.dart';
 import '../services/notification_service.dart';
 import '../services/version_checker.dart';
@@ -455,6 +456,9 @@ class AppState extends AppStateBase
   @override
   void _setActiveStore(ThreadStore? store) {
     if (_activeStore == store) return;
+    if (_heldReviewThreadId != store?.threadId) {
+      _heldReviewThreadId = null;
+    }
     final old = _activeStore;
     final oldVisible = old != null && _visibleThreadIds.contains(old.threadId);
     if (!oldVisible) {
