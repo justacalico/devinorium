@@ -60,6 +60,7 @@ Version: %{pkg_version}
 Release: %{pkg_release}%{?dist}
 Summary: Devinorium desktop client
 License: AGPL-3.0-only
+Requires: webkit2gtk4.1
 URL: https://gitlab.com/HttpAnimations/devinorium
 
 # The bundle is already compiled; skip debug packages and buildroot policy

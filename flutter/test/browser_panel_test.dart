@@ -2,14 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:async/async.dart';
-import 'package:devinorium_frontend/browser/browser_feed.dart';
-import 'package:devinorium_frontend/browser/browser_chrome.dart';
+import 'package:devinorium_frontend/browser/browser_session.dart';
 import 'package:devinorium_frontend/browser/browser_panel.dart';
 import 'package:devinorium_frontend/browser/browser_store.dart';
+import 'package:devinorium_frontend/browser/browser_viewport.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:stream_channel/stream_channel.dart';
@@ -64,32 +62,88 @@ class _FakeWebSocketChannel extends StreamChannelMixin<dynamic>
       .toList();
 }
 
-const _png =
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+class _FakeWebViewController implements BrowserWebViewController {
+  _FakeWebViewController(this.events);
 
-String frameMessage({bool loading = false}) {
+  final BrowserWebViewEvents events;
+  final loads = <String>[];
+  var backCount = 0;
+  var forwardCount = 0;
+  var reloadCount = 0;
+  var stopCount = 0;
+  String? current;
+
+  @override
+  Future<void> loadRequest(String url) async {
+    loads.add(url);
+    current = url;
+  }
+
+  @override
+  Future<void> goBack() async {
+    backCount++;
+  }
+
+  @override
+  Future<void> goForward() async {
+    forwardCount++;
+  }
+
+  @override
+  Future<void> reload() async {
+    reloadCount++;
+  }
+
+  @override
+  Future<void> stopLoading() async {
+    stopCount++;
+  }
+
+  @override
+  Future<bool> canGoBack() async => true;
+
+  @override
+  Future<bool> canGoForward() async => false;
+
+  @override
+  Future<String?> currentUrl() async => current;
+
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  Widget build(BuildContext context) =>
+      Container(key: const ValueKey('browserNativeView'));
+}
+
+String stateMessage({
+  String? activeTabId,
+  List<Map<String, Object?>>? tabs,
+  bool loading = false,
+}) {
   return jsonEncode({
-    'type': 'frame',
-    'url': 'https://example.com/page',
-    'title': 'Example',
-    'data': _png,
-    'active_tab_id': 'tab-2',
-    'tabs': [
-      {
-        'id': 'tab-1',
-        'url': 'https://example.com/first',
-        'title': 'First tab',
-        'favicon': 'https://example.com/favicon.ico',
-      },
-      {
-        'id': 'tab-2',
-        'url': 'https://example.com/page',
-        'title': 'Example',
-        'can_go_back': true,
-        'can_go_forward': true,
-        'loading': loading,
-      },
-    ],
+    'type': 'state',
+    'browser': {
+      'active_tab_id': activeTabId,
+      'tabs':
+          tabs ??
+          [
+            {
+              'id': 'tab-1',
+              'url': 'https://example.com/first',
+              'title': 'First tab',
+              'favicon': 'https://example.com/favicon.ico',
+            },
+            {
+              'id': 'tab-2',
+              'url': 'https://example.com/page',
+              'title': 'Example',
+              'can_go_back': true,
+              'can_go_forward': true,
+              'loading': loading,
+            },
+          ],
+    },
   });
 }
 
@@ -97,16 +151,23 @@ class _Harness {
   final store = BrowserPanelStore();
   final channels = <_FakeWebSocketChannel>[];
   final uris = <Uri>[];
+  final webViews = <_FakeWebViewController>[];
 
-  BrowserFeedClient makeFeed(Uri uri, String? token) {
+  BrowserSessionClient makeSession(Uri uri, String? token) {
     uris.add(uri);
     final channel = _FakeWebSocketChannel();
     channels.add(channel);
-    return BrowserFeedClient(
+    return BrowserSessionClient(
       uri: uri,
       token: token,
       connector: (_, {token}) => channel,
     );
+  }
+
+  BrowserWebViewController makeWebView(BrowserWebViewEvents events) {
+    final view = _FakeWebViewController(events);
+    webViews.add(view);
+    return view;
   }
 }
 
@@ -114,7 +175,11 @@ Widget _app(AppState state, _Harness h) => MaterialApp(
   home: ChangeNotifierProvider<AppState>.value(
     value: state,
     child: Scaffold(
-      body: BrowserPanel(store: h.store, feedFactory: h.makeFeed),
+      body: BrowserPanel(
+        store: h.store,
+        sessionFactory: h.makeSession,
+        webViewFactory: h.makeWebView,
+      ),
     ),
   ),
 );
@@ -126,7 +191,7 @@ Future<_Harness> _openLivePanel(WidgetTester tester) async {
   addTearDown(h.store.dispose);
   await tester.pumpWidget(_app(state, h));
   await tester.pumpAndSettle();
-  h.channels.single.remoteSink.add(frameMessage());
+  h.channels.single.remoteSink.add(stateMessage(activeTabId: 'tab-2'));
   await tester.pumpAndSettle();
   return h;
 }
@@ -146,9 +211,7 @@ void main() {
     expect(h.channels, isEmpty);
   });
 
-  testWidgets('an open panel connects without any web access setting', (
-    tester,
-  ) async {
+  testWidgets('an open panel connects to the active thread', (tester) async {
     final state = AppState.test(activeThreadId: 't1');
     final h = _Harness()..store.setOpen(true);
     addTearDown(state.dispose);
@@ -161,7 +224,7 @@ void main() {
     expect(h.uris.single.path, '/api/threads/t1/browser/ws');
   });
 
-  testWidgets('idle feed shows the empty state, frame shows the browser', (
+  testWidgets('zero tabs still shows the tab strip and home page', (
     tester,
   ) async {
     final state = AppState.test(activeThreadId: 't1');
@@ -171,17 +234,22 @@ void main() {
 
     await tester.pumpWidget(_app(state, h));
     await tester.pumpAndSettle();
-
-    expect(h.channels, hasLength(1));
-    expect(
-      find.text("The agent's browser shows up here while it browses."),
-      findsOneWidget,
+    h.channels.single.remoteSink.add(
+      stateMessage(activeTabId: null, tabs: const []),
     );
-
-    h.channels.single.remoteSink.add(frameMessage());
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('browserFrame')), findsOneWidget);
+    expect(find.byKey(const ValueKey('browserNewTabButton')), findsOneWidget);
+    expect(find.byKey(const ValueKey('browserHomeAddress')), findsOneWidget);
+    expect(find.byKey(const ValueKey('browserNativeView')), findsNothing);
+  });
+
+  testWidgets('a tab state shows chrome and the native web view', (
+    tester,
+  ) async {
+    final h = await _openLivePanel(tester);
+
+    expect(find.byKey(const ValueKey('browserNativeView')), findsOneWidget);
     expect(find.text('Example'), findsOneWidget);
     expect(find.text('First tab'), findsOneWidget);
     expect(find.byKey(const ValueKey('browserAddressField')), findsOneWidget);
@@ -189,13 +257,12 @@ void main() {
       find.byKey(const ValueKey('browserAddressField')),
     );
     expect(field.controller?.text, 'https://example.com/page');
-    expect(
-      find.text("The agent's browser shows up here while it browses."),
-      findsNothing,
-    );
+    expect(h.webViews, hasLength(2));
+    expect(h.webViews[0].loads, ['https://example.com/first']);
+    expect(h.webViews[1].loads, ['https://example.com/page']);
   });
 
-  testWidgets('tab strip sends select, close, and new tab commands', (
+  testWidgets('tab strip sends select, close, and open tab commands', (
     tester,
   ) async {
     final h = await _openLivePanel(tester);
@@ -212,7 +279,7 @@ void main() {
     expect(commands[0]['tab_id'], 'tab-1');
     expect(commands[1]['action'], 'close_tab');
     expect(commands[1]['tab_id'], 'tab-1');
-    expect(commands[2]['action'], 'new_tab');
+    expect(commands[2]['action'], 'open_tab');
   });
 
   testWidgets('closing every tab keeps browser chrome available', (
@@ -221,28 +288,43 @@ void main() {
     final h = await _openLivePanel(tester);
 
     h.channels.single.remoteSink.add(
-      jsonEncode({
-        'type': 'frame',
-        'data': '',
-        'active_tab_id': '',
-        'tabs': <Map<String, dynamic>>[],
-      }),
+      stateMessage(activeTabId: null, tabs: const []),
     );
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('browserNewTabButton')), findsOneWidget);
-    expect(find.byKey(const ValueKey('browserFrame')), findsNothing);
+    expect(find.byKey(const ValueKey('browserNativeView')), findsNothing);
+    expect(find.byKey(const ValueKey('browserHomeAddress')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('browserNewTabButton')));
     await tester.pumpAndSettle();
-    expect(h.channels.single.commands().last['action'], 'new_tab');
+    expect(h.channels.single.commands().last['action'], 'open_tab');
   });
 
-  testWidgets('navigation controls send browser commands', (tester) async {
+  testWidgets('navigation controls drive the native web view', (tester) async {
     final h = await _openLivePanel(tester);
+    final active = h.webViews[1];
 
     await tester.tap(find.byKey(const ValueKey('browserBackButton')));
     await tester.tap(find.byKey(const ValueKey('browserForwardButton')));
     await tester.tap(find.byKey(const ValueKey('browserReloadButton')));
+    await tester.pumpAndSettle();
+
+    expect(active.backCount, 1);
+    expect(active.forwardCount, 1);
+    expect(active.reloadCount, 1);
+    expect(
+      h.channels.single.commands().where(
+        (command) => ['back', 'forward', 'reload'].contains(command['action']),
+      ),
+      isEmpty,
+    );
+  });
+
+  testWidgets('the address bar navigates the active tab through the session', (
+    tester,
+  ) async {
+    final h = await _openLivePanel(tester);
+
     await tester.enterText(
       find.byKey(const ValueKey('browserAddressField')),
       'devinorium example',
@@ -250,164 +332,37 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();
 
-    final commands = h.channels.single.commands();
-    expect(
-      commands.map((c) => c['action']),
-      containsAllInOrder(['back', 'forward', 'reload', 'navigate']),
+    final navigate = h.channels.single.commands().lastWhere(
+      (command) => command['action'] == 'navigate',
     );
-    final navigate = commands.lastWhere((c) => c['action'] == 'navigate');
+    expect(navigate['tab_id'], 'tab-2');
     expect(
       navigate['url'],
       'https://www.google.com/search?q=devinorium%20example',
     );
   });
 
-  testWidgets('loading tabs show a stop action', (tester) async {
+  testWidgets('the home page opens a tab when no tab exists', (tester) async {
     final state = AppState.test(activeThreadId: 't1');
     final h = _Harness()..store.setOpen(true);
     addTearDown(state.dispose);
     addTearDown(h.store.dispose);
     await tester.pumpWidget(_app(state, h));
     await tester.pumpAndSettle();
-    h.channels.single.remoteSink.add(frameMessage(loading: true));
-    await tester.pump();
-
-    expect(find.byIcon(Icons.close), findsWidgets);
-    await tester.tap(find.byKey(const ValueKey('browserReloadButton')));
-    await tester.pump();
-
-    expect(h.channels.single.commands().single['action'], 'stop');
-  });
-
-  testWidgets('viewport forwards mouse and keyboard input', (tester) async {
-    final h = await _openLivePanel(tester);
-
-    await tester.tap(find.byKey(const ValueKey('browserFrame')));
-    await tester.pumpAndSettle();
-    final pointer = TestPointer(1, PointerDeviceKind.mouse);
-    await tester.sendEventToBinding(
-      pointer.hover(
-        tester.getCenter(find.byKey(const ValueKey('browserFrame'))),
-      ),
-    );
-    await tester.sendEventToBinding(pointer.scroll(const Offset(0, 120)));
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-
-    final commands = h.channels.single.commands();
-    final mouseDown = commands.firstWhere(
-      (c) => c['action'] == 'mouse' && c['event_type'] == 'down',
-    );
-    expect(mouseDown['button'], 'left');
-    expect(mouseDown['click_count'], 1);
-    expect((mouseDown['x'] as num).toDouble(), closeTo(640, 2));
-    expect((mouseDown['y'] as num).toDouble(), closeTo(400, 2));
-    expect(
-      commands.any((c) => c['action'] == 'mouse' && c['event_type'] == 'up'),
-      isTrue,
-    );
-    final wheel = commands.firstWhere(
-      (c) => c['action'] == 'mouse' && c['event_type'] == 'wheel',
-    );
-    expect(wheel['delta_y'], 120);
-    final keyDown = commands.firstWhere(
-      (c) => c['action'] == 'key' && c['event_type'] == 'down',
-    );
-    expect(keyDown['key'], 'Enter');
-    expect(
-      commands.any((c) => c['action'] == 'key' && c['event_type'] == 'up'),
-      isTrue,
-    );
-
-    final thumb = TestPointer(2, PointerDeviceKind.mouse);
-    final frameCenter = tester.getCenter(
-      find.byKey(const ValueKey('browserFrame')),
-    );
-    await tester.sendEventToBinding(
-      thumb.down(frameCenter, buttons: kBackMouseButton),
-    );
-    await tester.sendEventToBinding(thumb.up());
-    await tester.sendEventToBinding(
-      thumb.down(frameCenter, buttons: kForwardMouseButton),
-    );
-    await tester.sendEventToBinding(thumb.up());
-    await tester.pumpAndSettle();
-    final actions = h.channels.single.commands().map((c) => c['action']);
-    expect(actions, containsAllInOrder(['back', 'forward']));
-
-    await tester.tap(find.byKey(const ValueKey('browserFrame')));
-    await tester.pumpAndSettle();
-    final repeatedDown = h.channels.single.commands().lastWhere(
-      (c) => c['action'] == 'mouse' && c['event_type'] == 'down',
-    );
-    expect(repeatedDown['click_count'], 2);
-  });
-
-  testWidgets('touch taps click and touch drags scroll', (tester) async {
-    final h = await _openLivePanel(tester);
-    final center = tester.getCenter(find.byKey(const ValueKey('browserFrame')));
-
-    final tap = TestPointer(3, PointerDeviceKind.touch);
-    await tester.sendEventToBinding(
-      tap.down(center, timeStamp: const Duration(milliseconds: 1)),
-    );
-    await tester.sendEventToBinding(
-      tap.up(timeStamp: const Duration(milliseconds: 20)),
+    h.channels.single.remoteSink.add(
+      stateMessage(activeTabId: null, tabs: const []),
     );
     await tester.pumpAndSettle();
 
-    var commands = h.channels.single.commands();
-    final types = commands
-        .where((c) => c['action'] == 'mouse')
-        .map((c) => c['event_type'])
-        .toList();
-    expect(types, ['move', 'down', 'up']);
-    expect(commands.last['click_count'], 1);
-
-    final pan = TestPointer(4, PointerDeviceKind.touch);
-    await tester.sendEventToBinding(
-      pan.down(center, timeStamp: const Duration(milliseconds: 100)),
+    await tester.enterText(
+      find.byKey(const ValueKey('browserHomeAddress')),
+      'example.com',
     );
-    await tester.sendEventToBinding(
-      pan.move(
-        center + const Offset(0, -120),
-        timeStamp: const Duration(milliseconds: 140),
-      ),
-    );
-    await tester.sendEventToBinding(
-      pan.up(timeStamp: const Duration(milliseconds: 160)),
-    );
+    await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();
 
-    commands = h.channels.single.commands();
-    final wheel = commands.lastWhere(
-      (c) => c['action'] == 'mouse' && c['event_type'] == 'wheel',
-    );
-    expect((wheel['delta_y'] as num).toDouble(), greaterThan(0));
-    expect(
-      commands.where(
-        (c) => c['action'] == 'mouse' && c['event_type'] == 'down',
-      ),
-      hasLength(1),
-    );
-  });
-
-  testWidgets('closing the panel drops the feed and hides the view', (
-    tester,
-  ) async {
-    final state = AppState.test(activeThreadId: 't1');
-    final h = _Harness()..store.setOpen(true);
-    addTearDown(state.dispose);
-    addTearDown(h.store.dispose);
-
-    await tester.pumpWidget(_app(state, h));
-    await tester.pumpAndSettle();
-    expect(h.channels, hasLength(1));
-
-    await tester.tap(find.byTooltip('Hide browser'));
-    await tester.pumpAndSettle();
-
-    expect(h.store.open, isFalse);
-    expect(find.byType(BrowserTabStrip), findsNothing);
+    final command = h.channels.single.commands().single;
+    expect(command['action'], 'open_tab');
+    expect(command['url'], 'https://example.com');
   });
 }

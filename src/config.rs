@@ -125,30 +125,6 @@ pub struct LegacyMigration {
     pub env_file_found: bool,
     pub imported_keys: Vec<String>,
     pub database_copied_from: Option<PathBuf>,
-    pub browser_binary: Option<String>,
-}
-
-const LEGACY_BROWSER_BINARY_MIGRATED_KEY: &str = "legacy_browser_binary_migrated";
-
-pub async fn import_legacy_browser_binary(db: &crate::db::Db, config: &Config) -> Result<()> {
-    let Some(migration) = config.legacy_migration() else {
-        return Ok(());
-    };
-    let Some(browser_binary) = migration.browser_binary.filter(|v| !v.trim().is_empty()) else {
-        return Ok(());
-    };
-    if db
-        .get_server_setting(LEGACY_BROWSER_BINARY_MIGRATED_KEY)
-        .await?
-        .as_deref()
-        == Some("1")
-    {
-        return Ok(());
-    }
-    db.set_browser_binary(Some(&browser_binary)).await?;
-    db.set_server_setting(LEGACY_BROWSER_BINARY_MIGRATED_KEY, "1")
-        .await?;
-    Ok(())
 }
 
 #[derive(Debug, Clone)]
@@ -362,7 +338,6 @@ impl Config {
                 env_file_found: legacy.env_file_found,
                 imported_keys: legacy.keys(),
                 database_copied_from: copied_db,
-                browser_binary: legacy.get("DEVINORIUM_BROWSER_BINARY"),
             };
             if let Ok(json) = serde_json::to_vec_pretty(&migration) {
                 let _ = fs::write(data_dir.join(LEGACY_MIGRATION_FILE), json);
@@ -603,7 +578,6 @@ fn legacy_keys() -> &'static [&'static str] {
         "DEVINORIUM_SECURE_COOKIE",
         "DEVINORIUM_ALLOWED_ORIGIN",
         "DEVINORIUM_PUSH_CONTACT",
-        "DEVINORIUM_BROWSER_BINARY",
     ]
 }
 

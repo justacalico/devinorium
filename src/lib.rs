@@ -6,8 +6,7 @@
 pub mod api;
 pub mod assets;
 pub mod auth;
-pub mod browser;
-pub mod browser_feed;
+pub mod browser_sessions;
 pub mod client_presence;
 pub mod config;
 pub mod db;
@@ -127,9 +126,9 @@ pub struct AppState {
     /// endpoint class; auth/login code debits extra on failures so probes
     /// cannot hide behind header tricks or rotating source IPs.
     pub rate_limiter: security::RateLimiter,
-    /// Live browser feeds keyed by thread id; entries carry the minted
-    /// token browser-mcp posts back with plus the viewer broadcast.
-    pub browser_feeds: browser_feed::Feeds,
+    /// Shared logical browser tabs keyed by thread id. The native web views live
+    /// in connected clients; the server only synchronizes tab state and actions.
+    pub browser_sessions: browser_sessions::BrowserSessions,
     pub tunnels: federation_tunnel::TunnelRegistry,
     pub ssh_transports: ssh_transport::SshTransportRegistry,
     pub machine_sharing: machine_sharing::MachineSharing,
@@ -244,7 +243,6 @@ pub fn build_app(state: AppState) -> Router {
         .merge(api::orchestration::router())
         .merge(api::shared::router())
         .merge(api::setup::public_router())
-        .merge(api::browser::feed_router())
         .merge(api::federation::tunnel_router())
         .route_layer(RequestBodyLimitLayer::new(max_body));
 

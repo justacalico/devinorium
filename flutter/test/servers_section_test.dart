@@ -35,7 +35,6 @@ class _FakeApiService extends ApiService {
     port: 7878,
     defaultModel: 'devin',
     maxBodyBytes: 16777216,
-    browserBinaryPath: '/usr/bin/chromium',
     pushContact: 'mailto:test@example.com',
   );
   Map<String, dynamic>? savedServerConfig;
@@ -811,8 +810,6 @@ void main() {
         await pumpSettings(tester, state);
 
         expect(find.text('Server configuration'), findsOneWidget);
-        expect(find.text('/usr/bin/chromium'), findsOneWidget);
-
         await tester.enterText(
           find.byKey(const Key('server_config_host')),
           '0.0.0.0',
@@ -820,10 +817,6 @@ void main() {
         await tester.enterText(
           find.byKey(const Key('server_config_port')),
           '9000',
-        );
-        await tester.enterText(
-          find.byKey(const Key('server_config_browser_binary')),
-          '',
         );
         await tester.tap(find.byKey(const Key('server_config_secure_cookie')));
         await tester.pump();
@@ -833,7 +826,6 @@ void main() {
         expect(api.savedServerConfig, isNotNull);
         expect(api.savedServerConfig!['host'], '0.0.0.0');
         expect(api.savedServerConfig!['port'], 9000);
-        expect(api.savedServerConfig!['browser_binary_path'], isNull);
         expect(api.savedServerConfig!['secure_cookie'], isTrue);
         expect(api.savedServerConfig!['trust_proxy'], isFalse);
         expect(

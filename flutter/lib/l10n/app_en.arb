@@ -2002,11 +2002,11 @@
   },
   "browser": "Browser",
   "@browser": {
-    "description": "Title of the agent browser panel"
+    "description": "Title of the browser panel"
   },
-  "browserEmpty": "The agent's browser shows up here while it browses.",
+  "browserEmpty": "Open any website here. Agents can open or close tabs, but they cannot read what is on the page.",
   "@browserEmpty": {
-    "description": "Empty state in the browser panel when no browser session is live"
+    "description": "Home page copy in the human browser panel"
   },
   "browserHide": "Hide browser",
   "browserNewTab": "New Tab",
@@ -2018,6 +2018,8 @@
   "browserStop": "Stop loading",
   "browserAddressHint": "Search or enter address",
   "browserOpenExternal": "Open in system browser",
+  "browserUnavailable": "The native browser is not available on this device.",
+  "browserConnectionFailed": "Could not connect to browser synchronization.",
   "@browserHide": {
     "description": "Tooltip for hiding the browser panel"
   },
@@ -2243,8 +2245,6 @@
   "@setupPort": {},
   "setupDefaultModel": "Default model",
   "@setupDefaultModel": {},
-  "setupBrowserBinaryPath": "Browser binary path",
-  "@setupBrowserBinaryPath": {},
   "setupSecureCookie": "Use secure cookies",
   "@setupSecureCookie": {},
   "setupTrustProxy": "Trust reverse proxy headers",
@@ -2265,7 +2265,7 @@
   "@setupInvalidPort": {},
   "serverConfiguration": "Server configuration",
   "@serverConfiguration": {},
-  "serverConfigHint": "Network and browser settings for this server. Host and port changes apply after restart.",
+  "serverConfigHint": "Network settings for this server. Host and port changes apply after restart.",
   "@serverConfigHint": {},
   "serverConfigSaved": "Server settings saved.",
   "@serverConfigSaved": {},

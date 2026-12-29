@@ -70,7 +70,7 @@ async fn handle(msg: &Value) -> Option<Value> {
                     "name": "devinorium-orchestrator",
                     "version": env!("CARGO_PKG_VERSION"),
                 },
-                "instructions": "Use these tools to inspect projects, providers, threads, delegated work, and usage. Prefer thread_launch or delegate_task for new work, then thread_wait or task_status. Never ask the user for provider secrets; configured credentials stay server-side. Permission and interaction mode ceilings are enforced by the server."
+                "instructions": "Use these tools to inspect projects, providers, threads, delegated work, usage, and browser tabs. Prefer thread_launch or delegate_task for new work, then thread_wait or task_status. Browser tools can only open or close tabs in the user's panel; they cannot read pages. Never ask the user for provider secrets; configured credentials stay server-side. Permission and interaction mode ceilings are enforced by the server."
             }),
         ),
         "ping" => rpc_ok(&id, json!({})),

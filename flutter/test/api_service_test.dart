@@ -1858,7 +1858,6 @@ void main() {
           'secure_cookie': true,
           'allowed_origin': 'https://devinorium.example',
           'push_contact': 'mailto:admin@example.com',
-          'browser_binary_path': '/usr/bin/chromium',
           'data_dir': '/var/lib/devinorium',
           'setup_completed': false,
         });
@@ -1868,7 +1867,6 @@ void main() {
       expect(config.host, '0.0.0.0');
       expect(config.port, 9000);
       expect(config.maxBodyBytes, 1048576);
-      expect(config.browserBinaryPath, '/usr/bin/chromium');
       expect(config.setupCompleted, isFalse);
     });
 
@@ -1879,14 +1877,10 @@ void main() {
           expect(req, _requestTo('PUT', '/api/server/config'));
           final body = jsonDecode(_readBody(req)!);
           expect(body['port'], 9000);
-          expect(body['browser_binary_path'], isNull);
           return _json(200, {'ok': true, 'restart_required': true});
         });
         final service = _serviceFor(mock);
-        final restart = await service.saveServerConfig({
-          'port': 9000,
-          'browser_binary_path': null,
-        });
+        final restart = await service.saveServerConfig({'port': 9000});
         expect(restart, isTrue);
       },
     );

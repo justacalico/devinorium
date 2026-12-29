@@ -200,7 +200,7 @@ class LayoutStore extends ChangeNotifier {
   }
 
   Map<String, Object?> _dump() => {
-    'v': 1,
+    'v': 2,
     'agents': _agents.toJson(),
     'editor': _editor.toJson(),
     'saved': [for (final saved in _saved) saved.toJson()],
@@ -214,19 +214,51 @@ class LayoutStore extends ChangeNotifier {
       return;
     }
     if (json is! Map) return;
+    final legacyBrowserLayout = json['v'] is! num || (json['v'] as num) < 2;
     final agents = DockLayout.fromJson(json['agents'], DockWorkspace.agents);
     final editor = DockLayout.fromJson(json['editor'], DockWorkspace.editor);
-    if (agents != null) _agents = agents;
-    if (editor != null) _editor = editor;
+    if (agents != null) {
+      _agents = legacyBrowserLayout
+          ? _browserOnRight(agents, DockWorkspace.agents)
+          : agents;
+    }
+    if (editor != null) {
+      _editor = legacyBrowserLayout
+          ? _browserOnRight(editor, DockWorkspace.editor)
+          : editor;
+    }
     final saved = <SavedLayout>[];
     if (json['saved'] is List) {
       for (final item in json['saved'] as List) {
         final layout = SavedLayout.fromJson(item);
-        if (layout != null) saved.add(layout);
+        if (layout == null) continue;
+        saved.add(
+          legacyBrowserLayout
+              ? SavedLayout(
+                  id: layout.id,
+                  name: layout.name,
+                  workspace: layout.workspace,
+                  layout: _browserOnRight(layout.layout, layout.workspace),
+                )
+              : layout,
+        );
       }
     }
     _saved = saved;
   }
+}
+
+DockLayout _browserOnRight(DockLayout layout, DockWorkspace workspace) {
+  final slots = Map<DockPanel, PanelSlot>.of(layout.slots)
+    ..remove(DockPanel.browser);
+  var next = layout.copy(slots: slots);
+  if (!next.contains(DockPanel.browser)) return next;
+  next = next.close(DockPanel.browser);
+  final cleaned = Map<DockPanel, PanelSlot>.of(next.slots)
+    ..remove(DockPanel.browser);
+  return next
+      .copy(slots: cleaned)
+      .ensure(DockPanel.browser, defaultSlot(workspace, DockPanel.browser));
 }
 
 DockWorkspace? _workspace(Object? name) {

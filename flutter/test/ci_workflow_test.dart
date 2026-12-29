@@ -53,14 +53,37 @@ void main() {
     expect(trigger, contains(r'BUILD_ALL="${2:-false}"'));
   });
 
-  test('Backend CI allows Chromium user namespaces', () {
-    final contents = ciContents();
-    expect(contents, contains('name: Allow Chromium user namespaces'));
+  test('Linux webview dependencies are installed and packaged', () {
+    final workflow = File('../.github/workflows/build.yml').readAsStringSync();
+    expect(workflow, contains('libwebkit2gtk-4.1-dev'));
     expect(
-      contents,
-      contains(
-        'echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns',
-      ),
+      workflow,
+      contains('Depends: libgtk-3-0, libwebkit2gtk-4.1-0, libepoxy0, git'),
+    );
+
+    final rpm = File('../scripts/build-rpm.sh').readAsStringSync();
+    expect(rpm, contains('Requires: webkit2gtk4.1'));
+    for (final path in [
+      '../packaging/aur/devinorium/PKGBUILD',
+      '../packaging/aur/devinorium-git/PKGBUILD',
+    ]) {
+      final contents = File(path).readAsStringSync();
+      expect(
+        contents,
+        contains("depends=('gtk3' 'webkit2gtk-4.1'"),
+        reason: 'missing webkit dependency in $path',
+      );
+    }
+  });
+
+  test('macOS deployment target supports the native webview', () {
+    final project = File(
+      'macos/Runner.xcodeproj/project.pbxproj',
+    ).readAsStringSync();
+    expect(project, isNot(contains('MACOSX_DEPLOYMENT_TARGET = 10.15;')));
+    expect(
+      'MACOSX_DEPLOYMENT_TARGET = 11.0;'.allMatches(project).length,
+      greaterThanOrEqualTo(3),
     );
   });
 

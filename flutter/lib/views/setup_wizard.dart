@@ -24,7 +24,6 @@ class _SetupWizardState extends State<SetupWizard> {
   final _port = TextEditingController();
   final _defaultModel = TextEditingController();
   final _maxBodyBytes = TextEditingController();
-  final _browserBinaryPath = TextEditingController();
   final _allowedOrigin = TextEditingController();
   final _pushContact = TextEditingController();
   bool _secureCookie = false;
@@ -52,7 +51,6 @@ class _SetupWizardState extends State<SetupWizard> {
     _port.dispose();
     _defaultModel.dispose();
     _maxBodyBytes.dispose();
-    _browserBinaryPath.dispose();
     _allowedOrigin.dispose();
     _pushContact.dispose();
     super.dispose();
@@ -71,7 +69,6 @@ class _SetupWizardState extends State<SetupWizard> {
         _port.text = '${config.port}';
         _defaultModel.text = config.defaultModel;
         _maxBodyBytes.text = '${config.maxBodyBytes}';
-        _browserBinaryPath.text = config.browserBinaryPath ?? '';
         _allowedOrigin.text = config.allowedOrigin;
         _pushContact.text = config.pushContact ?? '';
         _secureCookie = config.secureCookie;
@@ -119,14 +116,12 @@ class _SetupWizardState extends State<SetupWizard> {
       _error = '';
     });
     try {
-      final browserPath = _browserBinaryPath.text.trim();
       final pushContact = _pushContact.text.trim();
       final restart = await context.read<AppState>().finishSetup({
         'host': _host.text.trim(),
         'port': int.parse(_port.text.trim()),
         'default_model': _defaultModel.text.trim(),
         'max_body_bytes': int.parse(_maxBodyBytes.text.trim()),
-        'browser_binary_path': browserPath.isEmpty ? null : browserPath,
         'secure_cookie': _secureCookie,
         'trust_proxy': _trustProxy,
         'allowed_origin': _allowedOrigin.text.trim(),
@@ -329,15 +324,6 @@ class _SetupWizardState extends State<SetupWizard> {
                       ? l.setupInvalidMaxBodyBytes
                       : null;
                 },
-                enabled: !_loading,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('setup_browser_binary'),
-                controller: _browserBinaryPath,
-                decoration: InputDecoration(
-                  labelText: l.setupBrowserBinaryPath,
-                ),
                 enabled: !_loading,
               ),
               const SizedBox(height: 12),

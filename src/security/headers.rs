@@ -13,9 +13,11 @@ use axum::middleware::Next;
 /// web bootstrap loader (which uses an inline import() script) and WASM
 /// execution. The Flutter web renderer loads CanvasKit and the Roboto font
 /// from `https://www.gstatic.com` / `https://fonts.gstatic.com`, so those
-/// origins are allow-listed in the relevant directives.
+/// origins are allow-listed in the relevant directives. `frame-src` allows the
+/// browser panel to embed web pages in the Flutter web client.
 pub fn csp_value() -> &'static str {
     "default-src 'self'; \
+     frame-src 'self' http: https:; \
      script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline' https://www.gstatic.com; \
      style-src 'self' 'unsafe-inline'; \
      img-src 'self' data: blob:; \

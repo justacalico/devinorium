@@ -127,6 +127,20 @@ pub fn tools() -> Vec<Value> {
             },"required":["thread_id"]}),
         ),
         tool(
+            "devinorium_browser_open_tab",
+            "Open a tab in the user's browser panel for the current thread. The browser is human-controlled: this returns only tab control state and cannot read page contents, metadata, screenshots, accessibility trees, or DOM state. If panel_open is false, ask the user to open the browser panel.",
+            json!({"type":"object","properties":{
+                "url":{"type":"string","description":"HTTP or HTTPS URL to open. Omit it to open the browser home page."}
+            }}),
+        ),
+        tool(
+            "devinorium_browser_close_tab",
+            "Close a tab in the user's browser panel for the current thread. Use a tab id returned by browser_open_tab; omit tab_id to close the active tab. This returns only the closed tab id.",
+            json!({"type":"object","properties":{
+                "tab_id":{"type":"string"}
+            }}),
+        ),
+        tool(
             "devinorium_usage_summary",
             "Read token, cache, and cost usage totals for the same user, optionally scoped to a project or thread.",
             json!({"type":"object","properties":{
@@ -215,6 +229,29 @@ fn page_schema_required(properties: Value, required: Vec<&str>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browser_tools_are_tab_control_only() {
+        let tools = tools();
+        let names: Vec<&str> = tools
+            .iter()
+            .filter_map(|tool| tool["name"].as_str())
+            .collect();
+        assert!(names.contains(&"devinorium_browser_open_tab"));
+        assert!(names.contains(&"devinorium_browser_close_tab"));
+        assert!(!names.iter().any(|name| {
+            [
+                "snapshot",
+                "screenshot",
+                "evaluate",
+                "click",
+                "type",
+                "scroll",
+            ]
+            .iter()
+            .any(|part| name.contains(part))
+        }));
+    }
 
     #[test]
     fn every_tool_has_schema_and_devinorium_prefix() {

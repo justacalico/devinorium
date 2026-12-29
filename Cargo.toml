@@ -88,7 +88,6 @@ cipher = "0.4"
 ring = "0.17"
 russh = "=0.63.1"
 zip = { version = "8", default-features = false, features = ["deflate"] }
-chromiumoxide = "0.9.1"
 pulldown-cmark = "0.13.0"
 transcribe-cpp = "0.6.0"
 dotenvy = "0.15.7"

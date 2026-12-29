@@ -39,7 +39,6 @@ class ServerConfig {
   final String defaultModel;
   final int maxBodyBytes;
   final String dataDir;
-  final String? browserBinaryPath;
   final bool secureCookie;
   final bool trustProxy;
   final String allowedOrigin;
@@ -52,7 +51,6 @@ class ServerConfig {
     this.defaultModel = 'glm-5-2',
     this.maxBodyBytes = 16777216,
     this.dataDir = '',
-    this.browserBinaryPath,
     this.secureCookie = false,
     this.trustProxy = false,
     this.allowedOrigin = '',
@@ -67,7 +65,6 @@ class ServerConfig {
       defaultModel: j['default_model'] as String? ?? 'glm-5-2',
       maxBodyBytes: (j['max_body_bytes'] as num?)?.toInt() ?? 16777216,
       dataDir: j['data_dir'] as String? ?? '',
-      browserBinaryPath: j['browser_binary_path'] as String?,
       secureCookie: j['secure_cookie'] as bool? ?? false,
       trustProxy: j['trust_proxy'] as bool? ?? false,
       allowedOrigin: j['allowed_origin'] as String? ?? '',

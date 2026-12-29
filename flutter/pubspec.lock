@@ -1138,6 +1138,70 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.3"
+  webview_all:
+    dependency: "direct main"
+    description:
+      name: webview_all
+      sha256: bb4a2b61bf9a347430e37291b33e538f2f669628f71a763eec6a3ef9d736d10b
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_all_android:
+    dependency: transitive
+    description:
+      name: webview_all_android
+      sha256: "3fe6492a3e3d772d0334f5069f4ea4a7d2b51540fef6ff825f246ad4aeef8a46"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_all_linux:
+    dependency: transitive
+    description:
+      name: webview_all_linux
+      sha256: "558f02bf630fd41a5956003a876b0640ffca7133aeaec1d8e8af91a3559432c3"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_all_ohos:
+    dependency: transitive
+    description:
+      name: webview_all_ohos
+      sha256: "7c9eee1210ec8557e5877d5553cf274b4e3c119c065a4dec17ed7d1f49df98dd"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_all_web:
+    dependency: transitive
+    description:
+      name: webview_all_web
+      sha256: b8fef8b159c1eea10e4b4e43c3e95465ad2887e318667cbcfcd2fc6820ede21e
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_all_windows:
+    dependency: transitive
+    description:
+      name: webview_all_windows
+      sha256: "3942959cc2abd6e9383be82fa80f06a79e9461cc941519fccfa882a4fbbbd076"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_all_wkwebview:
+    dependency: transitive
+    description:
+      name: webview_all_wkwebview
+      sha256: "0d680f956c3c22a22b96cd1a19ad7c80b6858e3570bbde5b4757e061738933e5"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_platform_interface:
+    dependency: transitive
+    description:
+      name: webview_platform_interface
+      sha256: "5955a6ca8e5e038c24dd3dd9a5cf655a5d0d7d0435dea8f27fd7b70ffd1ad9c2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
   win32:
     dependency: transitive
     description:

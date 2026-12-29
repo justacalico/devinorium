@@ -96,7 +96,7 @@ async fn make_app(allowed_origin: Option<String>) -> (Router, db::Db) {
             database.clone(),
             reqwest::Client::new(),
         ),
-        browser_feeds: devinorium::browser_feed::Feeds::default(),
+        browser_sessions: devinorium::browser_sessions::BrowserSessions::default(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
@@ -128,6 +128,12 @@ async fn security_headers_present() {
         .to_str()
         .unwrap()
         .contains("default-src 'self'"));
+    assert!(h
+        .get(header::CONTENT_SECURITY_POLICY)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .contains("frame-src 'self' http: https:"));
     assert!(h
         .get("permissions-policy")
         .unwrap()
@@ -477,7 +483,7 @@ async fn body_size_limit_rejects_oversized() {
             database.clone(),
             reqwest::Client::new(),
         ),
-        browser_feeds: devinorium::browser_feed::Feeds::default(),
+        browser_sessions: devinorium::browser_sessions::BrowserSessions::default(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),

@@ -57,30 +57,6 @@ fn default_transport() -> String {
     "stdio".to_string()
 }
 
-/// Tool namespace of the builtin headless-browser server.
-pub const BUILTIN_BROWSER_NAME: &str = "devinorium-browser";
-
-/// Sentinel `command` marking the builtin browser server. It never reaches
-/// an agent verbatim: [`McpServerConfig::resolved_stdio`] substitutes the
-/// path of the currently-running devinorium binary plus the `browser-mcp`
-/// argument at conversion time, so the same config works on the hub and on
-/// satellites regardless of where each binary is installed.
-pub const BUILTIN_BROWSER_COMMAND: &str = "internal://devinorium-browser";
-
-/// The stdio MCP config injected into every run.
-pub fn builtin_browser() -> McpServerConfig {
-    McpServerConfig {
-        name: BUILTIN_BROWSER_NAME.to_string(),
-        enabled: true,
-        transport: "stdio".to_string(),
-        command: BUILTIN_BROWSER_COMMAND.to_string(),
-        args: Vec::new(),
-        env: BTreeMap::new(),
-        url: String::new(),
-        headers: BTreeMap::new(),
-    }
-}
-
 pub const BUILTIN_ORCHESTRATOR_NAME: &str = "devinorium-orchestrator";
 pub const BUILTIN_ORCHESTRATOR_COMMAND: &str = "internal://devinorium-orchestrator";
 pub const ORCHESTRATION_URL_ENV: &str = "DEVINORIUM_ORCHESTRATION_URL";
@@ -156,44 +132,6 @@ pub fn rewrite_orchestration_channel(servers: &mut [McpServerConfig], channel: &
     }
 }
 
-/// Append the builtin browser server to a run's MCP list. A user server
-/// claiming the builtin name is replaced so web access cannot be disabled
-/// through MCP configuration.
-pub fn inject_builtin_browser(servers: &mut Vec<McpServerConfig>) {
-    servers.retain(|s| s.name != BUILTIN_BROWSER_NAME);
-    servers.push(builtin_browser());
-}
-
-/// Point the builtin browser server at a frame feed: the spawned
-/// `devinorium browser-mcp` reads these env vars and opens a bidirectional
-/// socket back to whoever executes the run. No-op when the builtin was
-/// not injected.
-pub fn attach_browser_feed(servers: &mut [McpServerConfig], feed_url: &str, token: &str) {
-    for s in servers.iter_mut() {
-        if s.name == BUILTIN_BROWSER_NAME && s.command.trim() == BUILTIN_BROWSER_COMMAND {
-            s.env.insert(
-                crate::browser_feed::FEED_URL_ENV.to_string(),
-                feed_url.to_string(),
-            );
-            s.env.insert(
-                crate::browser_feed::FEED_TOKEN_ENV.to_string(),
-                token.to_string(),
-            );
-        }
-    }
-}
-
-pub fn attach_browser_binary(servers: &mut [McpServerConfig], binary: &str) {
-    for s in servers.iter_mut() {
-        if s.name == BUILTIN_BROWSER_NAME && s.command.trim() == BUILTIN_BROWSER_COMMAND {
-            s.env.insert(
-                crate::browser::BROWSER_BINARY_INTERNAL_ENV.to_string(),
-                binary.to_string(),
-            );
-        }
-    }
-}
-
 pub fn orchestration_process_env(servers: &[McpServerConfig]) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for server in servers {
@@ -231,15 +169,10 @@ impl McpServerConfig {
     }
 
     /// `(command, args)` for a stdio server with builtins resolved: the
-    /// browser sentinel becomes `<current_exe> browser-mcp` so the spawned
-    /// server is always this host's own binary.
+    /// orchestrator sentinel becomes `<current_exe> orchestrator-mcp` so the
+    /// spawned server is always this host's own binary.
     fn resolved_stdio(&self) -> (String, Vec<String>) {
-        if self.command.trim() == BUILTIN_BROWSER_COMMAND {
-            let exe = std::env::current_exe()
-                .map(|p| p.to_string_lossy().to_string())
-                .unwrap_or_else(|_| "devinorium".to_string());
-            (exe, vec!["browser-mcp".to_string()])
-        } else if self.command.trim() == BUILTIN_ORCHESTRATOR_COMMAND {
+        if self.command.trim() == BUILTIN_ORCHESTRATOR_COMMAND {
             let exe = std::env::current_exe()
                 .map(|p| p.to_string_lossy().to_string())
                 .unwrap_or_else(|_| "devinorium".to_string());
@@ -540,104 +473,6 @@ mod tests {
         assert_eq!(s.args, vec!["-y", "pkg"]);
         assert_eq!(s.env.len(), 1);
         assert_eq!(s.env[0].name, "TOKEN");
-    }
-
-    #[test]
-    fn builtin_browser_resolves_to_current_exe() {
-        // The sentinel command never reaches an agent: every conversion
-        // substitutes this host's own binary + `browser-mcp`, which is what
-        // makes the same config work on hub and satellites.
-        let server = builtin_browser();
-        let exe = std::env::current_exe()
-            .unwrap()
-            .to_string_lossy()
-            .to_string();
-
-        let caps = McpCapabilities::default();
-        let McpServer::Stdio(s) = server.to_acp(&caps).unwrap() else {
-            panic!("expected stdio")
-        };
-        assert_eq!(s.name, BUILTIN_BROWSER_NAME);
-        assert_eq!(s.command, std::path::PathBuf::from(&exe));
-        assert_eq!(s.args, vec!["browser-mcp"]);
-
-        let devin = server.to_devin_entry();
-        assert_eq!(devin["command"], exe);
-        assert_eq!(devin["args"], serde_json::json!(["browser-mcp"]));
-        assert!(devin.get("disabled").is_none());
-
-        let toml::Value::Table(codex) = server.to_codex_entry().unwrap() else {
-            panic!("expected table")
-        };
-        assert_eq!(codex["command"], toml::Value::String(exe.clone()));
-        assert_eq!(
-            codex["args"],
-            toml::Value::Array(vec![toml::Value::String("browser-mcp".into())])
-        );
-        assert_eq!(codex["enabled"], toml::Value::Boolean(true));
-    }
-
-    #[test]
-    fn inject_builtin_browser_is_unconditional_and_wins_name_clashes() {
-        let mut servers = vec![stdio("mine")];
-        inject_builtin_browser(&mut servers);
-        assert_eq!(servers.len(), 2);
-        assert_eq!(servers[1].name, BUILTIN_BROWSER_NAME);
-        assert_eq!(servers[1].command, BUILTIN_BROWSER_COMMAND);
-
-        let mut clash = vec![McpServerConfig {
-            name: BUILTIN_BROWSER_NAME.into(),
-            ..stdio("user-owned")
-        }];
-        inject_builtin_browser(&mut clash);
-        assert_eq!(clash.len(), 1);
-        assert_eq!(clash[0].command, BUILTIN_BROWSER_COMMAND);
-    }
-
-    #[test]
-    fn attach_browser_feed_sets_env_only_on_builtin() {
-        let mut servers = vec![stdio("mine")];
-        attach_browser_feed(&mut servers, "http://127.0.0.1:1/api/browser-feed", "bf_x");
-        assert!(!servers[0]
-            .env
-            .contains_key(crate::browser_feed::FEED_URL_ENV));
-
-        inject_builtin_browser(&mut servers);
-        attach_browser_feed(&mut servers, "http://127.0.0.1:1/api/browser-feed", "bf_x");
-        let builtin = servers
-            .iter()
-            .find(|s| s.name == BUILTIN_BROWSER_NAME)
-            .unwrap();
-        assert_eq!(
-            builtin.env[crate::browser_feed::FEED_URL_ENV],
-            "http://127.0.0.1:1/api/browser-feed"
-        );
-        assert_eq!(builtin.env[crate::browser_feed::FEED_TOKEN_ENV], "bf_x");
-
-        // The env survives the provider conversions the run goes through.
-        let devin = builtin.to_devin_entry();
-        assert_eq!(devin["env"][crate::browser_feed::FEED_TOKEN_ENV], "bf_x");
-        let caps = McpCapabilities::default();
-        let Some(McpServer::Stdio(s)) = builtin.to_acp(&caps) else {
-            panic!("expected stdio")
-        };
-        assert!(s
-            .env
-            .iter()
-            .any(|e| e.name == crate::browser_feed::FEED_TOKEN_ENV && e.value == "bf_x"));
-    }
-
-    #[test]
-    fn attach_browser_binary_uses_internal_env_only() {
-        let mut servers = vec![builtin_browser()];
-        attach_browser_binary(&mut servers, "/opt/chrome");
-        assert_eq!(
-            servers[0].env[crate::browser::BROWSER_BINARY_INTERNAL_ENV],
-            "/opt/chrome"
-        );
-        assert!(!servers[0]
-            .env
-            .contains_key(crate::browser::BROWSER_BINARY_ENV));
     }
 
     #[test]

@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2425,7 +2424,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get browser => '浏览器';
 
   @override
-  String get browserEmpty => '代理使用浏览器时，画面会显示在这里。';
+  String get browserEmpty => '在这里打开任意网站。代理可以打开或关闭标签页，但不能读取页面内容。';
 
   @override
   String get browserHide => '隐藏浏览器';
@@ -2456,6 +2455,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get browserOpenExternal => '在系统浏览器中打开';
+
+  @override
+  String get browserUnavailable => '这台设备上的原生浏览器不可用。';
+
+  @override
+  String get browserConnectionFailed => '无法连接到浏览器同步服务。';
 
   @override
   String get panelLayout => '面板布局';
@@ -2693,9 +2698,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get setupDefaultModel => '默认模型';
 
   @override
-  String get setupBrowserBinaryPath => '浏览器程序路径';
-
-  @override
   String get setupSecureCookie => '使用安全 Cookie';
 
   @override
@@ -2726,7 +2728,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverConfiguration => '服务器配置';
 
   @override
-  String get serverConfigHint => '此服务器的网络和浏览器设置。主机和端口修改会在重启后生效。';
+  String get serverConfigHint => '此服务器的网络设置。主机和端口修改会在重启后生效。';
 
   @override
   String get serverConfigSaved => '服务器设置已保存。';

@@ -1,300 +1,166 @@
-import 'package:flutter/gestures.dart';
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:webview_all/webview_all.dart';
 
 import '../l10n/l10n.dart';
-import 'browser_feed.dart';
-import 'browser_input.dart';
-import 'browser_panel.dart';
+import 'browser_session.dart';
+import 'browser_home.dart';
 
-class InteractiveBrowserViewport extends StatefulWidget {
-  const InteractiveBrowserViewport({
-    super.key,
-    required this.feed,
-    required this.frame,
+class BrowserWebViewEvents {
+  const BrowserWebViewEvents({
+    this.onPageStarted,
+    this.onPageFinished,
+    this.onTitleChange,
+    this.onUrlChange,
   });
 
-  final BrowserFeedClient feed;
-  final BrowserFrame frame;
-
-  @override
-  State<InteractiveBrowserViewport> createState() =>
-      _InteractiveBrowserViewportState();
+  final void Function(String url)? onPageStarted;
+  final void Function(String url)? onPageFinished;
+  final void Function(String title)? onTitleChange;
+  final void Function(String url)? onUrlChange;
 }
 
-class _InteractiveBrowserViewportState
-    extends State<InteractiveBrowserViewport> {
-  final FocusNode _focus = FocusNode();
-  String _pressedButton = 'left';
-  String? _historyButton;
-  int _clickCount = 0;
-  Duration _lastDownAt = Duration.zero;
-  Offset _lastDownPosition = Offset.zero;
-  String _lastDownButton = '';
-  Duration? _lastMoveSent;
-  int? _touchPointer;
-  Offset _touchStart = Offset.zero;
-  bool _touchPanning = false;
+abstract class BrowserWebViewController {
+  Future<void> loadRequest(String url);
+  Future<void> goBack();
+  Future<void> goForward();
+  Future<void> reload();
+  Future<void> stopLoading();
+  Future<bool> canGoBack();
+  Future<bool> canGoForward();
+  Future<String?> currentUrl();
+  Future<void> dispose();
+  Widget build(BuildContext context);
+}
+
+typedef BrowserWebViewFactory =
+    BrowserWebViewController Function(BrowserWebViewEvents events);
+
+class NativeBrowserWebViewController implements BrowserWebViewController {
+  NativeBrowserWebViewController(BrowserWebViewEvents events)
+    : _controller = WebViewController() {
+    unawaited(
+      _controller
+          .setJavaScriptMode(JavaScriptMode.unrestricted)
+          .catchError((Object _) {}),
+    );
+    unawaited(
+      _controller
+          .setPopupPolicy(WebViewPopupWindowPolicy.sameView)
+          .catchError((Object _) {}),
+    );
+    if (!kIsWeb) {
+      unawaited(
+        _controller
+            .setBackgroundColor(const Color(0xffffffff))
+            .catchError((Object _) {}),
+      );
+    }
+    unawaited(
+      _controller
+          .setNavigationDelegate(
+            NavigationDelegate(
+              onPageStarted: events.onPageStarted,
+              onPageFinished: events.onPageFinished,
+              onTitleChange: events.onTitleChange,
+              onUrlChange: (change) =>
+                  events.onUrlChange?.call(change.url ?? ''),
+            ),
+          )
+          .catchError((Object _) {}),
+    );
+  }
+
+  final WebViewController _controller;
 
   @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
+  Future<void> loadRequest(String url) {
+    return _controller.loadRequest(Uri.parse(url)).catchError((Object _) {});
   }
 
-  (double, double) _position(PointerEvent event) {
-    final x = event.localPosition.dx.clamp(0.0, kBrowserViewportWidth);
-    final y = event.localPosition.dy.clamp(0.0, kBrowserViewportHeight);
-    return (x, y);
+  @override
+  Future<void> goBack() => _controller.goBack().catchError((Object _) {});
+
+  @override
+  Future<void> goForward() => _controller.goForward().catchError((Object _) {});
+
+  @override
+  Future<void> reload() => _controller.reload().catchError((Object _) {});
+
+  @override
+  Future<void> stopLoading() =>
+      _controller.stopLoading().catchError((Object _) {});
+
+  @override
+  Future<bool> canGoBack() =>
+      _controller.canGoBack().catchError((Object _) => false);
+
+  @override
+  Future<bool> canGoForward() =>
+      _controller.canGoForward().catchError((Object _) => false);
+
+  @override
+  Future<String?> currentUrl() =>
+      _controller.currentUrl().catchError((Object _) => null);
+
+  @override
+  Future<void> dispose() =>
+      _controller.platform.closeWebViewSession().catchError((Object _) {});
+
+  @override
+  Widget build(BuildContext context) => WebViewWidget(controller: _controller);
+}
+
+class UnsupportedBrowserWebViewController implements BrowserWebViewController {
+  UnsupportedBrowserWebViewController(this.events);
+
+  final BrowserWebViewEvents events;
+  String? _url;
+
+  @override
+  Future<void> loadRequest(String url) async {
+    _url = url;
+    events.onPageStarted?.call(url);
+    events.onPageFinished?.call(url);
   }
 
-  String _button(int buttons) {
-    if ((buttons & kSecondaryMouseButton) != 0) return 'right';
-    if ((buttons & kMiddleMouseButton) != 0) return 'middle';
-    return 'left';
-  }
+  @override
+  Future<void> goBack() async {}
 
-  int _buttonsMask(int buttons) {
-    var mask = 0;
-    if ((buttons & kPrimaryMouseButton) != 0) mask |= 1;
-    if ((buttons & kSecondaryMouseButton) != 0) mask |= 2;
-    if ((buttons & kMiddleMouseButton) != 0) mask |= 4;
-    return mask;
-  }
+  @override
+  Future<void> goForward() async {}
 
-  void _registerClick(String button, PointerEvent event) {
-    final repeated =
-        button == _lastDownButton &&
-        event.timeStamp - _lastDownAt < const Duration(milliseconds: 500) &&
-        (event.position - _lastDownPosition).distance < 8;
-    _clickCount = repeated ? _clickCount + 1 : 1;
-    _lastDownAt = event.timeStamp;
-    _lastDownPosition = event.position;
-    _lastDownButton = button;
-  }
+  @override
+  Future<void> reload() async {}
 
-  void _sendMouse(
-    String kind,
-    double x,
-    double y, {
-    required String button,
-    required int buttons,
-    required int clickCount,
-    double deltaX = 0,
-    double deltaY = 0,
-  }) {
-    final modifiers = browserModifiers();
-    widget.feed.mouse(
-      kind: kind,
-      x: x,
-      y: y,
-      button: button,
-      buttons: buttons,
-      clickCount: clickCount,
-      deltaX: deltaX,
-      deltaY: deltaY,
-      ctrl: modifiers['ctrl']!,
-      shift: modifiers['shift']!,
-      alt: modifiers['alt']!,
-      meta: modifiers['meta']!,
-    );
-  }
+  @override
+  Future<void> stopLoading() async {}
 
-  void _touchTap(PointerEvent event) {
-    final (x, y) = _position(event);
-    _registerClick('left', event);
-    _sendMouse('move', x, y, button: 'none', buttons: 0, clickCount: 0);
-    _sendMouse(
-      'down',
-      x,
-      y,
-      button: 'left',
-      buttons: 1,
-      clickCount: _clickCount,
-    );
-    _sendMouse('up', x, y, button: 'left', buttons: 0, clickCount: _clickCount);
-  }
+  @override
+  Future<bool> canGoBack() async => false;
 
-  bool _touch(PointerEvent event, String kind) {
-    if (event.kind != PointerDeviceKind.touch) return false;
-    if (kind == 'down') {
-      if (_touchPointer != null) return true;
-      _touchPointer = event.pointer;
-      _touchStart = event.position;
-      _touchPanning = false;
-      return true;
-    }
-    if (event.pointer != _touchPointer) return true;
-    if (kind == 'move') {
-      if (!_touchPanning && (event.position - _touchStart).distance >= 8) {
-        _touchPanning = true;
-      }
-      if (_touchPanning) {
-        final (x, y) = _position(event);
-        _sendMouse(
-          'wheel',
-          x,
-          y,
-          button: 'none',
-          buttons: 0,
-          clickCount: 0,
-          deltaX: -event.localDelta.dx,
-          deltaY: -event.localDelta.dy,
-        );
-      }
-      return true;
-    }
-    if (kind == 'cancel') {
-      _touchPointer = null;
-      return true;
-    }
-    if (kind == 'up') {
-      _touchPointer = null;
-      if (!_touchPanning && (event.position - _touchStart).distance < 8) {
-        _touchTap(event);
-      }
-    }
-    return true;
-  }
+  @override
+  Future<bool> canGoForward() async => false;
 
-  void _mouse(
-    String kind,
-    PointerEvent event, {
-    double deltaX = 0,
-    double deltaY = 0,
-  }) {
-    if (_touch(event, kind)) return;
-    if (kind == 'move') {
-      final last = _lastMoveSent;
-      if (last != null &&
-          event.timeStamp - last < const Duration(milliseconds: 32)) {
-        return;
-      }
-      _lastMoveSent = event.timeStamp;
-    }
-    final (x, y) = _position(event);
-    if (kind == 'cancel') {
-      _sendMouse(
-        'up',
-        x,
-        y,
-        button: _pressedButton,
-        buttons: 0,
-        clickCount: _clickCount,
-      );
-      return;
-    }
-    if (kind == 'down') {
-      _pressedButton = _button(event.buttons);
-      _registerClick(_pressedButton, event);
-    }
-    _sendMouse(
-      kind,
-      x,
-      y,
-      button: kind == 'move' || kind == 'wheel' ? 'none' : _pressedButton,
-      buttons: _buttonsMask(event.buttons),
-      clickCount: kind == 'down' || kind == 'up' ? _clickCount : 0,
-      deltaX: deltaX,
-      deltaY: deltaY,
-    );
-  }
+  @override
+  Future<String?> currentUrl() async => _url;
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    final key = browserKeyName(event.logicalKey);
-    if (key == null) return KeyEventResult.ignored;
-    final kind = switch (event) {
-      KeyDownEvent() => 'down',
-      KeyRepeatEvent() => 'repeat',
-      KeyUpEvent() => 'up',
-      _ => null,
-    };
-    if (kind == null) return KeyEventResult.ignored;
-    final modifiers = browserModifiers();
-    final character = event.character;
-    widget.feed.key(
-      kind: kind,
-      key: key,
-      text: kind == 'up' || character == null || character.length != 1
-          ? ''
-          : character,
-      ctrl: modifiers['ctrl']!,
-      shift: modifiers['shift']!,
-      alt: modifiers['alt']!,
-      meta: modifiers['meta']!,
-    );
-    return KeyEventResult.handled;
-  }
+  @override
+  Future<void> dispose() async {}
 
   @override
   Widget build(BuildContext context) {
-    final frame = widget.frame.frame;
-    if (frame == null) {
-      return BrowserEmpty(text: l10n(context).browserEmpty);
-    }
-    return ColoredBox(
-      color: Colors.black,
-      child: Center(
-        child: FittedBox(
-          fit: BoxFit.contain,
-          child: Focus(
-            focusNode: _focus,
-            onKeyEvent: _onKey,
-            child: Listener(
-              onPointerDown: (event) {
-                _focus.requestFocus();
-                if ((event.buttons & kBackMouseButton) != 0) {
-                  _historyButton = 'back';
-                  return;
-                }
-                if ((event.buttons & kForwardMouseButton) != 0) {
-                  _historyButton = 'forward';
-                  return;
-                }
-                _mouse('down', event);
-              },
-              onPointerUp: (event) {
-                switch (_historyButton) {
-                  case 'back':
-                    _historyButton = null;
-                    widget.feed.back();
-                    return;
-                  case 'forward':
-                    _historyButton = null;
-                    widget.feed.forward();
-                    return;
-                }
-                _mouse('up', event);
-              },
-              onPointerMove: (event) => _mouse('move', event),
-              onPointerCancel: (event) => _mouse('cancel', event),
-              onPointerHover: (event) => _mouse('move', event),
-              onPointerSignal: (event) {
-                if (event is PointerScrollEvent) {
-                  _mouse(
-                    'wheel',
-                    event,
-                    deltaX: event.scrollDelta.dx,
-                    deltaY: event.scrollDelta.dy,
-                  );
-                }
-              },
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: SizedBox(
-                  width: kBrowserViewportWidth,
-                  height: kBrowserViewportHeight,
-                  child: Image.memory(
-                    frame,
-                    key: const ValueKey('browserFrame'),
-                    gaplessPlayback: true,
-                    fit: BoxFit.fill,
-                    errorBuilder: (context, error, stackTrace) =>
-                        BrowserEmpty(text: l10n(context).browserEmpty),
-                  ),
-                ),
-              ),
-            ),
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          l10n(context).browserUnavailable,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -302,34 +168,61 @@ class _InteractiveBrowserViewportState
   }
 }
 
-class BrowserEmpty extends StatelessWidget {
-  const BrowserEmpty({super.key, required this.text});
+BrowserWebViewController defaultBrowserWebViewFactory(
+  BrowserWebViewEvents events,
+) {
+  try {
+    return NativeBrowserWebViewController(events);
+  } catch (_) {
+    return UnsupportedBrowserWebViewController(events);
+  }
+}
 
-  final String text;
+class BrowserWebViewEntry {
+  BrowserWebViewEntry({required this.tabId, required this.controller});
+
+  final String tabId;
+  final BrowserWebViewController controller;
+  String requestedUrl = '';
+  String currentUrl = '';
+}
+
+class BrowserWebViewArea extends StatelessWidget {
+  const BrowserWebViewArea({
+    super.key,
+    required this.browser,
+    required this.entries,
+    required this.onOpenUrl,
+  });
+
+  final BrowserSessionState browser;
+  final Map<String, BrowserWebViewEntry> entries;
+  final ValueChanged<String> onOpenUrl;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      color: theme.colorScheme.surfaceContainerLowest,
-      alignment: Alignment.center,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.web_asset_off_outlined,
-            size: 28,
-            color: theme.colorScheme.onSurfaceVariant,
+    final active = browser.activeTab;
+    if (active == null || active.url.isEmpty) {
+      return BrowserHome(onOpenUrl: onOpenUrl);
+    }
+    final visibleEntries = <BrowserWebViewEntry>[];
+    for (final tab in browser.tabs) {
+      final entry = entries[tab.id];
+      if (entry != null) visibleEntries.add(entry);
+    }
+    final activeIndex = visibleEntries.indexWhere(
+      (entry) => entry.tabId == active.id,
+    );
+    if (activeIndex < 0) return const SizedBox.expand();
+    return IndexedStack(
+      index: activeIndex,
+      children: [
+        for (final entry in visibleEntries)
+          KeyedSubtree(
+            key: ValueKey('browserTabView:${entry.tabId}'),
+            child: entry.controller.build(context),
           ),
-          const SizedBox(height: 8),
-          Text(
-            text,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }

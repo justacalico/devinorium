@@ -27,12 +27,14 @@ PanelSlot defaultSlot(DockWorkspace workspace, DockPanel panel) {
     _ => editor ? DockPanel.editor : DockPanel.chat,
   };
   final edge = switch (panel) {
-    DockPanel.terminal || DockPanel.browser => DockEdge.bottom,
+    DockPanel.terminal => DockEdge.bottom,
+    DockPanel.browser => DockEdge.right,
     DockPanel.threads => DockEdge.left,
     _ => DockEdge.right,
   };
   final share = switch (panel) {
-    DockPanel.terminal || DockPanel.browser => 0.34,
+    DockPanel.terminal => 0.34,
+    DockPanel.browser => 0.42,
     DockPanel.threads => 0.28,
     _ => 0.32,
   };

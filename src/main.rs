@@ -9,14 +9,6 @@ use devinorium::{auth, config, db, git, lock, providers, tailscale::Tailscale, A
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // `devinorium browser-mcp` is the agent-facing browser MCP server: a
-    // stdio subprocess agents spawn through their MCP config. It must run
-    // before any configuration loading so nothing leaks onto stdout, which
-    // carries the protocol.
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("browser-mcp")) {
-        devinorium::browser::run_stdio().await?;
-        return Ok(());
-    }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("orchestrator-mcp")) {
         devinorium::orchestrator_mcp::run_stdio().await?;
         return Ok(());
@@ -56,10 +48,6 @@ async fn main() -> Result<()> {
 
     let bind = cfg.bind_addr();
     let database = db::Db::connect(&cfg.db_url).await?;
-    if let Err(e) = config::import_legacy_browser_binary(&database, &cfg).await {
-        tracing::warn!("failed to import legacy browser binary setting: {e}");
-    }
-
     // A crash or power loss strands in-flight runs: their last persisted
     // message stays the user's prompt, which the UI reads as "working"
     // forever. No runner is alive at this point, so mark those threads as
@@ -251,7 +239,7 @@ async fn main() -> Result<()> {
         rate_limiter: devinorium::security::RateLimiter::new(500, 2.0),
         http_client: devinorium::federation::http_client(),
         remote_terminals: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
-        browser_feeds: devinorium::browser_feed::Feeds::default(),
+        browser_sessions: devinorium::browser_sessions::BrowserSessions::default(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),

@@ -36,7 +36,8 @@ List<GoldenScenario> buildGoldenPanelScenarios() {
       build: (api, locale) =>
           goldenBaseState(api, locale, detail: goldenThreadDetail()),
       arrange: (state, tester) {
-        state.browserPanelStore.feedFactory = goldenBrowserFeed;
+        state.browserPanelStore.sessionFactory = goldenBrowserSession;
+        state.browserPanelStore.webViewFactory = goldenBrowserWebView;
         state.browserPanelStore.setOpen(true);
       },
     ),
@@ -45,7 +46,8 @@ List<GoldenScenario> buildGoldenPanelScenarios() {
       build: (api, locale) =>
           goldenBaseState(api, locale, detail: goldenThreadDetail()),
       arrange: (state, tester) {
-        state.browserPanelStore.feedFactory = goldenIdleBrowserFeed;
+        state.browserPanelStore.sessionFactory = goldenEmptyBrowserSession;
+        state.browserPanelStore.webViewFactory = goldenBrowserWebView;
         state.browserPanelStore.setOpen(true);
       },
     ),

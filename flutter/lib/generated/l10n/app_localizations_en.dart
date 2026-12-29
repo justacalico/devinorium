@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2556,7 +2555,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get browserEmpty =>
-      'The agent\'s browser shows up here while it browses.';
+      'Open any website here. Agents can open or close tabs, but they cannot read what is on the page.';
 
   @override
   String get browserHide => 'Hide browser';
@@ -2587,6 +2586,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get browserOpenExternal => 'Open in system browser';
+
+  @override
+  String get browserUnavailable =>
+      'The native browser is not available on this device.';
+
+  @override
+  String get browserConnectionFailed =>
+      'Could not connect to browser synchronization.';
 
   @override
   String get panelLayout => 'Panel layout';
@@ -2838,9 +2845,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setupDefaultModel => 'Default model';
 
   @override
-  String get setupBrowserBinaryPath => 'Browser binary path';
-
-  @override
   String get setupSecureCookie => 'Use secure cookies';
 
   @override
@@ -2873,7 +2877,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serverConfigHint =>
-      'Network and browser settings for this server. Host and port changes apply after restart.';
+      'Network settings for this server. Host and port changes apply after restart.';
 
   @override
   String get serverConfigSaved => 'Server settings saved.';

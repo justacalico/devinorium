@@ -4466,16 +4466,16 @@ abstract class AppLocalizations {
   /// **'Will be created under ~/.devinorium/projects/{name} on {node}'**
   String createProjectDestinationNode(Object name, Object node);
 
-  /// Title of the agent browser panel
+  /// Title of the browser panel
   ///
   /// In en, this message translates to:
   /// **'Browser'**
   String get browser;
 
-  /// Empty state in the browser panel when no browser session is live
+  /// Home page copy in the human browser panel
   ///
   /// In en, this message translates to:
-  /// **'The agent\'s browser shows up here while it browses.'**
+  /// **'Open any website here. Agents can open or close tabs, but they cannot read what is on the page.'**
   String get browserEmpty;
 
   /// Tooltip for hiding the browser panel
@@ -4537,6 +4537,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open in system browser'**
   String get browserOpenExternal;
+
+  /// No description provided for @browserUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The native browser is not available on this device.'**
+  String get browserUnavailable;
+
+  /// No description provided for @browserConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to browser synchronization.'**
+  String get browserConnectionFailed;
 
   /// Title for the movable panel layout controls
   ///
@@ -5000,12 +5012,6 @@ abstract class AppLocalizations {
   /// **'Default model'**
   String get setupDefaultModel;
 
-  /// No description provided for @setupBrowserBinaryPath.
-  ///
-  /// In en, this message translates to:
-  /// **'Browser binary path'**
-  String get setupBrowserBinaryPath;
-
   /// No description provided for @setupSecureCookie.
   ///
   /// In en, this message translates to:
@@ -5069,7 +5075,7 @@ abstract class AppLocalizations {
   /// No description provided for @serverConfigHint.
   ///
   /// In en, this message translates to:
-  /// **'Network and browser settings for this server. Host and port changes apply after restart.'**
+  /// **'Network settings for this server. Host and port changes apply after restart.'**
   String get serverConfigHint;
 
   /// No description provided for @serverConfigSaved.

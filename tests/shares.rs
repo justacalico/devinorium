@@ -140,7 +140,7 @@ async fn make_app() -> (Router, db::Db) {
             database.clone(),
             reqwest::Client::new(),
         ),
-        browser_feeds: devinorium::browser_feed::Feeds::default(),
+        browser_sessions: devinorium::browser_sessions::BrowserSessions::default(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),

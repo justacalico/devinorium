@@ -7,9 +7,10 @@ use crate::thread_runner::RunStatus;
 use crate::AppState;
 
 use super::types::{
-    CapabilitiesArgs, DelegateTaskArgs, ProjectGetArgs, ProjectListArgs, TaskArgs, TaskListArgs,
-    ThreadCreateBatchArgs, ThreadLaunchArgs, ThreadListArgs, ThreadReadArgs, ThreadSearchArgs,
-    ThreadSendArgs, ThreadStopArgs, ThreadWaitArgs, UsageSummaryArgs, UsageThreadArgs,
+    BrowserCloseTabArgs, BrowserOpenTabArgs, CapabilitiesArgs, DelegateTaskArgs, ProjectGetArgs,
+    ProjectListArgs, TaskArgs, TaskListArgs, ThreadCreateBatchArgs, ThreadLaunchArgs,
+    ThreadListArgs, ThreadReadArgs, ThreadSearchArgs, ThreadSendArgs, ThreadStopArgs,
+    ThreadWaitArgs, UsageSummaryArgs, UsageThreadArgs,
 };
 
 #[derive(Debug, Clone)]
@@ -163,6 +164,14 @@ pub async fn invoke(
         "devinorium_task_cancel" => {
             let args: TaskArgs = super::types::parse_args(arguments)?;
             super::write_service::task_cancel(&ctx, args).await
+        }
+        "devinorium_browser_open_tab" => {
+            let args: BrowserOpenTabArgs = super::types::parse_args(arguments)?;
+            super::browser::open_tab(&ctx, args)
+        }
+        "devinorium_browser_close_tab" => {
+            let args: BrowserCloseTabArgs = super::types::parse_args(arguments)?;
+            super::browser::close_tab(&ctx, args)
         }
         _ => Err(OrchestrationError::bad_request(format!(
             "unknown orchestration tool: {tool}"

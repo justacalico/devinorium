@@ -167,7 +167,6 @@ impl RemoteProvider {
             prompt: prompt.to_string(),
             provider: self.wire_provider(),
             options: wire_options,
-            browser_feed_token: options.browser_feed_token.clone(),
         };
 
         let resp = self
