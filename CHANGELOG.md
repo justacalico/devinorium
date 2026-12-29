@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.147.0 - 2026-12-29
+#### Features
+- 将浏览器面板改为原生网页浏览器 - (034098a) - HttpAnimations, *Devin*
+
+- - -
+
 ## v0.146.0 - 2026-12-29
 #### Features
 - 收藏模型保存到服务器 - (ecef6c1) - HttpAnimations
