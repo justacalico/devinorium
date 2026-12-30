@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.149.0 - 2026-12-30
+#### Features
+- 让子线程默认继承 provider 和模型 - (911e4b7) - HttpAnimations
+
+- - -
+
 ## v0.148.2 - 2026-12-29
 #### Bug Fixes
 - 修复新版 MSVC 下的 Windows 桌面构建 - (52e4f53) - HttpAnimations
