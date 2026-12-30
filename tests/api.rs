@@ -8214,6 +8214,10 @@ async fn provider_list_reports_ready_for_default_command() {
 async fn provider_list_probes_instances_in_parallel() {
     let (app, db) = make_app().await;
     let cookie = login(&app).await;
+    sqlx::query("UPDATE provider_instances SET command_path = 'true'")
+        .execute(db.pool())
+        .await
+        .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let starts = dir.path().join("starts");
     let gate = dir.path().join("gate");
@@ -8247,11 +8251,6 @@ async fn provider_list_probes_instances_in_parallel() {
         .await
         .unwrap();
     }
-
-    sqlx::query("UPDATE provider_instances SET command_path = 'true' WHERE id = 'devin-cli'")
-        .execute(db.pool())
-        .await
-        .unwrap();
 
     let request_app = app.clone();
     let request_cookie = cookie.clone();

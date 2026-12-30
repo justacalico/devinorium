@@ -96,11 +96,16 @@ pub async fn thread_launch(
         env_mode: None,
         node_id: None,
     };
+    let defaults = routes::ThreadDefaults {
+        provider_id: ctx.parent_thread.provider_id.clone(),
+        model: ctx.parent_thread.model.clone(),
+    };
     let thread = match routes::create_thread_for_user_with_id(
         &ctx.state,
         &ctx.user,
         create,
         deterministic_id,
+        &defaults,
     )
     .await
     {
