@@ -6,7 +6,7 @@ pub fn tools() -> Vec<Value> {
     vec![
         tool(
             "devinorium_capabilities",
-            "Discover configured provider instances, models, runtime capabilities, and the permission ceilings of this orchestration grant. Call this before choosing a provider or model for new work.",
+            "Discover configured provider instances, models, runtime capabilities, and the permission ceilings of this orchestration grant. Call this only when intentionally choosing a provider or model different from the current thread.",
             json!({"type":"object","properties":{
                 "provider_id":{"type":"string"},
                 "include_disabled":{"type":"boolean","default":false}
@@ -57,7 +57,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "devinorium_thread_launch",
-            "Create a thread and start work on it. project_id defaults to the current thread's project. Provider, permission mode, and interaction mode cannot exceed the current run's ceilings. Set wait to true for a bounded synchronous wait.",
+            "Create a thread and start work on it. project_id defaults to the current thread's project. Omitted provider and model settings inherit the current thread; set them only when intentionally choosing different ones. Provider, permission mode, and interaction mode cannot exceed the current run's ceilings. Set wait to true for a bounded synchronous wait.",
             json!({"type":"object","properties":{
                 "project_id":{"type":"integer"},
                 "prompt":{"type":"string"},
@@ -76,7 +76,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "devinorium_thread_create_batch",
-            "Create up to four independent threads in one call. Each item uses the same fields as devinorium_thread_launch. Results are per item; retries with the batch idempotency key replay completed launches instead of duplicating them.",
+            "Create up to four independent threads in one call. Each item uses the same fields as devinorium_thread_launch, including inheriting the current provider and model when they are omitted. Results are per item; retries with the batch idempotency key replay completed launches instead of duplicating them.",
             json!({"type":"object","properties":{
                 "threads":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"object","properties":{
                     "project_id":{"type":"integer"},
@@ -159,7 +159,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "devinorium_delegate_task",
-            "Delegate a bounded objective to a child thread. Async mode returns a task handle immediately; wait mode performs one bounded wait. The child inherits the current permission ceiling.",
+            "Delegate a bounded objective to a child thread. Async mode returns a task handle immediately; wait mode performs one bounded wait. The child inherits the current provider, model, and permission ceiling unless provider_id or model is explicitly set.",
             json!({"type":"object","properties":{
                 "objective":{"type":"string"},
                 "role":{"type":"string","description":"Optional role or specialization for the child agent"},

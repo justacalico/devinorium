@@ -116,12 +116,22 @@ async fn validate_thread_machine(
     Ok(selection.to_string())
 }
 
+#[derive(Debug, Clone)]
+pub(crate) struct ThreadDefaults {
+    pub provider_id: String,
+    pub model: String,
+}
+
 pub(crate) async fn create_thread_for_user(
     state: &AppState,
     user: &crate::db::UserRow,
     req: CreateThread,
 ) -> Result<crate::db::ThreadRow, Box<Response>> {
-    create_thread_for_user_with_id(state, user, req, None).await
+    let defaults = ThreadDefaults {
+        provider_id: user.provider_id.clone(),
+        model: state.config.default_model.clone(),
+    };
+    create_thread_for_user_with_id(state, user, req, None, &defaults).await
 }
 
 pub(crate) async fn create_thread_for_user_with_id(
@@ -129,6 +139,7 @@ pub(crate) async fn create_thread_for_user_with_id(
     user: &crate::db::UserRow,
     req: CreateThread,
     thread_id: Option<String>,
+    defaults: &ThreadDefaults,
 ) -> Result<crate::db::ThreadRow, Box<Response>> {
     let project = match state.db.get_project(req.project_id, user.id).await {
         Ok(Some(p)) => p,
@@ -166,13 +177,13 @@ pub(crate) async fn create_thread_for_user_with_id(
             }
         }
     }
-    // The thread's provider defaults to the user's configured provider.
+    // The thread's provider falls back to the caller-supplied default.
     let provider_id = req
         .provider
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or(&user.provider_id);
+        .unwrap_or(defaults.provider_id.as_str());
     match crate::providers::instances::enabled_instance_exists(&state.db, provider_id).await {
         Ok(true) => {}
         Ok(false) => {
@@ -200,9 +211,7 @@ pub(crate) async fn create_thread_for_user_with_id(
                 .into_response(),
         ));
     }
-    // The configured default model belongs to the user's default provider;
-    // threads on another provider leave it empty so the provider picks from
-    // its own catalog when the first message is sent.
+    // Models are provider-specific, so a fallback only applies to its own provider.
     let model = req
         .model
         .as_deref()
@@ -210,7 +219,9 @@ pub(crate) async fn create_thread_for_user_with_id(
         .filter(|s| !s.is_empty())
         .map(String::from)
         .unwrap_or_else(|| {
-            if provider_id == user.provider_id {
+            if provider_id == defaults.provider_id {
+                defaults.model.clone()
+            } else if provider_id == user.provider_id {
                 state.config.default_model.clone()
             } else {
                 String::new()

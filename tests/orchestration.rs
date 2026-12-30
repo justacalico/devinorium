@@ -478,6 +478,146 @@ async fn owner_only_control_plane_mutations_are_not_exposed() {
     }
 }
 
+async fn add_missing_command_provider(database: &db::Db, id: &str) {
+    sqlx::query(
+        "INSERT INTO provider_instances
+         (id, driver, display_name, enabled, command_path, command_args, environment, config, icon, accent_color, sort_order, builtin)
+         VALUES (?, 'acp', ?, 1, 'missing-orchestration-test-provider', '[]', '[]', '{\"customModels\":[]}', '', '', 98, 0)",
+    )
+    .bind(id)
+    .bind(id)
+    .execute(database.pool())
+    .await
+    .unwrap();
+}
+
+async fn use_parent_provider(database: &db::Db, thread_id: &str, provider: &str, model: &str) {
+    sqlx::query("UPDATE threads SET provider_id = ?, model = ? WHERE id = ?")
+        .bind(provider)
+        .bind(model)
+        .bind(thread_id)
+        .execute(database.pool())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn launch_inherits_parent_provider_and_model_by_default() {
+    let (state, database) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let (_, _, parent, token) = seed_parent(&state, "smart", "code").await;
+    add_missing_command_provider(&database, "parent-agent").await;
+    use_parent_provider(&database, &parent.id, "parent-agent", "parent-model").await;
+
+    let (status, launched) = orchestrate(
+        &app,
+        &token,
+        "devinorium_thread_launch",
+        serde_json::json!({"prompt": "inherit settings"}),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{launched}");
+    assert_eq!(launched["thread"]["provider_id"], "parent-agent");
+    assert_eq!(launched["thread"]["model"], "parent-model");
+}
+
+#[tokio::test]
+async fn launch_inherits_an_empty_parent_model_exactly() {
+    let (state, database) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let (owner, _, parent, token) = seed_parent(&state, "smart", "code").await;
+    add_missing_command_provider(&database, "parent-agent").await;
+    sqlx::query("UPDATE users SET provider_id = 'parent-agent' WHERE id = ?")
+        .bind(owner.id)
+        .execute(database.pool())
+        .await
+        .unwrap();
+    use_parent_provider(&database, &parent.id, "parent-agent", "").await;
+
+    let (status, launched) = orchestrate(
+        &app,
+        &token,
+        "devinorium_thread_launch",
+        serde_json::json!({"prompt": "inherit empty model"}),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{launched}");
+    assert_eq!(launched["thread"]["provider_id"], "parent-agent");
+    assert_eq!(launched["thread"]["model"], "");
+}
+
+#[tokio::test]
+async fn launch_explicit_model_keeps_the_parent_provider() {
+    let (state, database) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let (_, _, parent, token) = seed_parent(&state, "smart", "code").await;
+    add_missing_command_provider(&database, "parent-agent").await;
+    use_parent_provider(&database, &parent.id, "parent-agent", "parent-model").await;
+
+    let (status, launched) = orchestrate(
+        &app,
+        &token,
+        "devinorium_thread_launch",
+        serde_json::json!({"prompt": "chosen model", "model": "chosen-model"}),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{launched}");
+    assert_eq!(launched["thread"]["provider_id"], "parent-agent");
+    assert_eq!(launched["thread"]["model"], "chosen-model");
+}
+
+#[tokio::test]
+async fn launch_explicit_provider_does_not_carry_the_parent_model() {
+    let (state, database) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let (_, _, parent, token) = seed_parent(&state, "smart", "code").await;
+    add_missing_command_provider(&database, "parent-agent").await;
+    add_missing_command_provider(&database, "other-agent").await;
+    use_parent_provider(&database, &parent.id, "parent-agent", "parent-model").await;
+
+    let (status, launched) = orchestrate(
+        &app,
+        &token,
+        "devinorium_thread_launch",
+        serde_json::json!({"prompt": "chosen provider", "provider_id": "other-agent"}),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{launched}");
+    assert_eq!(launched["thread"]["provider_id"], "other-agent");
+    assert_eq!(launched["thread"]["model"], "");
+}
+
+#[tokio::test]
+async fn delegated_task_inherits_parent_provider_and_model_by_default() {
+    let (state, database) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let (_, _, parent, token) = seed_parent(&state, "smart", "code").await;
+    add_missing_command_provider(&database, "parent-agent").await;
+    use_parent_provider(&database, &parent.id, "parent-agent", "parent-model").await;
+
+    let (status, delegated) = orchestrate(
+        &app,
+        &token,
+        "devinorium_delegate_task",
+        serde_json::json!({"objective": "inherit settings"}),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{delegated}");
+    let thread_id = delegated["task"]["thread_id"].as_str().unwrap();
+    let thread = database
+        .get_thread(thread_id, parent.user_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(thread.provider_id, "parent-agent");
+    assert_eq!(thread.model, "parent-model");
+}
+
 #[tokio::test]
 async fn mode_ceilings_deny_widening() {
     let (state, _) = app_state(0).await;
