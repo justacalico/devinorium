@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.152.1 - 2026-12-31
+#### Bug Fixes
+- 克隆根目录默认设为主目录 - (39e9633) - HttpAnimations
+- preserve Codex thread context on resume failure - (b72758b) - HttpAnimations
+
+- - -
+
 ## v0.152.0 - 2026-12-31
 #### Features
 - 添加桌面控制能力 - (3e0d7ab) - HttpAnimations
