@@ -2932,6 +2932,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get computerUseTitle => 'Computer use';
+
+  @override
+  String get computerUseHint =>
+      'Let agents see and control the desktop on the machine running each thread. Only one thread can control a machine at a time.';
+
+  @override
+  String get computerUseEnabled => 'Allow agents to control desktops';
+
+  @override
   String get machineSharingTitle => 'This computer';
 
   @override

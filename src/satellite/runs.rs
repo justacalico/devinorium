@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::task::{Context, Poll};
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{header, StatusCode};
 use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
@@ -43,7 +43,11 @@ pub fn router() -> Router<Arc<SatelliteState>> {
 
 const MAX_RUN_ID_LEN: usize = 64;
 
-async fn run(State(state): State<Arc<SatelliteState>>, Json(req): Json<RunRequest>) -> Response {
+async fn run(
+    State(state): State<Arc<SatelliteState>>,
+    headers: axum::http::HeaderMap,
+    Json(req): Json<RunRequest>,
+) -> Response {
     let run_id = req.run_id.trim().to_string();
     if run_id.is_empty()
         || run_id.len() > MAX_RUN_ID_LEN
@@ -54,6 +58,16 @@ async fn run(State(state): State<Arc<SatelliteState>>, Json(req): Json<RunReques
         return bad_request("invalid run_id");
     }
 
+    let hub_token_hash = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().strip_prefix("Bearer "))
+        .map(crate::node::hash_node_token)
+        .unwrap_or_default();
+    let orchestration_token_hash =
+        crate::mcp::attached_orchestration_token(&req.options.mcp_servers)
+            .map(crate::node::hash_node_token)
+            .unwrap_or_default();
     let provider = match crate::providers::build_launch_provider(req.provider.launch()) {
         Ok(p) => p,
         Err(e) => return bad_request(format!("unknown provider driver: {e}")),
@@ -78,6 +92,10 @@ async fn run(State(state): State<Arc<SatelliteState>>, Json(req): Json<RunReques
             NodeRun {
                 cancel: cancel.clone(),
                 events: tx.clone(),
+                hub_token_hash,
+                orchestration_token_hash,
+                computer_use_enabled: req.options.computer_use_enabled && req.options.owner_plugins,
+                computer_use_allowed: req.options.owner_plugins,
             },
         );
     }
@@ -474,6 +492,9 @@ impl Drop for RunGuard {
         let run_id = self.run_id.clone();
         let pending_ids = self.pending_ids.clone();
         self.task.abort();
+        state
+            .computer
+            .release_owner(&format!("run:{}", self.run_id));
         tokio::spawn(async move {
             if let Some(run) = state.runs.lock().await.remove(&run_id) {
                 run.cancel.store(true, Ordering::SeqCst);

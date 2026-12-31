@@ -2320,6 +2320,12 @@
       }
     }
   },
+  "computerUseTitle": "Computer use",
+  "@computerUseTitle": {},
+  "computerUseHint": "Let agents see and control the desktop on the machine running each thread. Only one thread can control a machine at a time.",
+  "@computerUseHint": {},
+  "computerUseEnabled": "Allow agents to control desktops",
+  "@computerUseEnabled": {},
   "machineSharingTitle": "This computer",
   "@machineSharingTitle": {},
   "machineSharingHint": "Let another Devinorium server use this computer to run agents. After pairing, the server does not need direct network access to this computer.",

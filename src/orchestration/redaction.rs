@@ -54,7 +54,14 @@ impl RedactionSet {
         match value {
             Value::String(text) => *text = self.redact_text(text),
             Value::Array(items) => items.iter_mut().for_each(|item| self.redact_value(item)),
-            Value::Object(map) => map.values_mut().for_each(|item| self.redact_value(item)),
+            Value::Object(map) => {
+                let image_data = map.get("type").and_then(Value::as_str) == Some("image");
+                for (key, item) in map.iter_mut() {
+                    if !(image_data && key == "data") {
+                        self.redact_value(item);
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -140,6 +147,24 @@ mod tests {
             replace_secret("abc abc123 xabc abc", "abc"),
             "[redacted] abc123 xabc [redacted]"
         );
+    }
+
+    #[test]
+    fn image_data_is_not_corrupted_by_secret_replacement() {
+        let redaction = RedactionSet {
+            secrets: vec!["abc12345".into()],
+        };
+        let mut value = serde_json::json!({
+            "type": "image",
+            "data": "abc12345moreimagedata",
+            "mimeType": "image/jpeg",
+        });
+        redaction.redact_value(&mut value);
+        assert_eq!(value["data"], "abc12345moreimagedata");
+
+        let mut text = serde_json::json!({"type": "text", "text": "abc12345"});
+        redaction.redact_value(&mut text);
+        assert_eq!(text["text"], "[redacted]");
     }
 
     #[test]

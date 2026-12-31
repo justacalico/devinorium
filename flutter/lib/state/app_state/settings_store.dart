@@ -2,6 +2,67 @@ part of 'package:devinorium_frontend/state/app_state.dart';
 
 mixin SettingsStore on AppStateBase {
   @override
+  bool? _computerUseEnabled;
+  @override
+  bool _computerUseBusy = false;
+
+  @override
+  bool? get computerUseEnabled => _computerUseEnabled;
+  @override
+  bool get computerUseBusy => _computerUseBusy;
+
+  @override
+  Future<void> refreshComputerUse() async {
+    if (_user?.isOwner != true) {
+      if (_computerUseEnabled != null || _computerUseBusy) {
+        _computerUseEnabled = null;
+        _computerUseBusy = false;
+        notifyListeners();
+      }
+      return;
+    }
+    final gen = _serverSeq;
+    try {
+      final enabled = await api.computerUse();
+      if (gen != _serverSeq) return;
+      _computerUseEnabled = enabled;
+      notifyListeners();
+    } on FormatException {
+      if (gen != _serverSeq) return;
+      _computerUseEnabled = null;
+      notifyListeners();
+    } on ApiException catch (e) {
+      if (e.statusCode == 401) _checkAuthFailure(e);
+      if (gen != _serverSeq) return;
+      if (e.statusCode == 404) {
+        _computerUseEnabled = null;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Future<String?> setComputerUseEnabled(bool enabled) async {
+    if (_computerUseBusy) return 'Computer use is busy';
+    final gen = _serverSeq;
+    _computerUseBusy = true;
+    notifyListeners();
+    try {
+      final value = await api.setComputerUse(enabled);
+      if (gen != _serverSeq) return null;
+      _computerUseEnabled = value;
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (e) {
+      return '$e';
+    } finally {
+      _computerUseBusy = false;
+      notifyListeners();
+    }
+  }
+
+  @override
   Locale _locale = const Locale('en');
   @override
   String _language = 'system';

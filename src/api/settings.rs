@@ -30,8 +30,75 @@ pub fn router() -> Router<AppState> {
         .route("/api/settings/worktree-cleanup", put(set_worktree_cleanup))
         .route("/api/settings/project-root", get(get_project_root))
         .route("/api/settings/project-root", put(set_project_root))
+        .route("/api/settings/computer-use", get(get_computer_use))
+        .route("/api/settings/computer-use", put(set_computer_use))
         .route("/api/settings/mcp-servers", get(get_mcp_servers))
         .route("/api/settings/mcp-servers", put(set_mcp_servers))
+}
+
+#[derive(Debug, Serialize)]
+struct ComputerUseResponse {
+    enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct SetComputerUseRequest {
+    enabled: bool,
+}
+
+async fn get_computer_use(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Response {
+    if !user.is_owner {
+        return crate::api::forbidden();
+    }
+    match state.db.get_computer_use_enabled().await {
+        Ok(enabled) => Json(ComputerUseResponse { enabled }).into_response(),
+        Err(e) => map_err_internal(e).into_response(),
+    }
+}
+
+async fn set_computer_use(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(req): Json<SetComputerUseRequest>,
+) -> Response {
+    if !user.is_owner {
+        return crate::api::forbidden();
+    }
+    if let Err(e) = state.db.set_computer_use_enabled(req.enabled).await {
+        return map_err_internal(e).into_response();
+    }
+    propagate_computer_use(&state, req.enabled);
+    Json(ComputerUseResponse {
+        enabled: req.enabled,
+    })
+    .into_response()
+}
+
+fn propagate_computer_use(state: &AppState, enabled: bool) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        let nodes = match state.db.list_federation_nodes().await {
+            Ok(nodes) => nodes,
+            Err(e) => {
+                tracing::warn!(error = %e, "failed to list machines for computer use update");
+                return;
+            }
+        };
+        for node in nodes {
+            let Some(client) = crate::node_client::NodeClient::for_node_short(&state, &node) else {
+                continue;
+            };
+            let node_name = node.name.clone();
+            tokio::spawn(async move {
+                if let Err(e) = client.set_computer_use_enabled(enabled).await {
+                    tracing::debug!(node = %node_name, error = %e, "computer use setting was not applied to machine");
+                }
+            });
+        }
+    });
 }
 
 /// `.mcpb` bundle routes. Separate from `router()` so `build_app` can give

@@ -2780,6 +2780,15 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get computerUseTitle => '电脑控制';
+
+  @override
+  String get computerUseHint => '允许智能体查看并控制每个对话所在机器的桌面。同一时间只有一个对话可以控制一台机器。';
+
+  @override
+  String get computerUseEnabled => '允许智能体控制桌面';
+
+  @override
   String get machineSharingTitle => '这台电脑';
 
   @override

@@ -518,6 +518,7 @@ mixin AuthStore on AppStateBase {
       loadPlugins(),
       refreshFederationNodes(),
       refreshMachineSharing(),
+      refreshComputerUse(),
     ];
     if (isOwner) {
       futures.add(loadGitConnections());
@@ -1194,6 +1195,8 @@ mixin AuthStore on AppStateBase {
     // generation change and stops writing before the fields clear.
     _serverSeq++;
     _stopRunEvents();
+    _computerUseEnabled = null;
+    _computerUseBusy = false;
     _user = null;
     _users = [];
     _setupStatus = null;

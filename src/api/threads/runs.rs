@@ -310,6 +310,9 @@ impl Drop for RevokeOrchestrationGrants {
         self.state
             .orchestration_grants
             .revoke_thread(&self.thread_id);
+        self.state
+            .computer
+            .release_owner(&format!("thread:{}", self.thread_id));
     }
 }
 

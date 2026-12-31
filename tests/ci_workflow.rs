@@ -119,7 +119,11 @@ fn linux_webview_dependencies_are_installed_and_packaged() {
     let workflow =
         fs::read_to_string(".github/workflows/build.yml").expect("failed to read workflow");
     assert!(workflow.contains("libwebkit2gtk-4.1-dev"));
+    assert!(workflow.contains("libpipewire-0.3-dev"));
     assert!(workflow.contains("Depends: libgtk-3-0, libwebkit2gtk-4.1-0, libepoxy0, git"));
+    for dependency in ["libxkbcommon0", "libgbm1", "libwayland-client0", "libxcb1"] {
+        assert!(workflow.contains(dependency), "missing {dependency}");
+    }
 
     let rpm = fs::read_to_string("scripts/build-rpm.sh").expect("failed to read rpm script");
     assert!(rpm.contains("Requires: webkit2gtk4.1"));

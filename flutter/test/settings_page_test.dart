@@ -79,6 +79,9 @@ class _FakeApiService extends ApiService {
   Exception? projectRootError;
   List<DirEntry> listFilesToReturn = const [];
   int getWorktreeCleanupSettingsCalls = 0;
+  int computerUseCalls = 0;
+  int setComputerUseCalls = 0;
+  bool computerUseValue = true;
   WorktreeCleanupSettings? savedWorktreeCleanupSettings;
   WorktreeCleanupSettings worktreeCleanupSettingsToReturn =
       const WorktreeCleanupSettings();
@@ -340,6 +343,19 @@ class _FakeApiService extends ApiService {
     savedWorktreeCleanupSettings = settings;
     worktreeCleanupSettingsToReturn = settings;
     return settings;
+  }
+
+  @override
+  Future<bool> computerUse() async {
+    computerUseCalls++;
+    return computerUseValue;
+  }
+
+  @override
+  Future<bool> setComputerUse(bool enabled) async {
+    setComputerUseCalls++;
+    computerUseValue = enabled;
+    return enabled;
   }
 
   @override
@@ -1836,6 +1852,39 @@ void main() {
     state.setSettingsTopicIndex(4);
     await tester.pumpAndSettle();
     expect(find.text('About'), findsWidgets);
+  });
+
+  testWidgets('Servers section toggles computer use', (tester) async {
+    final api = _FakeApiService();
+    final state = AppState.test(
+      api: api,
+      settingsTopicIndex: 7,
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const Key('computer_use_toggle'));
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('Computer use'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(api.setComputerUseCalls, 1);
+    expect(api.computerUseValue, isFalse);
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
   });
 
   testWidgets('Personalization tab has theme selector', (tester) async {

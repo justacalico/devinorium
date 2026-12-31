@@ -1938,4 +1938,31 @@ void main() {
       expect(bodies[1]['config']['port'], 9000);
     });
   });
+  group('Computer use', () {
+    test('computerUse reads enabled state', () async {
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('GET', '/api/settings/computer-use'));
+        return _json(200, {'enabled': true});
+      });
+      final service = _serviceFor(mock);
+      expect(await service.computerUse(), isTrue);
+    });
+
+    test('setComputerUse sends enabled state', () async {
+      final mock = MockClient((req) async {
+        expect(req, _requestTo('PUT', '/api/settings/computer-use'));
+        final body = jsonDecode(_readBody(req)!);
+        expect(body['enabled'], isFalse);
+        return _json(200, {'enabled': false});
+      });
+      final service = _serviceFor(mock);
+      expect(await service.setComputerUse(false), isFalse);
+    });
+
+    test('computerUse rejects a response from an older server', () async {
+      final mock = MockClient((req) async => _json(200, {}));
+      final service = _serviceFor(mock);
+      expect(service.computerUse(), throwsA(isA<FormatException>()));
+    });
+  });
 }

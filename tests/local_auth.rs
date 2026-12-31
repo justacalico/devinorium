@@ -101,6 +101,7 @@ async fn make_app(local_token: Option<&str>) -> (axum::Router, db::Db, AppState)
             reqwest::Client::new(),
         ),
         browser_sessions: devinorium::browser_sessions::BrowserSessions::default(),
+        computer: devinorium::computer::ComputerUse::new(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),

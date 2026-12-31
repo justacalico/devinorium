@@ -141,6 +141,84 @@ pub fn tools() -> Vec<Value> {
             }}),
         ),
         tool(
+            "devinorium_computer_status",
+            "Check whether desktop control is enabled, which monitors exist, and whether this thread currently owns the desktop. This does not claim ownership.",
+            json!({"type":"object","properties":{}}),
+        ),
+        tool(
+            "devinorium_computer_screenshot",
+            "Capture the desktop of the machine running this thread as an image. The first screenshot claims exclusive desktop ownership for this thread. The image may be scaled; convert image positions into input coordinates with coordinate_width / width and coordinate_height / height, then add the monitor x and y offset before clicking or moving.",
+            json!({"type":"object","properties":{
+                "monitor_id":{"type":"integer"},
+                "max_width":{"type":"integer","minimum":64,"maximum":3840,"default":1280},
+                "max_height":{"type":"integer","minimum":64,"maximum":3840,"default":720},
+                "format":{"type":"string","enum":["jpeg","png"],"default":"jpeg"}
+            }}),
+        ),
+        tool(
+            "devinorium_computer_windows",
+            "List visible desktop windows with titles, applications, geometry, focus, and monitor ids on the machine running this thread.",
+            json!({"type":"object","properties":{}}),
+        ),
+        tool(
+            "devinorium_computer_move",
+            "Move the pointer to absolute desktop input coordinates on the machine running this thread.",
+            json!({"type":"object","properties":{
+                "x":{"type":"integer"},
+                "y":{"type":"integer"}
+            },"required":["x","y"]}),
+        ),
+        tool(
+            "devinorium_computer_click",
+            "Move the pointer and click a mouse button at absolute desktop input coordinates. Scale positions from a fresh screenshot using its coordinate_width and coordinate_height, then add the monitor x and y offset.",
+            json!({"type":"object","properties":{
+                "x":{"type":"integer"},
+                "y":{"type":"integer"},
+                "button":{"type":"string","enum":["left","middle","right"],"default":"left"},
+                "clicks":{"type":"integer","minimum":1,"maximum":3,"default":1}
+            },"required":["x","y"]}),
+        ),
+        tool(
+            "devinorium_computer_drag",
+            "Drag with a mouse button between absolute desktop input coordinates.",
+            json!({"type":"object","properties":{
+                "start_x":{"type":"integer"},
+                "start_y":{"type":"integer"},
+                "x":{"type":"integer"},
+                "y":{"type":"integer"},
+                "button":{"type":"string","enum":["left","middle","right"],"default":"left"}
+            },"required":["start_x","start_y","x","y"]}),
+        ),
+        tool(
+            "devinorium_computer_key",
+            "Press one key or a key combination. Use entries such as ctrl, alt, shift, meta, enter, tab, escape, arrows, f1 through f20, or one alphanumeric character.",
+            json!({"type":"object","properties":{
+                "keys":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"string"}}
+            },"required":["keys"]}),
+        ),
+        tool(
+            "devinorium_computer_type",
+            "Type Unicode text into the focused desktop application. Click the target field first.",
+            json!({"type":"object","properties":{
+                "text":{"type":"string","minLength":1,"maxLength":16384}
+            },"required":["text"]}),
+        ),
+        tool(
+            "devinorium_computer_scroll",
+            "Scroll vertically or horizontally, optionally after moving the pointer. Positive vertical deltas scroll down and positive horizontal deltas scroll right.",
+            json!({"type":"object","properties":{
+                "x":{"type":"integer"},
+                "y":{"type":"integer"},
+                "delta_x":{"type":"integer","minimum":-120,"maximum":120,"default":0},
+                "delta_y":{"type":"integer","minimum":-120,"maximum":120,"default":0}
+            }}),
+        ),
+        tool(
+            "devinorium_computer_release",
+            "Release this thread's exclusive desktop ownership before the run ends. The next computer action can claim ownership again.",
+            json!({"type":"object","properties":{}}),
+        ),
+        tool(
             "devinorium_usage_summary",
             "Read token, cache, and cost usage totals for the same user, optionally scoped to a project or thread.",
             json!({"type":"object","properties":{
@@ -239,7 +317,13 @@ mod tests {
             .collect();
         assert!(names.contains(&"devinorium_browser_open_tab"));
         assert!(names.contains(&"devinorium_browser_close_tab"));
-        assert!(!names.iter().any(|name| {
+        let browser_names: Vec<&str> = names
+            .iter()
+            .copied()
+            .filter(|name| name.starts_with("devinorium_browser_"))
+            .collect();
+        assert_eq!(browser_names.len(), 2);
+        assert!(!browser_names.iter().any(|name| {
             [
                 "snapshot",
                 "screenshot",
@@ -251,6 +335,34 @@ mod tests {
             .iter()
             .any(|part| name.contains(part))
         }));
+    }
+
+    #[test]
+    fn computer_tools_have_desktop_schemas() {
+        let tools = tools();
+        for name in [
+            "devinorium_computer_status",
+            "devinorium_computer_screenshot",
+            "devinorium_computer_windows",
+            "devinorium_computer_move",
+            "devinorium_computer_click",
+            "devinorium_computer_drag",
+            "devinorium_computer_key",
+            "devinorium_computer_type",
+            "devinorium_computer_scroll",
+            "devinorium_computer_release",
+        ] {
+            let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+            assert_eq!(tool["inputSchema"]["type"], "object");
+        }
+        let screenshot = tools
+            .iter()
+            .find(|tool| tool["name"] == "devinorium_computer_screenshot")
+            .unwrap();
+        assert_eq!(
+            screenshot["inputSchema"]["properties"]["format"]["enum"][0],
+            "jpeg"
+        );
     }
 
     #[test]

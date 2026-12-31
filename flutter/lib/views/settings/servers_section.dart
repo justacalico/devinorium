@@ -45,6 +45,7 @@ class _ServersSection extends StatelessWidget {
                 ],
               ),
               const _ServerConfigSection(),
+              const _ComputerUseSection(),
               const _ServerUpdateSection(),
               const _TailscaleSection(),
               const _NodesSection(),
@@ -147,6 +148,7 @@ class _ServersSection extends StatelessWidget {
             if (model.activeServerId != null) ...[
               const _LocalWebuiSection(),
               const _ServerConfigSection(),
+              const _ComputerUseSection(),
               const _ServerUpdateSection(),
             ],
             const _TailscaleSection(),

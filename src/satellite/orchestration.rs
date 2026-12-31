@@ -6,6 +6,8 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
+#[cfg(test)]
+use serde_json::Value;
 use tokio::sync::oneshot;
 
 use crate::node::{NodeEvent, OrchestrationNodeCallback};
@@ -76,19 +78,48 @@ async fn call(
         );
     }
 
-    let events = state
-        .runs
-        .lock()
-        .await
-        .get(channel)
-        .map(|run| run.events.clone());
-    let Some(events) = events else {
+    let run_state = state.runs.lock().await.get(channel).map(|run| {
+        (
+            run.events.clone(),
+            run.orchestration_token_hash.clone(),
+            run.computer_use_enabled,
+        )
+    });
+    let Some((events, orchestration_token_hash, computer_use_enabled)) = run_state else {
         return orchestration_error(
             StatusCode::CONFLICT,
             "unavailable",
             "orchestration run channel is no longer active",
         );
     };
+
+    if crate::computer::orchestration::is_computer_tool(&call.tool) {
+        if orchestration_token_hash.is_empty()
+            || !constant_time_eq::constant_time_eq(
+                crate::node::hash_node_token(token).as_bytes(),
+                orchestration_token_hash.as_bytes(),
+            )
+        {
+            return orchestration_error(
+                StatusCode::UNAUTHORIZED,
+                "unauthorized",
+                "invalid orchestration token",
+            );
+        }
+        let owner = format!("run:{channel}");
+        let computer = state.computer.scoped_server_enabled(computer_use_enabled);
+        return match crate::computer::orchestration::invoke(
+            &computer,
+            &owner,
+            &call.tool,
+            call.arguments,
+        )
+        .await
+        {
+            Ok(result) => Json(result).into_response(),
+            Err(error) => computer_error_response(error),
+        };
+    }
 
     let request_id = uuid::Uuid::new_v4().to_string();
     let (tx, rx) = oneshot::channel();
@@ -164,6 +195,23 @@ async fn callback(
     Json(serde_json::json!({"ok": true})).into_response()
 }
 
+fn computer_error_response(error: crate::computer::ComputerError) -> Response {
+    let (status, code) = match error.kind {
+        crate::computer::ComputerErrorKind::Disabled => {
+            (StatusCode::FORBIDDEN, "computer_disabled")
+        }
+        crate::computer::ComputerErrorKind::Busy => (StatusCode::CONFLICT, "computer_busy"),
+        crate::computer::ComputerErrorKind::Unavailable => {
+            (StatusCode::SERVICE_UNAVAILABLE, "computer_unavailable")
+        }
+        crate::computer::ComputerErrorKind::BadRequest => (StatusCode::BAD_REQUEST, "bad_request"),
+        crate::computer::ComputerErrorKind::Internal => {
+            (StatusCode::INTERNAL_SERVER_ERROR, "internal")
+        }
+    };
+    orchestration_error(status, code, error.message)
+}
+
 fn answer_response(answer: OrchestrationNodeCallback) -> Response {
     if let Some(result) = answer.result {
         return Json(result).into_response();
@@ -194,7 +242,243 @@ fn orchestration_error(status: StatusCode, code: &str, message: impl Into<String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value;
+    use axum::body::{to_bytes, Body};
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    use crate::computer::backend::DesktopBackend;
+    use crate::computer::types::{Capture, InputAction, MonitorInfo, WindowInfo};
+    use crate::satellite::NodeRun;
+
+    const TEST_ORCHESTRATION_TOKEN: &str = "dorc_012345678901";
+
+    struct FakeDesktop;
+
+    impl DesktopBackend for FakeDesktop {
+        fn monitors(&self) -> Result<Vec<MonitorInfo>, String> {
+            Ok(Vec::new())
+        }
+
+        fn windows(&self) -> Result<Vec<WindowInfo>, String> {
+            Ok(Vec::new())
+        }
+
+        fn capture(&self, _: Option<u32>, _: u32, _: u32, _: &str) -> Result<Capture, String> {
+            Err("unused".into())
+        }
+
+        fn input(&self, _: InputAction) -> Result<serde_json::Value, String> {
+            Ok(serde_json::json!({"ok": true}))
+        }
+    }
+
+    fn state(dir: &tempfile::TempDir) -> Arc<SatelliteState> {
+        let mut state = crate::satellite::test_state(dir);
+        state.computer = crate::computer::ComputerUse::with_backend(Arc::new(FakeDesktop));
+        Arc::new(state)
+    }
+
+    async fn add_run_with_token(
+        state: &SatelliteState,
+        channel: &str,
+        orchestration_token: &str,
+        computer_use_enabled: bool,
+    ) {
+        let (events, _) = tokio::sync::mpsc::unbounded_channel();
+        state.runs.lock().await.insert(
+            channel.into(),
+            NodeRun {
+                cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                events,
+                hub_token_hash: String::new(),
+                orchestration_token_hash: crate::node::hash_node_token(orchestration_token),
+                computer_use_enabled,
+                computer_use_allowed: true,
+            },
+        );
+    }
+
+    async fn add_run(state: &SatelliteState, channel: &str, computer_use_enabled: bool) {
+        add_run_with_token(
+            state,
+            channel,
+            TEST_ORCHESTRATION_TOKEN,
+            computer_use_enabled,
+        )
+        .await;
+    }
+
+    async fn invoke_tool_as(
+        state: Arc<SatelliteState>,
+        channel: &str,
+        orchestration_token: &str,
+        tool: &str,
+        arguments: Value,
+    ) -> (StatusCode, Value) {
+        let response = public_router()
+            .with_state(state)
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/node/orchestration/call")
+                    .header(
+                        header::AUTHORIZATION,
+                        format!("Bearer {orchestration_token}"),
+                    )
+                    .header("x-devinorium-orchestration-channel", channel)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        serde_json::json!({"tool": tool, "arguments": arguments}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        let value = serde_json::from_slice(&body).unwrap_or_else(|_| serde_json::json!({}));
+        (status, value)
+    }
+
+    async fn invoke_tool(
+        state: Arc<SatelliteState>,
+        channel: &str,
+        tool: &str,
+        arguments: Value,
+    ) -> (StatusCode, Value) {
+        invoke_tool_as(state, channel, TEST_ORCHESTRATION_TOKEN, tool, arguments).await
+    }
+
+    #[tokio::test]
+    async fn computer_tools_use_their_own_run_desktop_lease() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state(&dir);
+        add_run(&state, "run-one", true).await;
+        add_run(&state, "run-two", true).await;
+
+        let (status, value) = invoke_tool(
+            state.clone(),
+            "run-one",
+            "devinorium_computer_move",
+            serde_json::json!({"x": 1, "y": 2}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+
+        let (status, value) = invoke_tool(
+            state.clone(),
+            "run-two",
+            "devinorium_computer_move",
+            serde_json::json!({"x": 1, "y": 2}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(value["error"]["code"], "computer_busy");
+
+        let (status, _) = invoke_tool(
+            state.clone(),
+            "run-one",
+            "devinorium_computer_release",
+            serde_json::json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, value) = invoke_tool(
+            state.clone(),
+            "run-two",
+            "devinorium_computer_move",
+            serde_json::json!({"x": 1, "y": 2}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+    }
+
+    #[tokio::test]
+    async fn computer_tools_reject_a_wrong_orchestration_token() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state(&dir);
+        add_run(&state, "run-one", true).await;
+        {
+            let mut runs = state.runs.lock().await;
+            runs.get_mut("run-one").unwrap().orchestration_token_hash =
+                crate::node::hash_node_token("dorc_aaaaaaaaaaaaaaaa");
+        }
+
+        let (status, value) = invoke_tool(
+            state,
+            "run-one",
+            "devinorium_computer_move",
+            serde_json::json!({"x": 1, "y": 2}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(value["error"]["code"], "unauthorized");
+    }
+
+    #[tokio::test]
+    async fn computer_tools_do_not_accept_a_token_from_another_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state(&dir);
+        add_run_with_token(&state, "run-one", "dorc_aaaaaaaaaaaaaaaa", true).await;
+        add_run(&state, "run-two", true).await;
+
+        let (status, value) = invoke_tool(
+            state,
+            "run-one",
+            "devinorium_computer_move",
+            serde_json::json!({"x": 1, "y": 2}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(value["error"]["code"], "unauthorized");
+    }
+
+    #[tokio::test]
+    async fn disabled_computer_still_allows_status_and_release() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state(&dir);
+        add_run(&state, "run-one", false).await;
+
+        let (status, value) = invoke_tool(
+            state.clone(),
+            "run-one",
+            "devinorium_computer_status",
+            serde_json::json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        assert_eq!(value["enabled"], false);
+        assert_eq!(value["available"], false);
+        assert_eq!(value["monitors"], serde_json::json!([]));
+
+        let (status, value) = invoke_tool(
+            state,
+            "run-one",
+            "devinorium_computer_release",
+            serde_json::json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        assert_eq!(value["released"], false);
+    }
+
+    #[tokio::test]
+    async fn disabled_computer_returns_a_stable_error_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state(&dir);
+        add_run(&state, "run-one", false).await;
+
+        let (status, value) = invoke_tool(
+            state,
+            "run-one",
+            "devinorium_computer_move",
+            serde_json::json!({"x": 1, "y": 2}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "computer_disabled");
+    }
 
     #[test]
     fn error_shape_matches_adapter_expectations() {

@@ -30,9 +30,22 @@ RUN bash scripts/build-flutter.sh
 FROM rust:1.88-slim-bookworm AS backend
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+        clang \
         cmake \
         g++ \
+        libclang-dev \
+        libdrm-dev \
+        libegl-dev \
+        libgbm-dev \
+        libpipewire-0.3-dev \
+        libspa-0.2-dev \
+        libwayland-dev \
+        libxcb-randr0-dev \
+        libxcb-render0-dev \
+        libxcb1-dev \
+        libxkbcommon-dev \
         make \
+        pkg-config \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
@@ -48,7 +61,18 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         git \
+        libdrm2 \
+        libegl1 \
+        libgbm1 \
+        libpipewire-0.3-0 \
+        libspa-0.2-0 \
         libstdc++6 \
+        libwayland-client0 \
+        libwayland-server0 \
+        libxcb-randr0 \
+        libxcb-render0 \
+        libxcb1 \
+        libxkbcommon0 \
         openssh-client \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --create-home --shell /usr/sbin/nologin devinorium

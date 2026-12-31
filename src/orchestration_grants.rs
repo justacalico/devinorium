@@ -12,6 +12,7 @@ struct Grant {
     run_id: String,
     permission_mode: String,
     interaction_mode: String,
+    node_id: Option<String>,
     created_at: Instant,
 }
 
@@ -22,6 +23,7 @@ pub struct OrchestrationGrantInfo {
     pub run_id: String,
     pub permission_mode: String,
     pub interaction_mode: String,
+    pub node_id: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -41,6 +43,7 @@ impl OrchestrationGrants {
         run_id: String,
         permission_mode: String,
         interaction_mode: String,
+        node_id: Option<String>,
     ) -> String {
         let mut bytes = [0u8; 32];
         use rand::RngCore;
@@ -71,6 +74,7 @@ impl OrchestrationGrants {
                 run_id,
                 permission_mode,
                 interaction_mode,
+                node_id,
                 created_at: Instant::now(),
             },
         );
@@ -87,6 +91,7 @@ impl OrchestrationGrants {
                     run_id: grant.run_id.clone(),
                     permission_mode: grant.permission_mode.clone(),
                     interaction_mode: grant.interaction_mode.clone(),
+                    node_id: grant.node_id.clone(),
                 })
             }
             Some(_) => {
@@ -138,7 +143,14 @@ mod tests {
     #[test]
     fn grant_carries_run_scope() {
         let grants = OrchestrationGrants::new();
-        let token = grants.create(7, "t1".into(), "r1".into(), "smart".into(), "plan".into());
+        let token = grants.create(
+            7,
+            "t1".into(),
+            "r1".into(),
+            "smart".into(),
+            "plan".into(),
+            None,
+        );
         let info = grants.lookup(&token).unwrap();
         assert_eq!(info.user_id, 7);
         assert_eq!(info.thread_id, "t1");
@@ -150,7 +162,14 @@ mod tests {
     #[test]
     fn expired_grants_stop_resolving() {
         let grants = OrchestrationGrants::new();
-        let token = grants.create(1, "t".into(), "r".into(), "normal".into(), "code".into());
+        let token = grants.create(
+            1,
+            "t".into(),
+            "r".into(),
+            "normal".into(),
+            "code".into(),
+            None,
+        );
         grants
             .inner
             .lock()
@@ -164,7 +183,14 @@ mod tests {
     #[test]
     fn revoke_thread_drops_its_grants() {
         let grants = OrchestrationGrants::new();
-        let token = grants.create(1, "t".into(), "r".into(), "normal".into(), "code".into());
+        let token = grants.create(
+            1,
+            "t".into(),
+            "r".into(),
+            "normal".into(),
+            "code".into(),
+            None,
+        );
         grants.revoke_thread("t");
         assert!(grants.lookup(&token).is_none());
     }
@@ -173,7 +199,14 @@ mod tests {
     fn grant_table_stays_bounded() {
         let grants = OrchestrationGrants::new();
         for _ in 0..GRANT_TABLE_CAP + 10 {
-            grants.create(1, "t".into(), "r".into(), "normal".into(), "code".into());
+            grants.create(
+                1,
+                "t".into(),
+                "r".into(),
+                "normal".into(),
+                "code".into(),
+                None,
+            );
         }
         assert!(grants.inner.lock().unwrap().len() <= GRANT_TABLE_CAP);
     }

@@ -41,10 +41,21 @@ fn rpc_ok(id: &Value, result: Value) -> Value {
 
 fn tool_result(result: Result<Value, String>) -> Value {
     match result {
-        Ok(value) => json!({
-            "content": [{"type": "text", "text": serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())}],
-            "structuredContent": value,
-        }),
+        Ok(value) => {
+            if value
+                .get("content")
+                .is_some_and(|content| content.is_array())
+            {
+                return json!({
+                    "content": value["content"],
+                    "structuredContent": value.get("structuredContent").cloned().unwrap_or(Value::Null),
+                });
+            }
+            json!({
+                "content": [{"type": "text", "text": serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())}],
+                "structuredContent": value,
+            })
+        }
         Err(e) => json!({
             "content": [{"type": "text", "text": e}],
             "isError": true,
@@ -70,7 +81,7 @@ async fn handle(msg: &Value) -> Option<Value> {
                     "name": "devinorium-orchestrator",
                     "version": env!("CARGO_PKG_VERSION"),
                 },
-                "instructions": "Use these tools to inspect projects, providers, threads, delegated work, usage, and browser tabs. Prefer thread_launch or delegate_task for new work, then thread_wait or task_status. New threads inherit the current thread provider and model unless provider_id or model is explicitly set. Browser tools can only open or close tabs in the user's panel; they cannot read pages. Never ask the user for provider secrets; configured credentials stay server-side. Permission and interaction mode ceilings are enforced by the server."
+                "instructions": "Use these tools to inspect projects, providers, threads, delegated work, usage, and browser tabs. Prefer thread_launch or delegate_task for new work, then thread_wait or task_status. New threads inherit the current thread provider and model unless provider_id or model is explicitly set. Browser tools can only open or close tabs in the user's panel; they cannot read pages. Computer tools control the desktop of the machine running this thread. Take a screenshot before choosing coordinates, scale image positions with coordinate_width and coordinate_height, then add the monitor x and y offset before input, and release ownership when the desktop task is done. Never ask the user for provider secrets; configured credentials stay server-side. Permission and interaction mode ceilings are enforced by the server."
             }),
         ),
         "ping" => rpc_ok(&id, json!({})),
@@ -231,6 +242,17 @@ mod tests {
         let text = String::from_utf8(output).unwrap();
         assert!(text.contains("devinorium-orchestrator"));
         assert!(text.contains("devinorium_thread_launch"));
+    }
+
+    #[test]
+    fn image_tool_results_keep_mcp_content_blocks() {
+        let value = tool_result(Ok(json!({
+            "content": [{"type": "image", "data": "abc", "mimeType": "image/jpeg"}],
+            "structuredContent": {"width": 10}
+        })));
+        assert_eq!(value["content"][0]["type"], "image");
+        assert_eq!(value["content"][0]["data"], "abc");
+        assert_eq!(value["structuredContent"]["width"], 10);
     }
 
     #[tokio::test]

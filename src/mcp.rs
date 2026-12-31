@@ -101,6 +101,17 @@ pub fn attach_orchestration(
     }
 }
 
+pub fn attached_orchestration_token(servers: &[McpServerConfig]) -> Option<&str> {
+    servers
+        .iter()
+        .find(|s| {
+            s.name == BUILTIN_ORCHESTRATOR_NAME && s.command.trim() == BUILTIN_ORCHESTRATOR_COMMAND
+        })
+        .and_then(|s| s.env.get(ORCHESTRATION_TOKEN_ENV))
+        .map(String::as_str)
+        .filter(|token| !token.is_empty())
+}
+
 pub fn rewrite_orchestration_endpoint(servers: &mut [McpServerConfig], url: &str) {
     for s in servers.iter_mut() {
         if s.name == BUILTIN_ORCHESTRATOR_NAME && s.command.trim() == BUILTIN_ORCHESTRATOR_COMMAND {
@@ -473,6 +484,19 @@ mod tests {
         assert_eq!(s.args, vec!["-y", "pkg"]);
         assert_eq!(s.env.len(), 1);
         assert_eq!(s.env[0].name, "TOKEN");
+    }
+
+    #[test]
+    fn attached_orchestration_token_comes_from_the_builtin_server() {
+        let mut servers = vec![builtin_orchestrator()];
+        assert_eq!(attached_orchestration_token(&servers), None);
+        attach_orchestration(
+            &mut servers,
+            "http://127.0.0.1:7777/api/internal/orchestration/call",
+            "dorc_test",
+            None,
+        );
+        assert_eq!(attached_orchestration_token(&servers), Some("dorc_test"));
     }
 
     #[test]

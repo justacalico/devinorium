@@ -230,6 +230,10 @@ abstract class AppStateBase extends ChangeNotifier {
   set _plugins(List<PluginInfo> value);
   int get _pluginsSeq;
   set _pluginsSeq(int value);
+  bool? get _computerUseEnabled;
+  set _computerUseEnabled(bool? value);
+  bool get _computerUseBusy;
+  set _computerUseBusy(bool value);
   MachineSharingStatus? get _machineSharing;
   set _machineSharing(MachineSharingStatus? value);
   MachineSharingStartupStatus get _machineSharingStartup;
@@ -463,6 +467,10 @@ abstract class AppStateBase extends ChangeNotifier {
   List<McpServerConfig> get mcpServers;
   List<Skill> get skills;
   List<PluginInfo> get plugins;
+  bool? get computerUseEnabled;
+  bool get computerUseBusy;
+  Future<void> refreshComputerUse();
+  Future<String?> setComputerUseEnabled(bool enabled);
   MachineSharingStatus? get machineSharing;
   MachineSharingStartupStatus get machineSharingStartup;
   bool get machineSharingAvailable;
