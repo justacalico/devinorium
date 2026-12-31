@@ -242,8 +242,9 @@ fn stable_releases_ship_simple_installers_without_nightly_assets() {
     assert!(sh.contains("server_binary=\"$bin_dir/devinorium-server\""));
     assert!(sh.contains("legacy_binary=\"$bin_dir/devinorium\""));
     assert!(sh.contains("mv -f \"$bin_dir/.devinorium-server.new\" \"$server_binary\""));
-    assert!(sh.contains("ExecStart=\"$server_binary\" --data-dir \"$data_dir\""));
-    assert!(sh.contains("nohup \"$server_binary\" --data-dir \"$data_dir\""));
+    assert!(sh.contains("ExecStart=\"$server_binary\" --data-dir \"$data_dir\" --host 0.0.0.0"));
+    assert!(sh.contains("nohup \"$server_binary\" --data-dir \"$data_dir\" --host 0.0.0.0"));
+    assert!(ps1.contains("'--host', '0.0.0.0'"));
     assert!(sh.contains("legacy_backup=\"$data_dir/devinorium-server-legacy\""));
     assert!(sh.contains("mv -f \"$legacy_binary\" \"$legacy_backup\""));
     assert!(sh.contains("run devinorium-server from a terminal"));
@@ -372,6 +373,7 @@ esac
     let unit =
         fs::read_to_string(temp.path().join(".config/systemd/user/devinorium.service")).unwrap();
     assert!(unit.contains(&format!("ExecStart=\"{}\" --data-dir", installed.display())));
+    assert!(unit.contains("--host 0.0.0.0"));
     assert!(!unit.contains("/devinorium\" --data-dir"));
 }
 

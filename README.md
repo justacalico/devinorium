@@ -44,7 +44,7 @@ Windows PowerShell server:
 irm https://gitlab.com/HttpAnimations/devinorium/-/releases/permalink/latest/downloads/install.ps1 | iex
 ```
 
-The installer downloads the current stable server, verifies it, installs it for the current user, and starts it. Open `http://localhost:7878` and finish the setup wizard. Prebuilt servers cover Linux x86_64/arm64, macOS arm64, and Windows x86_64/arm64. Other systems need a source build.
+The installer downloads the current stable server, verifies it, installs it for the current user, and starts it on all network interfaces so machine pairing and port forwarding work. Open `http://localhost:7878` and finish the setup wizard. Prebuilt servers cover Linux x86_64/arm64, macOS arm64, and Windows x86_64/arm64. Other systems need a source build. The server serves plain HTTP, so use HTTPS when exposing it beyond a trusted network.
 
 Desktop and mobile apps are available from [Releases](https://gitlab.com/HttpAnimations/devinorium/-/releases). Desktop builds include a local server and can also connect to another Devinorium server.
 

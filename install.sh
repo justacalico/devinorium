@@ -116,7 +116,7 @@ Description=Devinorium
 After=network-online.target
 
 [Service]
-ExecStart="$server_binary" --data-dir "$data_dir"
+ExecStart="$server_binary" --data-dir "$data_dir" --host 0.0.0.0
 Restart=on-failure
 RestartSec=3
 
@@ -143,7 +143,7 @@ else
     started=1
   fi
   if [ "$started" -eq 0 ]; then
-    nohup "$server_binary" --data-dir "$data_dir" > "$data_dir/devinorium.log" 2>&1 &
+    nohup "$server_binary" --data-dir "$data_dir" --host 0.0.0.0 > "$data_dir/devinorium.log" 2>&1 &
   fi
 fi
 
@@ -165,7 +165,7 @@ if health; then
 else
   info ""
   info "Devinorium is installed but did not answer yet."
-  info "Start it with: $server_binary --data-dir $data_dir"
+  info "Start it with: $server_binary --data-dir $data_dir --host 0.0.0.0"
 fi
 
 case ":$PATH:" in

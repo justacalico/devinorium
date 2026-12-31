@@ -86,7 +86,7 @@ try {
     Write-Host 'A Devinorium server is already running.'
     Write-Host "Open http://localhost:$Port and update it from Settings when prompted."
   } else {
-    Start-Process -FilePath $Binary -ArgumentList '--data-dir', ('"' + $DataDir + '"') -WindowStyle Hidden
+    Start-Process -FilePath $Binary -ArgumentList '--data-dir', ('"' + $DataDir + '"'), '--host', '0.0.0.0' -WindowStyle Hidden
     for ($I = 0; $I -lt 30 -and -not $Health; $I++) {
       Start-Sleep -Seconds 1
       try {
@@ -101,7 +101,7 @@ try {
     } else {
       Write-Host ''
       Write-Host 'Devinorium is installed but did not answer yet.'
-      Write-Host "Start it with: $Binary --data-dir `"$DataDir`""
+      Write-Host "Start it with: $Binary --data-dir `"$DataDir`" --host 0.0.0.0"
     }
   }
 } finally {
