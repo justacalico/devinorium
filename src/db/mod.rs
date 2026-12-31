@@ -214,6 +214,9 @@ pub struct UserRow {
     pub created_at: String,
     pub disabled: bool,
     pub is_owner: bool,
+    /// Root directory cloned repositories are placed under. `~` expands to
+    /// the server home directory at use time. NULL leftover rows are treated
+    /// as `~`.
     pub clone_root: Option<String>,
     /// Root directory managed worktrees are created under. `~` expands to
     /// the server home directory at use time.

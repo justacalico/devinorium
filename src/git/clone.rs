@@ -23,7 +23,7 @@ use crate::security::paths;
 pub enum CloneError {
     #[error("git support is not enabled on this backend")]
     NotEnabled,
-    #[error("clone root is not configured; ask the owner to set it in Settings")]
+    #[error("clone root is invalid")]
     MissingCloneRoot,
     #[error("malformed remote URL")]
     MalformedUrl,
@@ -111,8 +111,7 @@ pub async fn clone_repo(
     let root = db
         .get_clone_root(user_id)
         .await
-        .map_err(|e| CloneError::CloneFailed(format!("database error: {e}")))?
-        .ok_or(CloneError::MissingCloneRoot)?;
+        .map_err(|e| CloneError::CloneFailed(format!("database error: {e}")))?;
     let root = paths::normalize_path(&root, &config.home_dir);
     let clone_root =
         paths::resolve(Path::new(&root), None, None).ok_or(CloneError::MissingCloneRoot)?;
