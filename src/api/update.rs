@@ -15,7 +15,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, Router};
 use axum::Json;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::api::ApiError;
 use crate::auth::session::CurrentUser;
@@ -26,12 +26,26 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/server/update/check", get(check))
         .route("/api/server/update/apply", post(apply))
+        .route(
+            "/api/server/update/auto",
+            get(get_auto_update).put(set_auto_update),
+        )
 }
 
 #[derive(Debug, Serialize)]
 struct ApplyResponse {
     status: &'static str,
     version: String,
+}
+
+#[derive(Debug, Serialize)]
+struct AutoUpdateResponse {
+    enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct SetAutoUpdateRequest {
+    enabled: bool,
 }
 
 fn env_of(state: &AppState) -> UpdateEnv {
@@ -62,6 +76,45 @@ fn update_error_response(e: UpdateError) -> Response {
         }
     };
     (status, Json(ApiError::new(message))).into_response()
+}
+
+async fn get_auto_update(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Response {
+    if !user.is_owner {
+        return (StatusCode::FORBIDDEN, Json(ApiError::new("forbidden"))).into_response();
+    }
+    match state.db.get_auto_update_enabled().await {
+        Ok(enabled) => Json(AutoUpdateResponse { enabled }).into_response(),
+        Err(e) => crate::api::map_err_internal(e).into_response(),
+    }
+}
+
+async fn set_auto_update(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(req): Json<SetAutoUpdateRequest>,
+) -> Response {
+    if !user.is_owner {
+        return (StatusCode::FORBIDDEN, Json(ApiError::new("forbidden"))).into_response();
+    }
+    if let Err(e) = state.db.set_auto_update_enabled(req.enabled).await {
+        return crate::api::map_err_internal(e).into_response();
+    }
+    let _ = state
+        .db
+        .audit(
+            Some(user.id),
+            "server.auto_update",
+            &serde_json::json!({"enabled": req.enabled}),
+            None,
+        )
+        .await;
+    Json(AutoUpdateResponse {
+        enabled: req.enabled,
+    })
+    .into_response()
 }
 
 async fn check(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Response {

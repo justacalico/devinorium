@@ -368,6 +368,12 @@ dev_dependencies:
   Future<bool> saveServerConfig(Map<String, dynamic> body) async => false;
 
   @override
+  Future<bool> getServerAutoUpdate() async => true;
+
+  @override
+  Future<bool> setServerAutoUpdate(bool enabled) async => enabled;
+
+  @override
   Future<ServerUpdateCheck> checkServerUpdate() async {
     if (!serverUpdateAvailable) return const ServerUpdateCheck();
     return const ServerUpdateCheck(

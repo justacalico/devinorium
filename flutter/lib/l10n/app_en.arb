@@ -505,6 +505,9 @@
     "description": "Title of the server self-update card in settings"
   },
   "serverUpdateHint": "Check releases for a newer server build and install it.",
+  "serverAutoUpdate": "Automatic updates",
+  "serverAutoUpdateHint": "Install new server versions automatically when no threads are running.",
+  "serverAutoUpdateFailed": "Could not save the automatic update setting",
   "serverUpdateCheck": "Check for updates",
   "serverUpdateApply": "Update and restart",
   "serverUpdateApplying": "Downloading the update and restarting the server…",

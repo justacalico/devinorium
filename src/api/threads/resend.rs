@@ -203,6 +203,13 @@ pub(super) async fn resend(
             )
                 .into_response();
         }
+        Err(crate::thread_runner::StartError::UpdateInProgress) => {
+            return (
+                StatusCode::CONFLICT,
+                Json(ApiError::new("server update in progress")),
+            )
+                .into_response();
+        }
     };
 
     events_stream(run).await.into_response()

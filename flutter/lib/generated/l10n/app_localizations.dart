@@ -1616,6 +1616,24 @@ abstract class AppLocalizations {
   /// **'Check releases for a newer server build and install it.'**
   String get serverUpdateHint;
 
+  /// No description provided for @serverAutoUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic updates'**
+  String get serverAutoUpdate;
+
+  /// No description provided for @serverAutoUpdateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Install new server versions automatically when no threads are running.'**
+  String get serverAutoUpdateHint;
+
+  /// No description provided for @serverAutoUpdateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the automatic update setting'**
+  String get serverAutoUpdateFailed;
+
   /// No description provided for @serverUpdateCheck.
   ///
   /// In en, this message translates to:

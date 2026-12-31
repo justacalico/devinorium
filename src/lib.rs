@@ -6,6 +6,7 @@
 pub mod api;
 pub mod assets;
 pub mod auth;
+pub mod auto_update;
 pub mod browser_sessions;
 pub mod client_presence;
 pub mod config;
