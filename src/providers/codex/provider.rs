@@ -192,8 +192,9 @@ impl CodexProvider {
         }
     }
 
-    /// Open or reopen a codex thread. `thread/resume` may fail when the
-    /// stored rollout is gone; fall back to a fresh thread in that case.
+    /// Open or reopen a codex thread. A failed resume must stay visible: a
+    /// fresh thread would receive only the latest prompt and silently lose
+    /// the conversation context the caller expects to continue.
     async fn open_thread(
         &self,
         server: &AppServer,
@@ -223,10 +224,8 @@ impl CodexProvider {
                     return Ok(resp.thread.id);
                 }
                 Err(e) => {
-                    tracing::warn!(
-                        thread_id = %thread_id,
-                        error = %e,
-                        "codex thread resume failed; starting a fresh thread"
+                    anyhow::bail!(
+                        "failed to resume Codex thread {thread_id}; refusing to start a fresh thread because that would lose conversation context: {e}"
                     );
                 }
             }
@@ -903,6 +902,56 @@ done
             .unwrap();
 
         assert_eq!(resp.reply, "Hello");
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn failed_resume_does_not_start_a_fresh_contextless_thread() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("codex");
+        let script = r#"#!/bin/sh
+id_of() { printf '%s' "$1" | sed -n 's/.*"id":\([0-9]*\).*/\1/p'; }
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*)
+      id=$(id_of "$line")
+      printf '{"id":%s,"result":{"userAgent":"fake"}}\n' "$id"
+      ;;
+    *'"method":"thread/resume"'*)
+      printf '%s\n' "$line" >> "__LOGDIR__/requests.log"
+      id=$(id_of "$line")
+      printf '{"id":%s,"error":{"message":"thread not found"}}\n' "$id"
+      ;;
+    *'"method":"thread/start"'*|*'"method":"turn/start"'*)
+      printf '%s\n' "$line" >> "__LOGDIR__/requests.log"
+      id=$(id_of "$line")
+      printf '{"id":%s,"result":{}}\n' "$id"
+      ;;
+  esac
+done
+"#
+        .replace("__LOGDIR__", &dir.path().display().to_string());
+        std::fs::write(&path, script).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let provider = CodexProvider::new(path.to_string_lossy().into(), String::new());
+        let error = provider
+            .send(SendRequest {
+                session_id: "missing-thread".into(),
+                prompt: "follow up".into(),
+                options: options(dir.path()),
+            })
+            .await
+            .unwrap_err();
+
+        assert!(error
+            .to_string()
+            .contains("refusing to start a fresh thread"));
+        let requests = std::fs::read_to_string(dir.path().join("requests.log")).unwrap();
+        assert!(requests.contains("thread/resume"));
+        assert!(!requests.contains("thread/start"), "{requests}");
+        assert!(!requests.contains("turn/start"), "{requests}");
     }
 
     #[tokio::test]
