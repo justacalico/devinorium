@@ -22,11 +22,8 @@ async fn managed_roots(state: &AppState, user_id: i64) -> Vec<PathBuf> {
     if let Ok(root) = crate::api::settings::worktree_root(state, user_id).await {
         roots.push(root);
     }
-    if let Ok(Some(configured)) = state.db.get_clone_root(user_id).await {
-        let normalized = paths::normalize_path(&configured, &state.config.home_dir);
-        if let Some(root) = paths::resolve(Path::new(&normalized), None, None) {
-            roots.push(root);
-        }
+    if let Ok(root) = crate::api::settings::clone_root(state, user_id).await {
+        roots.push(root);
     }
     roots
 }

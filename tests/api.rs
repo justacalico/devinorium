@@ -12647,6 +12647,40 @@ async fn computer_use_settings_are_owner_only() {
     }
 }
 
+async fn get_clone_root_path(app: &axum::Router, cookie: &str) -> String {
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/settings/clone-root", cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    serde_json::from_str::<serde_json::Value>(&body).unwrap()["path"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+#[tokio::test]
+async fn clone_root_defaults_to_home() {
+    let (app, db) = make_app().await;
+    let cookie = login(&app).await;
+
+    let stored: (Option<String>,) =
+        sqlx::query_as("SELECT clone_root FROM users WHERE is_owner = 1")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(stored.0.as_deref(), Some("~"));
+
+    let path = get_clone_root_path(&app, &cookie).await;
+    assert!(std::path::Path::new(&path).is_absolute(), "path: {path}");
+    assert!(
+        path.ends_with("files"),
+        "path should be the test home: {path}"
+    );
+}
+
 #[tokio::test]
 async fn clone_root_owner_can_set_and_create_missing_directory() {
     let (app, _db) = make_app().await;
@@ -12671,18 +12705,16 @@ async fn clone_root_owner_can_set_and_create_missing_directory() {
 }
 
 #[tokio::test]
-async fn clone_root_owner_can_clear() {
-    let (app, _db) = make_app().await;
+async fn clone_root_clear_resets_to_home() {
+    let (app, db) = make_app().await;
     let cookie = login(&app).await;
 
     let root = tempfile::tempdir().unwrap().keep();
-    let body = serde_json::json!({"path": root.to_string_lossy()}).to_string();
-    let resp = app
-        .clone()
-        .oneshot(authed("PUT", "/api/settings/clone-root", &cookie, &body))
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
+    set_clone_root(&app, &cookie, &root).await;
+    assert_eq!(
+        get_clone_root_path(&app, &cookie).await,
+        root.to_string_lossy()
+    );
 
     for clear_body in [r#"{"path":""}"#, r#"{"path":null}"#] {
         let resp = app
@@ -12696,19 +12728,21 @@ async fn clone_root_owner_can_clear() {
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK, "clear body: {clear_body}");
-        let body = body_str(resp.into_body()).await;
-        let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
-        assert!(v["path"].is_null());
 
-        let resp = app
-            .clone()
-            .oneshot(authed("GET", "/api/settings/clone-root", &cookie, ""))
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::OK);
-        let body = body_str(resp.into_body()).await;
-        let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
-        assert!(v["path"].is_null());
+        let stored: (Option<String>,) =
+            sqlx::query_as("SELECT clone_root FROM users WHERE is_owner = 1")
+                .fetch_one(db.pool())
+                .await
+                .unwrap();
+        assert_eq!(stored.0.as_deref(), Some("~"));
+
+        let path = get_clone_root_path(&app, &cookie).await;
+        assert!(
+            path.ends_with("files"),
+            "path should be the test home: {path}"
+        );
+
+        set_clone_root(&app, &cookie, &root).await;
     }
 }
 
@@ -12778,14 +12812,14 @@ async fn clone_root_non_owner_can_get_but_not_set() {
     let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
     assert_eq!(v["path"].as_str().unwrap(), root.to_string_lossy());
 
-    // Sanity: the new user's own clone_root is still null.
+    // Sanity: the new user's own clone_root is the `~` default.
     let row: Option<(Option<String>,)> =
         sqlx::query_as("SELECT clone_root FROM users WHERE id = ?")
             .bind(uid)
             .fetch_optional(_db.pool())
             .await
             .unwrap();
-    assert!(row.unwrap().0.is_none());
+    assert_eq!(row.unwrap().0.as_deref(), Some("~"));
 }
 
 #[tokio::test]
@@ -15489,27 +15523,31 @@ async fn clone_already_exists() {
 }
 
 #[tokio::test]
-async fn clone_missing_root() {
+async fn clone_defaults_to_home_root() {
     let (app, _db) = make_app().await;
     let cookie = login(&app).await;
 
-    let body = r#"{"path":null}"#;
-    let resp = app
-        .clone()
-        .oneshot(authed("PUT", "/api/settings/clone-root", &cookie, body))
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
+    let root = get_clone_root_path(&app, &cookie).await;
 
-    let body = r#"{"url":"https://gitlab.com/owner/repo.git"}"#;
+    let fixture = tempfile::tempdir().unwrap().keep();
+    let bare = make_bare_repo(&fixture);
+    let url = format!("file://{}", bare.to_string_lossy());
+
+    let body = serde_json::json!({"url": url}).to_string();
     let resp = app
         .clone()
-        .oneshot(authed("POST", "/api/clones", &cookie, body))
+        .oneshot(authed("POST", "/api/clones", &cookie, &body))
         .await
         .unwrap();
-    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
     let body = body_str(resp.into_body()).await;
-    assert!(body.contains("clone root"), "{body}");
+    let v = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    let path = v["path"].as_str().unwrap();
+    assert!(
+        path.starts_with(&root),
+        "clone should land under the default home root: path={path} root={root}"
+    );
 }
 
 #[tokio::test]

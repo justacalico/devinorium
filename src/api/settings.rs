@@ -117,7 +117,7 @@ static MCP_SERVERS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(
 
 #[derive(Debug, Serialize)]
 struct CloneRootResponse {
-    path: Option<String>,
+    path: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -239,6 +239,16 @@ async fn checked_dir_path(state: &AppState, path: &str) -> Result<String, Box<Re
     Ok(final_path.to_string_lossy().to_string())
 }
 
+/// The directory cloned repositories land under for `user_id`: the
+/// owner-configured setting resolved to a canonical absolute path, with `~`
+/// (the default) expanding to the server home directory.
+pub(crate) async fn clone_root(state: &AppState, user_id: i64) -> anyhow::Result<PathBuf> {
+    let configured = state.db.get_clone_root(user_id).await?;
+    let normalized = paths::normalize_path(&configured, &state.config.home_dir);
+    paths::resolve(Path::new(&normalized), None, None)
+        .ok_or_else(|| anyhow::anyhow!("invalid clone root"))
+}
+
 /// The directory managed worktree roots live under for `user_id`: the
 /// owner-configured setting resolved to a canonical absolute path, with `~`
 /// (the default) expanding to the server home directory.
@@ -251,7 +261,12 @@ pub(crate) async fn worktree_root(state: &AppState, user_id: i64) -> anyhow::Res
 
 async fn get_clone_root(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Response {
     match state.db.get_clone_root(user.id).await {
-        Ok(path) => Json(CloneRootResponse { path }).into_response(),
+        // The stored `~` default is returned expanded so the settings page
+        // shows the real directory.
+        Ok(path) => Json(CloneRootResponse {
+            path: paths::normalize_path(&path, &state.config.home_dir),
+        })
+        .into_response(),
         Err(e) => map_err_internal(e).into_response(),
     }
 }
@@ -265,23 +280,19 @@ async fn set_clone_root(
         return (StatusCode::FORBIDDEN, Json(ApiError::new("forbidden"))).into_response();
     }
 
-    let path = req.path.as_deref().map(|s| s.trim());
-    let path = match path {
-        None | Some("") => {
-            if let Err(e) = state.db.set_clone_root(user.id, None).await {
-                return map_err_internal(e).into_response();
-            }
-            return Json(CloneRootResponse { path: None }).into_response();
-        }
-        Some(p) => p,
+    // An empty value restores the home-directory default. A bare `~` is
+    // stored verbatim so the value keeps tracking the server home directory
+    // if it ever changes.
+    let raw = req.path.as_deref().map(|s| s.trim());
+    let stored = match raw {
+        None | Some("") | Some("~") | Some("~/") | Some("~\\") => "~".to_string(),
+        Some(p) => match checked_dir_path(&state, p).await {
+            Ok(p) => p,
+            Err(resp) => return *resp,
+        },
     };
 
-    let path = match checked_dir_path(&state, path).await {
-        Ok(p) => p,
-        Err(resp) => return *resp,
-    };
-
-    if let Err(e) = state.db.set_clone_root(user.id, Some(&path)).await {
+    if let Err(e) = state.db.set_clone_root(user.id, &stored).await {
         return map_err_internal(e).into_response();
     }
 
@@ -290,13 +301,13 @@ async fn set_clone_root(
         .audit(
             Some(user.id),
             "clone_root.set",
-            &serde_json::json!({"path": &path}),
+            &serde_json::json!({"path": &stored}),
             None,
         )
         .await;
 
     Json(CloneRootResponse {
-        path: Some(path.clone()),
+        path: paths::normalize_path(&stored, &state.config.home_dir),
     })
     .into_response()
 }
