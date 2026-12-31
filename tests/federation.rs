@@ -94,6 +94,7 @@ async fn make_state() -> (AppState, db::Db) {
             reqwest::Client::new(),
         ),
         browser_sessions: devinorium::browser_sessions::BrowserSessions::default(),
+        computer: devinorium::computer::ComputerUse::new(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
@@ -621,6 +622,10 @@ async fn satellite_orchestration_round_trips_over_run_channel() {
         NodeRun {
             cancel: Arc::new(AtomicBool::new(false)),
             events: events_tx,
+            hub_token_hash: String::new(),
+            orchestration_token_hash: String::new(),
+            computer_use_enabled: true,
+            computer_use_allowed: true,
         },
     );
 

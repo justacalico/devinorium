@@ -2254,6 +2254,12 @@
       }
     }
   },
+  "computerUseTitle": "电脑控制",
+  "@computerUseTitle": {},
+  "computerUseHint": "允许智能体查看并控制每个对话所在机器的桌面。同一时间只有一个对话可以控制一台机器。",
+  "@computerUseHint": {},
+  "computerUseEnabled": "允许智能体控制桌面",
+  "@computerUseEnabled": {},
   "machineSharingTitle": "这台电脑",
   "@machineSharingTitle": {},
   "machineSharingHint": "让另一台 Devinorium 服务器使用这台电脑运行智能体。配对后，服务器无需直接访问这台电脑的网络。",

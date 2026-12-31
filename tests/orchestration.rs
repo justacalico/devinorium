@@ -166,6 +166,7 @@ async fn app_state(delay_ms: u64) -> (AppState, db::Db) {
         )),
         rate_limiter: devinorium::security::RateLimiter::new(500, 2.0),
         browser_sessions: devinorium::browser_sessions::BrowserSessions::default(),
+        computer: devinorium::computer::ComputerUse::new(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
@@ -249,6 +250,7 @@ async fn seed_parent(
         "run-1".into(),
         permission_mode.into(),
         interaction_mode.into(),
+        None,
     );
     (user, project, thread, token)
 }
@@ -476,6 +478,76 @@ async fn owner_only_control_plane_mutations_are_not_exposed() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
         assert_eq!(value["error"]["code"], "bad_request");
     }
+}
+
+#[tokio::test]
+async fn computer_tools_are_owner_only() {
+    let (state, database) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let alice = create_alice(&database).await;
+    let project = create_project_for(&database, alice.id, "alice project").await;
+    let thread = create_thread_for(&database, alice.id, project.id, "alice thread").await;
+    let token = state.orchestration_grants.create(
+        alice.id,
+        thread.id,
+        "run-alice".into(),
+        "smart".into(),
+        "code".into(),
+        None,
+    );
+
+    let (status, value) = orchestrate(
+        &app,
+        &token,
+        "devinorium_computer_status",
+        serde_json::json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(value["error"]["code"], "forbidden");
+}
+
+#[tokio::test]
+async fn hub_rejects_computer_tools_for_node_bound_threads() {
+    let (state, _) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let (owner, _, parent, _) = seed_parent(&state, "smart", "code").await;
+    let token = state.orchestration_grants.create(
+        owner.id,
+        parent.id,
+        "run-node".into(),
+        "smart".into(),
+        "code".into(),
+        Some("node-id".into()),
+    );
+
+    let (status, value) = orchestrate(
+        &app,
+        &token,
+        "devinorium_computer_status",
+        serde_json::json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(value["error"]["code"], "conflict");
+}
+
+#[tokio::test]
+async fn computer_tools_follow_the_persisted_server_setting() {
+    let (state, database) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let (_, _, _, token) = seed_parent(&state, "smart", "code").await;
+    database.set_computer_use_enabled(false).await.unwrap();
+
+    let (status, value) = orchestrate(
+        &app,
+        &token,
+        "devinorium_computer_move",
+        serde_json::json!({"x": 1, "y": 2}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(value["error"]["code"], "computer_disabled");
 }
 
 async fn add_missing_command_provider(database: &db::Db, id: &str) {

@@ -624,43 +624,9 @@ async fn stat_one(state: &SatelliteState, root: Option<&str>, raw: &str) -> Stat
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::{HashMap, HashSet};
-    use tokio::sync::{Mutex, RwLock};
 
     fn state(dir: &tempfile::TempDir) -> SatelliteState {
-        SatelliteState {
-            home_dir: dir.path().to_path_buf(),
-            node_name: "test".into(),
-            max_body_bytes: 1024,
-            pairing: RwLock::new(crate::satellite::PairingState {
-                long_code: String::new(),
-                short_code: String::new(),
-                numeric_failures: 0,
-            }),
-            identity_private: String::new(),
-            identity_public: String::new(),
-            node_id: "node".into(),
-            tokens: RwLock::new(HashSet::new()),
-            hubs: RwLock::new(HashMap::new()),
-            runs: Mutex::new(HashMap::new()),
-            pending: Mutex::new(HashMap::new()),
-            git: Arc::new(crate::git::GitService::new()),
-            terminal_manager: crate::terminal::manager::TerminalManager::new(
-                std::time::Duration::from_secs(60),
-                std::time::Duration::from_secs(60),
-            ),
-            bind_host: "127.0.0.1".into(),
-            bind_port: 0,
-            bound_addr: std::sync::OnceLock::new(),
-            state_file: dir.path().join("state.json"),
-            pair_attempts: Mutex::new(HashMap::new()),
-            orchestration_pending: Mutex::new(HashMap::new()),
-            control_token: "test-control-token".into(),
-            update_env: crate::update::UpdateEnv {
-                local_mode: false,
-                dev_mode: false,
-            },
-        }
+        crate::satellite::test_state(dir)
     }
 
     #[tokio::test]

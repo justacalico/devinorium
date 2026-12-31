@@ -1759,6 +1759,26 @@ class ApiService {
   Future<void> deletePlugin(String name) =>
       _client.delete('/api/plugins/$name');
 
+  Future<bool> computerUse() async {
+    final j = await _client.get('/api/settings/computer-use');
+    final enabled = j['enabled'];
+    if (enabled is! bool) {
+      throw const FormatException('invalid computer use response');
+    }
+    return enabled;
+  }
+
+  Future<bool> setComputerUse(bool enabled) async {
+    final j = await _client.put('/api/settings/computer-use', {
+      'enabled': enabled,
+    });
+    final value = j['enabled'];
+    if (value is! bool) {
+      throw const FormatException('invalid computer use response');
+    }
+    return value;
+  }
+
   Future<MachineSharingStatus> machineSharing() async {
     final j = await _client.get('/api/machine-sharing');
     return MachineSharingStatus.fromJson(j);

@@ -5180,6 +5180,24 @@ abstract class AppLocalizations {
   /// **'Browsers can sign in at http://<this-device-ip>:{port} while this app is running.'**
   String localWebuiRunningAt(int port);
 
+  /// No description provided for @computerUseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer use'**
+  String get computerUseTitle;
+
+  /// No description provided for @computerUseHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Let agents see and control the desktop on the machine running each thread. Only one thread can control a machine at a time.'**
+  String get computerUseHint;
+
+  /// No description provided for @computerUseEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow agents to control desktops'**
+  String get computerUseEnabled;
+
   /// No description provided for @machineSharingTitle.
   ///
   /// In en, this message translates to:

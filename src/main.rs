@@ -240,6 +240,7 @@ async fn main() -> Result<()> {
         http_client: devinorium::federation::http_client(),
         remote_terminals: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
         browser_sessions: devinorium::browser_sessions::BrowserSessions::default(),
+        computer: devinorium::computer::ComputerUse::new(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),

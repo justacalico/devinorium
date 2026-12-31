@@ -265,6 +265,22 @@ impl NodeClient {
         json_capped(resp).await
     }
 
+    pub async fn set_computer_use_enabled(&self, enabled: bool) -> Result<(), NodeCallError> {
+        let resp = self
+            .authed(
+                self.client
+                    .post(self.url("computer/enabled"))
+                    .json(&serde_json::json!({"enabled": enabled})),
+            )
+            .send()
+            .await
+            .map_err(NodeCallError::transport)?;
+        if !resp.status().is_success() {
+            return Err(NodeCallError::from_response(resp).await);
+        }
+        Ok(())
+    }
+
     /// `POST /api/node/run`; the response body is the NodeEvent SSE stream.
     pub async fn run(&self, req: &RunRequest) -> Result<reqwest::Response, NodeCallError> {
         let resp = self

@@ -54,6 +54,7 @@ pub struct RemoteProvider {
     /// carried over the wire because the satellite cannot see the hub's
     /// user row.
     owner_plugins: bool,
+    computer_use_enabled: bool,
     orchestration_invoker: Option<OrchestrationInvoker>,
 }
 
@@ -105,12 +106,18 @@ impl RemoteProvider {
             client,
             launch,
             owner_plugins,
+            computer_use_enabled: false,
             orchestration_invoker: None,
         }
     }
 
     pub fn with_orchestration_invoker(mut self, invoker: OrchestrationInvoker) -> Self {
         self.orchestration_invoker = Some(invoker);
+        self
+    }
+
+    pub fn with_computer_use(mut self, enabled: bool) -> Self {
+        self.computer_use_enabled = enabled;
         self
     }
 
@@ -140,6 +147,7 @@ impl RemoteProvider {
             mcp_servers: options.mcp_servers.clone(),
             expand_skills,
             owner_plugins: self.owner_plugins,
+            computer_use_enabled: self.computer_use_enabled,
         }
     }
 
@@ -441,6 +449,41 @@ impl Provider for RemoteProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn send_options() -> SendOptions {
+        SendOptions {
+            model: String::new(),
+            reasoning_effort: None,
+            working_dir: std::path::PathBuf::from("/tmp"),
+            permission_mode: "normal".into(),
+            permissions: None,
+            attachments: Vec::new(),
+            permission_callback: None,
+            ask_callback: None,
+            part_callback: None,
+            session_callback: None,
+            interaction_mode: "code".into(),
+            cancel_signal: None,
+            max_output_tokens: None,
+            mcp_servers: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn computer_use_setting_is_carried_in_wire_options() {
+        let client = crate::node_client::NodeClient::new(
+            reqwest::Client::new(),
+            "http://127.0.0.1:1",
+            "token",
+        );
+        let provider =
+            RemoteProvider::new(client, "stub", "stub", "", true).with_computer_use(false);
+        assert!(
+            !provider
+                .wire_options(&send_options(), false)
+                .computer_use_enabled
+        );
+    }
 
     #[test]
     fn sse_parser_skips_keepalive_blocks() {

@@ -46,6 +46,18 @@ devinorium-server --satellite --host 0.0.0.0 --port 7878 --node-name workstation
 
 A source build names the binary `devinorium` instead of `devinorium-server`.
 
+## Desktop control
+
+Agents can use the desktop of the machine running their thread when computer use is enabled on the main server. Each machine allows one active thread to control its desktop at a time.
+
+macOS requires Screen Recording and Accessibility permission for the app or terminal running Devinorium. Linux Wayland support depends on the compositor and desktop portal.
+
+To opt out on a worker machine, start it with computer use disabled:
+
+```sh
+DEVINORIUM_COMPUTER_USE=0 devinorium-server --satellite
+```
+
 ## Security notes
 
 A paired machine can execute agents and expose files, Git operations, terminals, and browser sessions to the main server owner. Pair only machines you control.

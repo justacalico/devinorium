@@ -173,6 +173,9 @@ pub async fn invoke(
             let args: BrowserCloseTabArgs = super::types::parse_args(arguments)?;
             super::browser::close_tab(&ctx, args)
         }
+        _ if crate::computer::orchestration::is_computer_tool(tool) => {
+            super::computer::invoke(&ctx, tool, arguments).await
+        }
         _ => Err(OrchestrationError::bad_request(format!(
             "unknown orchestration tool: {tool}"
         ))),
@@ -443,7 +446,7 @@ fn mask_message_arguments(value: &mut Value) {
     match value {
         Value::Object(map) => {
             for (key, item) in map.iter_mut() {
-                if matches!(key.as_str(), "prompt" | "objective") {
+                if matches!(key.as_str(), "prompt" | "objective" | "text") {
                     let chars = item.as_str().map(|text| text.chars().count()).unwrap_or(0);
                     *item = serde_json::json!({"chars": chars});
                 } else {

@@ -50,6 +50,10 @@ use crate::providers::{AskOutcome, PermissionOutcome};
 pub struct NodeRun {
     pub cancel: Arc<AtomicBool>,
     pub events: mpsc::UnboundedSender<crate::node::NodeEvent>,
+    pub hub_token_hash: String,
+    pub orchestration_token_hash: String,
+    pub computer_use_enabled: bool,
+    pub computer_use_allowed: bool,
 }
 
 pub struct PendingOrchestration {
@@ -95,6 +99,7 @@ pub struct SatelliteState {
     pub pending: Mutex<HashMap<String, PendingCallback>>,
     orchestration_pending: Mutex<HashMap<String, PendingOrchestration>>,
     pub git: Arc<crate::git::GitService>,
+    pub computer: crate::computer::ComputerUse,
     pub terminal_manager: crate::terminal::manager::TerminalManager,
     /// Where the identity file lives.
     state_file: PathBuf,
@@ -170,6 +175,51 @@ struct StateFile {
     hubs: std::collections::HashMap<String, String>,
 }
 
+fn computer_use_env_enabled(value: Option<&str>) -> bool {
+    !matches!(
+        value.map(|v| v.trim().to_ascii_lowercase()).as_deref(),
+        Some("0" | "false" | "no" | "off")
+    )
+}
+
+#[cfg(test)]
+pub(crate) fn test_state(dir: &tempfile::TempDir) -> SatelliteState {
+    SatelliteState {
+        home_dir: dir.path().to_path_buf(),
+        node_name: "test".into(),
+        max_body_bytes: 1024,
+        pairing: RwLock::new(PairingState {
+            long_code: String::new(),
+            short_code: String::new(),
+            numeric_failures: 0,
+        }),
+        identity_private: String::new(),
+        identity_public: String::new(),
+        node_id: "node".into(),
+        tokens: RwLock::new(std::collections::HashSet::new()),
+        hubs: RwLock::new(HashMap::new()),
+        bind_host: "127.0.0.1".into(),
+        bind_port: 0,
+        bound_addr: std::sync::OnceLock::new(),
+        runs: Mutex::new(HashMap::new()),
+        pending: Mutex::new(HashMap::new()),
+        orchestration_pending: Mutex::new(HashMap::new()),
+        git: Arc::new(crate::git::GitService::new()),
+        computer: crate::computer::ComputerUse::new(),
+        terminal_manager: crate::terminal::manager::TerminalManager::new(
+            Duration::from_secs(60),
+            Duration::from_secs(60),
+        ),
+        state_file: dir.path().join("state.json"),
+        pair_attempts: Mutex::new(HashMap::new()),
+        control_token: "test-control-token".into(),
+        update_env: crate::update::UpdateEnv {
+            local_mode: false,
+            dev_mode: false,
+        },
+    }
+}
+
 impl SatelliteState {
     /// Load or create the node identity and start a fresh pairing code.
     pub async fn load(cfg: &crate::config::Config) -> Arc<Self> {
@@ -202,6 +252,10 @@ impl SatelliteState {
             identity_created = true;
             generate_identity_keypair().expect("machine identity key generation")
         });
+        let computer = crate::computer::ComputerUse::new();
+        computer.set_local_enabled(computer_use_env_enabled(
+            std::env::var("DEVINORIUM_COMPUTER_USE").ok().as_deref(),
+        ));
         let state = Arc::new(Self {
             home_dir: cfg.home_dir.clone(),
             node_name: cfg.display_node_name(),
@@ -223,6 +277,7 @@ impl SatelliteState {
             pending: Mutex::new(HashMap::new()),
             orchestration_pending: Mutex::new(HashMap::new()),
             git: Arc::new(crate::git::GitService::new()),
+            computer,
             terminal_manager: crate::terminal::manager::TerminalManager::new(
                 Duration::from_secs(30 * 60),
                 Duration::from_secs(60),
@@ -547,6 +602,7 @@ pub fn build_app(state: Arc<SatelliteState>) -> Router {
         .merge(clone::router())
         .route("/api/node/revoke", post(revoke))
         .route("/api/node/update/apply", post(update_apply))
+        .route("/api/node/computer/enabled", post(set_computer_enabled))
         .merge(orchestration::protected_router())
         .route_layer(from_fn_with_state(state.clone(), node_auth))
         .route_layer(RequestBodyLimitLayer::new(state.max_body_bytes));
@@ -605,6 +661,31 @@ fn pair_hub_url(req: &PairRequest, ip: IpAddr) -> Option<String> {
         IpAddr::V6(ip) => format!("[{ip}]"),
     };
     crate::federation::clean_node_base_url(&format!("http://{host}:{port}"))
+}
+
+#[derive(Deserialize)]
+struct SetComputerEnabledRequest {
+    enabled: bool,
+}
+
+async fn set_computer_enabled(
+    State(state): State<Arc<SatelliteState>>,
+    headers: axum::http::HeaderMap,
+    Json(req): Json<SetComputerEnabledRequest>,
+) -> Response {
+    let token = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().strip_prefix("Bearer "))
+        .unwrap_or("");
+    let token_hash = crate::node::hash_node_token(token);
+    let mut runs = state.runs.lock().await;
+    for run in runs.values_mut() {
+        if run.hub_token_hash == token_hash {
+            run.computer_use_enabled = req.enabled && run.computer_use_allowed;
+        }
+    }
+    Json(serde_json::json!({"enabled": req.enabled})).into_response()
 }
 
 fn control_token_valid(state: &SatelliteState, headers: &axum::http::HeaderMap) -> bool {
@@ -1029,39 +1110,77 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
     fn state(code: &str, dir: &tempfile::TempDir) -> Arc<SatelliteState> {
-        Arc::new(SatelliteState {
-            home_dir: dir.path().to_path_buf(),
-            node_name: "test".into(),
-            max_body_bytes: 1024,
-            pairing: RwLock::new(PairingState {
-                long_code: code.into(),
-                short_code: "123456".into(),
-                numeric_failures: 0,
-            }),
-            identity_private: String::new(),
-            identity_public: String::new(),
-            node_id: "node".into(),
-            tokens: RwLock::new(std::collections::HashSet::new()),
-            hubs: RwLock::new(std::collections::HashMap::new()),
-            runs: Mutex::new(HashMap::new()),
-            pending: Mutex::new(HashMap::new()),
-            orchestration_pending: Mutex::new(HashMap::new()),
-            git: Arc::new(crate::git::GitService::new()),
-            terminal_manager: crate::terminal::manager::TerminalManager::new(
-                Duration::from_secs(60),
-                Duration::from_secs(60),
-            ),
-            bind_host: "127.0.0.1".into(),
-            bind_port: 0,
-            bound_addr: std::sync::OnceLock::new(),
-            state_file: dir.path().join("state.json"),
-            pair_attempts: Mutex::new(HashMap::new()),
-            control_token: "test-control-token".into(),
-            update_env: crate::update::UpdateEnv {
-                local_mode: false,
-                dev_mode: false,
-            },
-        })
+        let mut state = test_state(dir);
+        state.pairing = RwLock::new(PairingState {
+            long_code: code.into(),
+            short_code: "123456".into(),
+            numeric_failures: 0,
+        });
+        Arc::new(state)
+    }
+
+    #[tokio::test]
+    async fn computer_enabled_route_only_updates_runs_from_that_hub() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = Arc::new(test_state(&dir));
+        let first = state.issue_token().await;
+        let second = state.issue_token().await;
+        for (channel, token, enabled, allowed) in [
+            ("one", &first, true, true),
+            ("two", &second, true, true),
+            ("three", &first, false, false),
+        ] {
+            let (events, _) = mpsc::unbounded_channel();
+            state.runs.lock().await.insert(
+                channel.into(),
+                NodeRun {
+                    cancel: Arc::new(AtomicBool::new(false)),
+                    events,
+                    hub_token_hash: crate::node::hash_node_token(token),
+                    orchestration_token_hash: String::new(),
+                    computer_use_enabled: enabled,
+                    computer_use_allowed: allowed,
+                },
+            );
+        }
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            axum::http::header::AUTHORIZATION,
+            format!("Bearer {first}").parse().unwrap(),
+        );
+        let response = set_computer_enabled(
+            State(state.clone()),
+            headers.clone(),
+            Json(SetComputerEnabledRequest { enabled: false }),
+        )
+        .await
+        .into_response();
+        assert_eq!(response.status(), StatusCode::OK);
+        let runs = state.runs.lock().await;
+        assert!(!runs["one"].computer_use_enabled);
+        assert!(runs["two"].computer_use_enabled);
+        drop(runs);
+
+        let response = set_computer_enabled(
+            State(state.clone()),
+            headers,
+            Json(SetComputerEnabledRequest { enabled: true }),
+        )
+        .await
+        .into_response();
+        assert_eq!(response.status(), StatusCode::OK);
+        let runs = state.runs.lock().await;
+        assert!(runs["one"].computer_use_enabled);
+        assert!(!runs["three"].computer_use_enabled);
+    }
+
+    #[test]
+    fn computer_use_env_opt_out_values_are_explicit() {
+        assert!(computer_use_env_enabled(None));
+        assert!(computer_use_env_enabled(Some("1")));
+        assert!(!computer_use_env_enabled(Some("0")));
+        assert!(!computer_use_env_enabled(Some("false")));
+        assert!(!computer_use_env_enabled(Some(" off ")));
     }
 
     fn addr() -> ConnectInfo<SocketAddr> {

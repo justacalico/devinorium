@@ -592,6 +592,9 @@ pub(crate) async fn call_provider(
                     &instance,
                     &state.config.default_model,
                     user.is_owner,
+                )
+                .with_computer_use(
+                    user.is_owner && state.db.get_computer_use_enabled().await.unwrap_or(false),
                 );
                 Arc::new(remote.with_orchestration_invoker(
                     crate::orchestration::service::remote_invoker(state),
@@ -643,6 +646,7 @@ pub(crate) async fn call_provider(
         run_id.to_string(),
         thread.permission_mode.clone(),
         input.mode.clone(),
+        node.as_ref().map(|node| node.id.clone()),
     );
     match node.as_ref() {
         Some(node) => crate::mcp::attach_orchestration(

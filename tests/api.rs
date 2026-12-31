@@ -496,6 +496,7 @@ async fn app_state() -> (AppState, db::Db) {
             reqwest::Client::new(),
         ),
         browser_sessions: devinorium::browser_sessions::BrowserSessions::default(),
+        computer: devinorium::computer::ComputerUse::new(),
         tunnels: devinorium::federation_tunnel::TunnelRegistry::default(),
         ssh_transports: devinorium::ssh_transport::SshTransportRegistry::default(),
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
@@ -12577,6 +12578,73 @@ async fn create_thread_preserves_threads_with_messages() {
     assert!(titles.contains(&"has messages"));
     assert!(titles.contains(&"new thread"));
     assert!(!titles.contains(&"empty"));
+}
+
+#[tokio::test]
+async fn computer_use_settings_are_owner_only() {
+    let (app, _db) = make_app().await;
+    let owner_cookie = login(&app).await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "GET",
+            "/api/settings/computer-use",
+            &owner_cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_str(resp.into_body()).await;
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()["enabled"],
+        true
+    );
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PUT",
+            "/api/settings/computer-use",
+            &owner_cookie,
+            r#"{"enabled":false}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "GET",
+            "/api/settings/computer-use",
+            &owner_cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    let body = body_str(resp.into_body()).await;
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()["enabled"],
+        false
+    );
+
+    create_user(&app, &owner_cookie, "alice", "alicepass123").await;
+    let alice_cookie = login_as(&app, "alice", "alicepass123").await;
+    for (method, body) in [("GET", ""), ("PUT", r#"{"enabled":true}"#)] {
+        let resp = app
+            .clone()
+            .oneshot(authed(
+                method,
+                "/api/settings/computer-use",
+                &alice_cookie,
+                body,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN, "{method}");
+    }
 }
 
 #[tokio::test]

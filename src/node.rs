@@ -262,6 +262,8 @@ pub struct WireSendOptions {
     /// gate on plugin MCP servers and hooks.
     #[serde(default)]
     pub owner_plugins: bool,
+    #[serde(default)]
+    pub computer_use_enabled: bool,
 }
 
 /// `POST /api/node/run` request. `session_id` present means "continue the
@@ -596,6 +598,15 @@ mod tests {
         assert_eq!(t.len(), 64);
         assert_eq!(hash_node_token(&t), hash_node_token(&t));
         assert_ne!(hash_node_token(&t), hash_node_token("other"));
+    }
+
+    #[test]
+    fn wire_options_from_an_older_hub_disable_computer_use() {
+        let options: WireSendOptions = serde_json::from_str(
+            r#"{"model":"","working_dir":"/tmp","permission_mode":"normal","interaction_mode":"code"}"#,
+        )
+        .unwrap();
+        assert!(!options.computer_use_enabled);
     }
 
     #[test]

@@ -17,10 +17,9 @@ fn tunnel_ws_url(hub_url: &str, node_id: &str) -> Option<String> {
     let base = hub_url.trim_end_matches('/');
     let ws = if let Some(rest) = base.strip_prefix("https://") {
         format!("wss://{rest}")
-    } else if let Some(rest) = base.strip_prefix("http://") {
-        format!("ws://{rest}")
     } else {
-        return None;
+        let rest = base.strip_prefix("http://")?;
+        format!("ws://{rest}")
     };
     let node_id =
         percent_encoding::utf8_percent_encode(node_id, percent_encoding::NON_ALPHANUMERIC);

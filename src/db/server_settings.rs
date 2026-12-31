@@ -128,6 +128,19 @@ impl super::Db {
             .await
     }
 
+    pub async fn get_computer_use_enabled(&self) -> anyhow::Result<bool> {
+        Ok(self
+            .get_server_setting("computer_use_enabled")
+            .await?
+            .map(|v| v != "0")
+            .unwrap_or(true))
+    }
+
+    pub async fn set_computer_use_enabled(&self, enabled: bool) -> anyhow::Result<()> {
+        self.set_server_setting("computer_use_enabled", if enabled { "1" } else { "0" })
+            .await
+    }
+
     /// The persisted Tailscale serve preference: whether the owner wants the
     /// mapping up and which tailnet HTTPS port to request when creating it.
     pub async fn get_tailscale_serve(&self) -> anyhow::Result<(bool, u16)> {
@@ -200,6 +213,16 @@ impl super::Db {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn computer_use_defaults_on_and_roundtrips() {
+        let db = crate::db::Db::connect("sqlite::memory:").await.unwrap();
+        assert!(db.get_computer_use_enabled().await.unwrap());
+        db.set_computer_use_enabled(false).await.unwrap();
+        assert!(!db.get_computer_use_enabled().await.unwrap());
+        db.set_computer_use_enabled(true).await.unwrap();
+        assert!(db.get_computer_use_enabled().await.unwrap());
+    }
+
     #[tokio::test]
     async fn local_webui_settings_default_and_keep_the_port_when_disabled() {
         let db = crate::db::Db::connect("sqlite::memory:").await.unwrap();

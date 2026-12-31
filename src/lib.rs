@@ -9,6 +9,7 @@ pub mod auth;
 pub mod auto_update;
 pub mod browser_sessions;
 pub mod client_presence;
+pub mod computer;
 pub mod config;
 pub mod db;
 pub mod federation;
@@ -130,6 +131,7 @@ pub struct AppState {
     /// Shared logical browser tabs keyed by thread id. The native web views live
     /// in connected clients; the server only synchronizes tab state and actions.
     pub browser_sessions: browser_sessions::BrowserSessions,
+    pub computer: computer::ComputerUse,
     pub tunnels: federation_tunnel::TunnelRegistry,
     pub ssh_transports: ssh_transport::SshTransportRegistry,
     pub machine_sharing: machine_sharing::MachineSharing,
