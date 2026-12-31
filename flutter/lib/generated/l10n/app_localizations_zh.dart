@@ -816,6 +816,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverUpdateHint => '检查发布版本，下载并安装新的服务器程序。';
 
   @override
+  String get serverAutoUpdate => '自动更新';
+
+  @override
+  String get serverAutoUpdateHint => '没有线程运行时自动安装新的服务器版本。';
+
+  @override
+  String get serverAutoUpdateFailed => '无法保存自动更新设置';
+
+  @override
   String get serverUpdateCheck => '检查更新';
 
   @override

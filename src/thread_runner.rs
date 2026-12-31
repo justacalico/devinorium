@@ -614,13 +614,25 @@ fn thinking_active_for_parts(parts: &[MessagePart]) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartError {
     AlreadyRunning,
+    UpdateInProgress,
 }
 
 impl std::fmt::Display for StartError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             StartError::AlreadyRunning => write!(f, "thread already has an active run"),
+            StartError::UpdateInProgress => write!(f, "server update in progress"),
         }
+    }
+}
+
+pub struct IdleUpdateGuard {
+    blocked: Arc<AtomicBool>,
+}
+
+impl Drop for IdleUpdateGuard {
+    fn drop(&mut self) {
+        self.blocked.store(false, Ordering::SeqCst);
     }
 }
 
@@ -630,6 +642,7 @@ pub struct ThreadRunner {
     runs: Arc<Mutex<HashMap<String, Arc<RunState>>>>,
     lifecycle: broadcast::Sender<RunLifecycleEvent>,
     run_events_clients: crate::client_presence::ClientPresence,
+    update_starts_blocked: Arc<AtomicBool>,
 }
 
 impl Default for ThreadRunner {
@@ -645,6 +658,7 @@ impl ThreadRunner {
             runs: Arc::new(Mutex::new(HashMap::new())),
             lifecycle,
             run_events_clients: crate::client_presence::ClientPresence::default(),
+            update_starts_blocked: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -694,6 +708,26 @@ impl ThreadRunner {
         ids
     }
 
+    pub async fn try_lock_idle_for_update(&self) -> Option<IdleUpdateGuard> {
+        let runs = self.runs.lock().await;
+        if self
+            .update_starts_blocked
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return None;
+        }
+        for run in runs.values() {
+            if *run.status.read().await == RunStatus::Running {
+                self.update_starts_blocked.store(false, Ordering::SeqCst);
+                return None;
+            }
+        }
+        Some(IdleUpdateGuard {
+            blocked: self.update_starts_blocked.clone(),
+        })
+    }
+
     /// Every run still tracked: live ones plus finished records kept around
     /// for reconnecting clients (the retention tail removes them later).
     pub async fn all_runs(&self) -> Vec<Arc<RunState>> {
@@ -713,6 +747,10 @@ impl ThreadRunner {
         Fut: Future<Output = Result<()>> + Send + 'static,
     {
         let mut runs = self.runs.lock().await;
+
+        if self.update_starts_blocked.load(Ordering::SeqCst) {
+            return Err(StartError::UpdateInProgress);
+        }
 
         if let Some(existing) = runs.get(&thread_id) {
             let status = *existing.status.read().await;
@@ -1549,6 +1587,47 @@ mod tests {
         // The sleeper ignored cancellation and got hard-aborted.
         assert!(stubborn.task_finished());
         assert_eq!(*stubborn.status.read().await, RunStatus::Stopped);
+    }
+
+    #[tokio::test]
+    async fn idle_update_guard_rejects_new_runs_until_dropped() {
+        let runner = ThreadRunner::new();
+        let guard = runner.try_lock_idle_for_update().await.unwrap();
+        assert!(runner.try_lock_idle_for_update().await.is_none());
+        let err = match runner
+            .start("t1".into(), 1, |_state| async { Ok(()) })
+            .await
+        {
+            Err(err) => err,
+            Ok(_) => panic!("run should be blocked"),
+        };
+        assert_eq!(err, StartError::UpdateInProgress);
+
+        drop(guard);
+        runner
+            .start("t1".into(), 1, |_state| async { Ok(()) })
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn idle_update_guard_is_not_granted_while_a_run_is_active() {
+        let runner = ThreadRunner::new();
+        let (finish_tx, finish_rx) = tokio::sync::oneshot::channel::<()>();
+        runner
+            .start("t1".into(), 1, |_state| async move {
+                let _ = finish_rx.await;
+                Ok(())
+            })
+            .await
+            .unwrap();
+
+        assert!(runner.try_lock_idle_for_update().await.is_none());
+        assert!(runner
+            .start("t2".into(), 1, |_state| async { Ok(()) })
+            .await
+            .is_ok());
+        finish_tx.send(()).unwrap();
     }
 
     #[tokio::test]

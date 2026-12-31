@@ -16374,7 +16374,7 @@ async fn thread_send_uses_thread_provider_command() {
     // Give opencode a command that cannot run. The default provider keeps the
     // stub fallback via its empty command, so only the opencode thread fails.
     sqlx::query(
-        "UPDATE users SET provider_commands = '{\"opencode\":\"/nonexistent/opencode\"}' WHERE username = 'owner'",
+        "UPDATE provider_instances SET command_path = '/nonexistent/opencode' WHERE id = 'opencode'",
     )
     .execute(db.pool())
     .await

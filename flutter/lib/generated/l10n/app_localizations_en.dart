@@ -837,6 +837,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check releases for a newer server build and install it.';
 
   @override
+  String get serverAutoUpdate => 'Automatic updates';
+
+  @override
+  String get serverAutoUpdateHint =>
+      'Install new server versions automatically when no threads are running.';
+
+  @override
+  String get serverAutoUpdateFailed =>
+      'Could not save the automatic update setting';
+
+  @override
   String get serverUpdateCheck => 'Check for updates';
 
   @override

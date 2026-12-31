@@ -7,6 +7,7 @@
 #![cfg(test)]
 
 use std::future::IntoFuture;
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::body::{to_bytes, Body};
@@ -28,7 +29,7 @@ const LOCAL_TOKEN: &str = "test-local-token-0123456789abcdef";
 /// via `DEVINORIUM_UPDATE_API_URL`.
 static ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-async fn make_app(dev_mode: bool, local_token: Option<&str>) -> (Router, db::Db) {
+async fn make_app(dev_mode: bool, local_token: Option<&str>) -> (Router, db::Db, AppState) {
     let dir = tempfile::tempdir().expect("tempdir").keep();
     let db_url = format!("sqlite:{}?mode=rwc", dir.join("update.db").display());
     let database = db::Db::connect(&db_url).await.expect("db connect");
@@ -105,7 +106,8 @@ async fn make_app(dev_mode: bool, local_token: Option<&str>) -> (Router, db::Db)
         machine_sharing: devinorium::machine_sharing::MachineSharing::default(),
         local_webui: devinorium::local_webui::LocalWebuiControl::default(),
     };
-    (devinorium::build_app(state), database)
+    let app = devinorium::build_app(state.clone());
+    (app, database, state)
 }
 
 fn authed(method: &str, uri: &str, cookie: &str, body: &str) -> Request<Body> {
@@ -119,6 +121,59 @@ fn authed(method: &str, uri: &str, cookie: &str, body: &str) -> Request<Body> {
         b = b.header("content-type", "application/json");
     }
     b.body(Body::from(body.to_string())).unwrap()
+}
+
+async fn create_project_and_thread(app: &Router, cookie: &str, path: &Path) -> String {
+    let project_body = serde_json::json!({
+        "name": "update-guard-project",
+        "path": path,
+    })
+    .to_string();
+    let resp = app
+        .clone()
+        .oneshot(authed("POST", "/api/projects", cookie, &project_body))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    let project_id = body["id"].as_i64().unwrap();
+
+    let thread_body = serde_json::json!({
+        "project_id": project_id,
+        "title": "update guard",
+    })
+    .to_string();
+    let resp = app
+        .clone()
+        .oneshot(authed("POST", "/api/threads", cookie, &thread_body))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    body["id"].as_str().unwrap().to_string()
+}
+
+fn multipart_post(uri: String, cookie: &str, fields: &[(&str, &str)]) -> Request<Body> {
+    let boundary = "----updateguardboundary";
+    let mut body = String::new();
+    for (name, value) in fields {
+        body.push_str(&format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+        ));
+    }
+    body.push_str(&format!("--{boundary}--\r\n"));
+    Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header(header::HOST, "localhost")
+        .header(header::ORIGIN, "http://localhost")
+        .header("cookie", cookie)
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .unwrap()
 }
 
 fn bearer(method: &str, uri: &str, token: &str, body: &str) -> Request<Body> {
@@ -210,10 +265,12 @@ async fn mock_releases_api(body: serde_json::Value) -> String {
 
 #[tokio::test]
 async fn update_endpoints_require_auth() {
-    let (app, _db) = make_app(false, None).await;
+    let (app, _db, _state) = make_app(false, None).await;
     for (method, uri) in [
         ("GET", "/api/server/update/check"),
         ("POST", "/api/server/update/apply"),
+        ("GET", "/api/server/update/auto"),
+        ("PUT", "/api/server/update/auto"),
     ] {
         let resp = app
             .clone()
@@ -234,17 +291,19 @@ async fn update_endpoints_require_auth() {
 
 #[tokio::test]
 async fn update_endpoints_are_owner_only() {
-    let (app, _db) = make_app(false, None).await;
+    let (app, _db, _state) = make_app(false, None).await;
     let owner_cookie = login(&app).await;
     let cookie = create_user(&app, &owner_cookie, "alice").await;
 
-    for (method, uri) in [
-        ("GET", "/api/server/update/check"),
-        ("POST", "/api/server/update/apply"),
+    for (method, uri, body) in [
+        ("GET", "/api/server/update/check", "{}"),
+        ("POST", "/api/server/update/apply", "{}"),
+        ("GET", "/api/server/update/auto", "{}"),
+        ("PUT", "/api/server/update/auto", r#"{"enabled":false}"#),
     ] {
         let resp = app
             .clone()
-            .oneshot(authed(method, uri, &cookie, "{}"))
+            .oneshot(authed(method, uri, &cookie, body))
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::FORBIDDEN, "{method} {uri}");
@@ -253,7 +312,7 @@ async fn update_endpoints_are_owner_only() {
 
 #[tokio::test]
 async fn apply_is_rejected_in_dev_mode() {
-    let (app, _db) = make_app(true, None).await;
+    let (app, _db, _state) = make_app(true, None).await;
     // Dev mode maps every request onto the local owner; the dev-mode guard
     // rejects before any download starts.
     let resp = app
@@ -276,7 +335,7 @@ async fn apply_is_rejected_in_dev_mode() {
 
 #[tokio::test]
 async fn apply_is_rejected_in_bundled_local_mode() {
-    let (app, _db) = make_app(false, Some(LOCAL_TOKEN)).await;
+    let (app, _db, _state) = make_app(false, Some(LOCAL_TOKEN)).await;
     let resp = app
         .oneshot(bearer(
             "POST",
@@ -293,7 +352,7 @@ async fn apply_is_rejected_in_bundled_local_mode() {
 
 #[tokio::test]
 async fn check_reports_not_updatable_in_bundled_local_mode() {
-    let (app, _db) = make_app(false, Some(LOCAL_TOKEN)).await;
+    let (app, _db, _state) = make_app(false, Some(LOCAL_TOKEN)).await;
     // No releases API is configured; a bundled instance must not hit the
     // network at all, so this answers purely from the environment.
     let resp = app
@@ -318,7 +377,7 @@ async fn check_reports_release_and_apply_reports_no_update() {
     .await;
     std::env::set_var("DEVINORIUM_UPDATE_API_URL", &base);
 
-    let (app, _db) = make_app(false, None).await;
+    let (app, _db, _state) = make_app(false, None).await;
     let cookie = login(&app).await;
 
     let resp = app
@@ -347,4 +406,269 @@ async fn check_reports_release_and_apply_reports_no_update() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::CONFLICT);
     assert!(body_str(resp.into_body()).await.contains("no update"));
+}
+
+#[tokio::test]
+async fn auto_update_setting_defaults_on_and_roundtrips() {
+    let (app, db, _state) = make_app(false, None).await;
+    let cookie = login(&app).await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/server/update/auto", &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    assert_eq!(body["enabled"], true);
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PUT",
+            "/api/server/update/auto",
+            &cookie,
+            r#"{"enabled":false}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    assert_eq!(body["enabled"], false);
+    assert!(!db.get_auto_update_enabled().await.unwrap());
+
+    let resp = app
+        .oneshot(authed(
+            "PUT",
+            "/api/server/update/auto",
+            &cookie,
+            r#"{"enabled":true}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(db.get_auto_update_enabled().await.unwrap());
+}
+
+#[tokio::test]
+async fn auto_update_check_honors_opt_out_before_touching_the_network() {
+    let (_app, db, state) = make_app(false, None).await;
+    db.set_auto_update_enabled(false).await.unwrap();
+    let service = devinorium::update::UpdateService::with_base_url("http://127.0.0.1:9");
+
+    assert!(matches!(
+        devinorium::auto_update::check_for_update(&state, &service).await,
+        devinorium::auto_update::AutoUpdateCheck::Disabled
+    ));
+}
+
+#[tokio::test]
+async fn auto_update_check_returns_release_status_when_enabled() {
+    let base = mock_releases_api(serde_json::json!([
+        {"tag_name": "v0.0.0", "assets": {"links": []}}
+    ]))
+    .await;
+    let (_app, _db, state) = make_app(false, None).await;
+    let service = devinorium::update::UpdateService::with_base_url(base);
+
+    match devinorium::auto_update::check_for_update(&state, &service).await {
+        devinorium::auto_update::AutoUpdateCheck::Current(check) => {
+            assert!(!check.update_available);
+        }
+        _ => panic!("enabled auto-update check should query releases"),
+    }
+}
+
+#[tokio::test]
+async fn auto_update_check_reports_release_errors_as_failed() {
+    let (_app, _db, state) = make_app(false, None).await;
+    let service = devinorium::update::UpdateService::with_base_url("http://127.0.0.1:9");
+
+    assert!(matches!(
+        devinorium::auto_update::check_for_update(&state, &service).await,
+        devinorium::auto_update::AutoUpdateCheck::Failed
+    ));
+}
+
+#[tokio::test]
+async fn failed_auto_apply_releases_the_idle_guard() {
+    let (_app, _db, state) = make_app(false, None).await;
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("devinorium");
+    std::fs::write(&exe, b"old-server").unwrap();
+    let service = devinorium::update::UpdateService::with_base_url("http://127.0.0.1:9");
+
+    assert!(matches!(
+        devinorium::auto_update::apply_when_idle(&state, &service, &exe).await,
+        devinorium::auto_update::AutoApplyOutcome::Failed(_)
+    ));
+    state
+        .thread_runner
+        .start("after-failure".into(), 1, |_run| async { Ok(()) })
+        .await
+        .unwrap();
+}
+
+#[cfg(unix)]
+async fn mock_update_binary(binary: Vec<u8>) -> (String, tempfile::TempDir) {
+    use sha2::Digest;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let base = format!("http://127.0.0.1:{port}");
+    let suffix = devinorium::update::platform_asset_suffix().expect("test platform has a binary");
+    let asset = format!("devinorium-v9999.0.0-server-{suffix}");
+    let bin_url = format!("{base}/bin");
+    let sums_url = format!("{base}/sums");
+    let sums = format!(
+        "{:x}  {asset}
+",
+        sha2::Sha256::digest(&binary)
+    );
+    let releases = serde_json::json!([
+        {
+            "tag_name": "v9999.0.0",
+            "assets": {"links": [
+                {"name": asset, "url": bin_url.clone(), "direct_asset_url": bin_url},
+                {"name": "SHA256SUMS.txt", "url": sums_url.clone(), "direct_asset_url": sums_url},
+            ]},
+        }
+    ]);
+    let app = axum::Router::new()
+        .route(
+            "/releases",
+            axum::routing::get(move || {
+                let releases = releases.clone();
+                async move { axum::Json(releases) }
+            }),
+        )
+        .route(
+            "/bin",
+            axum::routing::get(move || {
+                let binary = binary.clone();
+                async move { binary }
+            }),
+        )
+        .route(
+            "/sums",
+            axum::routing::get(move || {
+                let sums = sums.clone();
+                async move { sums }
+            }),
+        );
+    tokio::spawn(axum::serve(listener, app).into_future());
+    (base, tempfile::tempdir().unwrap())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn auto_apply_installs_only_after_threads_become_idle() {
+    if devinorium::update::platform_asset_suffix().is_none() {
+        return;
+    }
+    let (_app, _db, state) = make_app(false, None).await;
+    let binary = b"updated-server".to_vec();
+    let (base, dir) = mock_update_binary(binary.clone()).await;
+    let exe = dir.path().join("devinorium");
+    std::fs::write(&exe, b"old-server").unwrap();
+    let service = devinorium::update::UpdateService::with_base_url(base);
+
+    let (finish_tx, finish_rx) = tokio::sync::oneshot::channel::<()>();
+    state
+        .thread_runner
+        .start("busy".into(), 1, |_run| async move {
+            let _ = finish_rx.await;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(matches!(
+        devinorium::auto_update::apply_when_idle(&state, &service, &exe).await,
+        devinorium::auto_update::AutoApplyOutcome::ThreadsRunning
+    ));
+    assert_eq!(std::fs::read(&exe).unwrap(), b"old-server");
+
+    finish_tx.send(()).unwrap();
+    for _ in 0..100 {
+        if state.thread_runner.running_ids().await.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(state.thread_runner.running_ids().await.is_empty());
+
+    let outcome = devinorium::auto_update::apply_when_idle(&state, &service, &exe).await;
+    assert!(matches!(
+        outcome,
+        devinorium::auto_update::AutoApplyOutcome::Applied(_)
+    ));
+    assert_eq!(std::fs::read(&exe).unwrap(), binary);
+}
+
+#[tokio::test]
+async fn send_is_rejected_while_idle_update_guard_is_held() {
+    let (app, db, state) = make_app(false, None).await;
+    let cookie = login(&app).await;
+    let project_dir = tempfile::tempdir().unwrap();
+    let tid = create_project_and_thread(&app, &cookie, project_dir.path()).await;
+    let _guard = state
+        .thread_runner
+        .try_lock_idle_for_update()
+        .await
+        .unwrap();
+
+    let resp = app
+        .oneshot(multipart_post(
+            format!("/api/threads/{tid}/send/stream"),
+            &cookie,
+            &[("prompt", "hello")],
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    assert!(body_str(resp.into_body())
+        .await
+        .contains("server update in progress"));
+    assert!(db.list_messages(&tid).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn resend_is_rejected_while_idle_update_guard_is_held() {
+    let (app, db, state) = make_app(false, None).await;
+    let cookie = login(&app).await;
+    let project_dir = tempfile::tempdir().unwrap();
+    let tid = create_project_and_thread(&app, &cookie, project_dir.path()).await;
+    let anchor = db
+        .add_message(db::NewMessage {
+            thread_id: tid.clone(),
+            role: "user".into(),
+            content: "hello".into(),
+            thinking: None,
+            parts: "[]".into(),
+            attachments: "[]".into(),
+            model: "glm-5-2".into(),
+            client_message_id: None,
+        })
+        .await
+        .unwrap();
+    let _guard = state
+        .thread_runner
+        .try_lock_idle_for_update()
+        .await
+        .unwrap();
+
+    let resp = app
+        .oneshot(multipart_post(
+            format!("/api/threads/{tid}/messages/{}/resend", anchor.id),
+            &cookie,
+            &[],
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    assert!(body_str(resp.into_body())
+        .await
+        .contains("server update in progress"));
 }

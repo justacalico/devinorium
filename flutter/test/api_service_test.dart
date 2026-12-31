@@ -371,6 +371,26 @@ void main() {
       );
     });
 
+    test('server auto-update setting roundtrips through the API', () async {
+      final bodies = <Map<String, dynamic>>[];
+      final mock = MockClient((req) async {
+        if (req.method == 'GET') {
+          expect(req, _requestTo('GET', '/api/server/update/auto'));
+          return _json(200, {'enabled': true});
+        }
+        expect(req, _requestTo('PUT', '/api/server/update/auto'));
+        bodies.add(jsonDecode(_readBody(req)!) as Map<String, dynamic>);
+        return _json(200, {'enabled': false});
+      });
+      final service = _serviceFor(mock);
+
+      expect(await service.getServerAutoUpdate(), isTrue);
+      expect(await service.setServerAutoUpdate(false), isFalse);
+      expect(bodies, [
+        {'enabled': false},
+      ]);
+    });
+
     test('applyServerUpdate posts and returns the installed version', () async {
       final mock = MockClient((req) async {
         expect(req, _requestTo('POST', '/api/server/update/apply'));
