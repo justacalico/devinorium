@@ -129,7 +129,7 @@ fn dir_writable(dir: &std::path::Path) -> bool {
     tempfile::NamedTempFile::new_in(dir).is_ok()
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct UpdateCheck {
     pub current_version: String,
     pub latest_version: Option<String>,

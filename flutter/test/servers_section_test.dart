@@ -52,6 +52,10 @@ class _FakeApiService extends ApiService {
   String? changedNewPassword;
   int updateCheckCalls = 0;
   int applyCalls = 0;
+  bool autoUpdateEnabled = true;
+  Object? autoUpdateLoadError;
+  Object? autoUpdateSaveError;
+  bool? savedAutoUpdate;
 
   _FakeApiService()
     : super(
@@ -191,6 +195,21 @@ class _FakeApiService extends ApiService {
     if (err != null) throw err;
     return updateCheck ??
         const ServerUpdateCheck(currentVersion: '0.77.2', updatable: true);
+  }
+
+  @override
+  Future<bool> getServerAutoUpdate() async {
+    final err = autoUpdateLoadError;
+    if (err != null) throw err;
+    return autoUpdateEnabled;
+  }
+
+  @override
+  Future<bool> setServerAutoUpdate(bool enabled) async {
+    savedAutoUpdate = enabled;
+    final err = autoUpdateSaveError;
+    if (err != null) throw err;
+    return autoUpdateEnabled = enabled;
   }
 
   @override
@@ -990,6 +1009,61 @@ void main() {
         );
       });
 
+      testWidgets('auto-update switch opts out and saves', (tester) async {
+        final api = _FakeApiService()..autoUpdateEnabled = true;
+        final state = _ownerState(api);
+        addTearDown(state.dispose);
+        await pumpSettings(tester, state);
+
+        final tile = find.byKey(const Key('server_auto_update_switch'));
+        expect(tile, findsOneWidget);
+        expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+
+        expect(api.savedAutoUpdate, isFalse);
+        expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+      });
+
+      testWidgets('the auto-update switch is hidden on older servers', (
+        tester,
+      ) async {
+        final api = _FakeApiService()
+          ..autoUpdateLoadError = ApiException('not found', 404);
+        final state = _ownerState(api);
+        addTearDown(state.dispose);
+        await pumpSettings(tester, state);
+
+        expect(
+          find.byKey(const Key('server_auto_update_switch')),
+          findsNothing,
+        );
+      });
+
+      testWidgets('a failed auto-update save restores the switch', (
+        tester,
+      ) async {
+        final api = _FakeApiService()
+          ..autoUpdateEnabled = true
+          ..autoUpdateSaveError = ApiException('settings unavailable', 500);
+        final state = _ownerState(api);
+        addTearDown(state.dispose);
+        await pumpSettings(tester, state);
+
+        final tile = find.byKey(const Key('server_auto_update_switch'));
+        expect(tile, findsOneWidget);
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+
+        expect(api.savedAutoUpdate, isFalse);
+        expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+        expect(
+          find.text('Could not save the automatic update setting'),
+          findsWidgets,
+        );
+      });
+
       testWidgets('check reports the server is up to date', (tester) async {
         final api = _FakeApiService()
           ..updateCheck = const ServerUpdateCheck(
@@ -1059,6 +1133,10 @@ void main() {
         );
         expect(
           find.byKey(const Key('server_update_apply_button')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('server_auto_update_switch')),
           findsNothing,
         );
       });

@@ -1518,6 +1518,18 @@ class ApiService {
     return ServerUpdateCheck.fromJson(j);
   }
 
+  Future<bool> getServerAutoUpdate() async {
+    final j = await _client.get('/api/server/update/auto');
+    return j['enabled'] as bool? ?? true;
+  }
+
+  Future<bool> setServerAutoUpdate(bool enabled) async {
+    final j = await _client.put('/api/server/update/auto', {
+      'enabled': enabled,
+    });
+    return j['enabled'] as bool? ?? enabled;
+  }
+
   /// Owner-only: download the new server binary, swap it in, and restart
   /// the server. Resolves to the version being installed; the connection
   /// drops for the restart right after this returns.

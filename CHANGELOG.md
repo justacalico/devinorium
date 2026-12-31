@@ -2,6 +2,20 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.151.0 - 2026-12-31
+#### Features
+- 添加服务器自动更新 - (ca69ef1) - HttpAnimations, *Devin*
+#### Bug Fixes
+- 修正 provider 命令测试 - (b61b4c8) - HttpAnimations, *Devin*
+
+- - -
+
+## v0.150.0 - 2026-12-31
+#### Features
+- 安装服务器时监听所有网络接口 - (6de58c3) - HttpAnimations
+
+- - -
+
 ## v0.149.0 - 2026-12-30
 #### Features
 - 让子线程默认继承 provider 和模型 - (911e4b7) - HttpAnimations

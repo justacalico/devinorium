@@ -20,7 +20,7 @@ Windows PowerShell:
 irm https://gitlab.com/HttpAnimations/devinorium/-/releases/permalink/latest/downloads/install.ps1 | iex
 ```
 
-Open `http://localhost:7878` and finish setup. The installer creates the server data directory, installs `devinorium-server`, and starts it for the current user. On Linux it also creates a user systemd service when systemd user services are available.
+Open `http://localhost:7878` and finish setup. The installer creates the server data directory, installs `devinorium-server`, starts it for the current user, and binds it to `0.0.0.0` so other machines can pair with it or reach it through port forwarding. On Linux it also creates a user systemd service when systemd user services are available.
 
 To run a manually installed server:
 
@@ -43,7 +43,7 @@ The binary is `target/release/devinorium`.
 
 ## Expose it safely
 
-The server listens on `127.0.0.1:7878` by default. Keep that port private and choose one of these access methods.
+A manually started server listens on `127.0.0.1:7878` by default, while the installers bind it to `0.0.0.0`. The server serves plain HTTP, so only expose it on a trusted network or put HTTPS in front of it.
 
 ### nginx with Let's Encrypt
 

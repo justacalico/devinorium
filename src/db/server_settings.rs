@@ -8,6 +8,7 @@ const TAILSCALE_SERVE_PORT_KEY: &str = "tailscale_serve_port";
 const LOCAL_WEBUI_ENABLED_KEY: &str = "local_webui_enabled";
 const LOCAL_WEBUI_PORT_KEY: &str = "local_webui_port";
 const WORKTREE_CLEANUP_KEY: &str = "worktree_cleanup_settings";
+const AUTO_UPDATE_ENABLED_KEY: &str = "auto_update_enabled";
 
 /// Owner-configured automatic worktree cleanup policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -83,6 +84,20 @@ impl super::Db {
     pub async fn set_server_setting(&self, key: &str, value: &str) -> anyhow::Result<()> {
         upsert_setting(self.pool(), key, value).await?;
         Ok(())
+    }
+
+    pub async fn get_auto_update_enabled(&self) -> anyhow::Result<bool> {
+        Ok(
+            match self.get_server_setting(AUTO_UPDATE_ENABLED_KEY).await? {
+                Some(value) => value != "0",
+                None => true,
+            },
+        )
+    }
+
+    pub async fn set_auto_update_enabled(&self, enabled: bool) -> anyhow::Result<()> {
+        self.set_server_setting(AUTO_UPDATE_ENABLED_KEY, if enabled { "1" } else { "0" })
+            .await
     }
 
     pub async fn get_worktree_cleanup_settings(&self) -> anyhow::Result<WorktreeCleanupSettings> {
@@ -221,6 +236,18 @@ mod tests {
 
         db.set_local_webui(false, None).await.unwrap();
         assert_eq!(db.get_local_webui().await.unwrap(), (false, 9001));
+    }
+
+    #[tokio::test]
+    async fn auto_update_defaults_on_and_roundtrips() {
+        let db = crate::db::Db::connect("sqlite::memory:").await.unwrap();
+        assert!(db.get_auto_update_enabled().await.unwrap());
+
+        db.set_auto_update_enabled(false).await.unwrap();
+        assert!(!db.get_auto_update_enabled().await.unwrap());
+
+        db.set_auto_update_enabled(true).await.unwrap();
+        assert!(db.get_auto_update_enabled().await.unwrap());
     }
 
     #[tokio::test]

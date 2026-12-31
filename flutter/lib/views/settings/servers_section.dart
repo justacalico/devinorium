@@ -402,7 +402,10 @@ class _ServerUpdateSectionState extends State<_ServerUpdateSection> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final state = context.read<AppState>();
-      if (mounted && state.isOwner) unawaited(_checkForUpdate(state));
+      if (mounted && state.isOwner) {
+        unawaited(_checkForUpdate(state));
+        unawaited(_loadAutoUpdate(state));
+      }
     });
   }
 
@@ -412,6 +415,8 @@ class _ServerUpdateSectionState extends State<_ServerUpdateSection> {
   String? _appliedVersion;
   ServerUpdateCheck? _check;
   String? _applyError;
+  bool? _autoUpdateEnabled;
+  bool _autoUpdateBusy = false;
 
   /// The server the last check ran against; switching resets the card so a
   /// result cannot leak onto a different machine.
@@ -445,6 +450,43 @@ class _ServerUpdateSectionState extends State<_ServerUpdateSection> {
     } finally {
       if (mounted && _targetKey(state) == target) {
         setState(() => _checking = false);
+      }
+    }
+  }
+
+  Future<void> _loadAutoUpdate(AppState state) async {
+    final target = _targetKey(state);
+    try {
+      final enabled = await state.api.getServerAutoUpdate();
+      if (!mounted || _targetKey(state) != target) return;
+      setState(() => _autoUpdateEnabled = enabled);
+    } catch (_) {}
+  }
+
+  Future<void> _setAutoUpdate(AppState state, bool enabled) async {
+    if (_autoUpdateBusy) return;
+    final target = _targetKey(state);
+    final previous = _autoUpdateEnabled;
+    final l = l10n(context);
+    setState(() {
+      _autoUpdateBusy = true;
+      _autoUpdateEnabled = enabled;
+    });
+    try {
+      final saved = await state.api.setServerAutoUpdate(enabled);
+      if (!mounted || _targetKey(state) != target) return;
+      setState(() => _autoUpdateEnabled = saved);
+    } catch (_) {
+      if (!mounted || _targetKey(state) != target) return;
+      setState(() => _autoUpdateEnabled = previous);
+      showAppMessage(
+        context,
+        l.serverAutoUpdateFailed,
+        kind: MessageKind.error,
+      );
+    } finally {
+      if (mounted && _targetKey(state) == target) {
+        setState(() => _autoUpdateBusy = false);
       }
     }
   }
@@ -519,12 +561,17 @@ class _ServerUpdateSectionState extends State<_ServerUpdateSection> {
           _applyError = null;
           _appliedVersion = null;
           _sawDrop = false;
+          _autoUpdateEnabled = null;
+          _autoUpdateBusy = false;
           // In-flight work targets the old server and discards its result,
           // so the busy flags are safe to clear here.
           _checking = false;
           _applying = false;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) unawaited(_checkForUpdate(state));
+            if (mounted) {
+              unawaited(_checkForUpdate(state));
+              unawaited(_loadAutoUpdate(state));
+            }
           });
         }
 
@@ -617,9 +664,24 @@ class _ServerUpdateSectionState extends State<_ServerUpdateSection> {
         final updateReady =
             check != null && check.updatable && check.updateAvailable;
         final label = updateReady ? l.serverUpdateApply : l.serverUpdateCheck;
+        final showAutoUpdate =
+            _autoUpdateEnabled != null && _check?.updatable != false;
         return _SectionCard(
           title: l.serverUpdate,
           children: [
+            if (showAutoUpdate) ...[
+              SwitchListTile(
+                key: const Key('server_auto_update_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(l.serverAutoUpdate),
+                subtitle: Text(l.serverAutoUpdateHint),
+                value: _autoUpdateEnabled!,
+                onChanged: _autoUpdateBusy
+                    ? null
+                    : (enabled) => unawaited(_setAutoUpdate(state, enabled)),
+              ),
+              const SizedBox(height: 8),
+            ],
             Row(
               children: [
                 Expanded(child: status),

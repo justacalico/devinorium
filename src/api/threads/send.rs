@@ -119,19 +119,19 @@ pub(crate) async fn start_send(
         .await
     {
         Ok(run) => Ok(run),
-        Err(crate::thread_runner::StartError::AlreadyRunning) => {
+        Err(e) => {
             // Roll back the user message we just inserted; the client will
             // restore its composer and retry/resume instead.
-            if let Err(e) = state.db.delete_message(user_msg_id).await {
-                tracing::error!(error = %e, "failed to roll back optimistic user message");
-                return Err(Box::new(map_err_internal(e).into_response()));
+            if let Err(err) = state.db.delete_message(user_msg_id).await {
+                tracing::error!(error = %err, "failed to roll back optimistic user message");
+                return Err(Box::new(map_err_internal(err).into_response()));
             }
+            let message = match e {
+                crate::thread_runner::StartError::AlreadyRunning => "thread is already running",
+                crate::thread_runner::StartError::UpdateInProgress => "server update in progress",
+            };
             Err(Box::new(
-                (
-                    StatusCode::CONFLICT,
-                    Json(ApiError::new("thread is already running")),
-                )
-                    .into_response(),
+                (StatusCode::CONFLICT, Json(ApiError::new(message))).into_response(),
             ))
         }
     }

@@ -16441,10 +16441,12 @@ async fn thread_send_uses_thread_provider_command() {
 
     // Give opencode a command that cannot run. The default provider keeps the
     // stub fallback via its empty command, so only the opencode thread fails.
-    assert!(db
-        .set_provider_instance_command("opencode", "/nonexistent/opencode")
-        .await
-        .unwrap());
+    sqlx::query(
+        "UPDATE provider_instances SET command_path = '/nonexistent/opencode' WHERE id = 'opencode'",
+    )
+    .execute(db.pool())
+    .await
+    .unwrap();
 
     let resp = app
         .clone()
