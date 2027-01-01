@@ -137,7 +137,7 @@ class _ServerConfigSectionState extends State<_ServerConfigSection> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                TextFormField(
+                AppTextFormField(
                   key: const Key('server_config_host'),
                   controller: _host,
                   decoration: InputDecoration(labelText: l.setupHost),
@@ -146,7 +146,7 @@ class _ServerConfigSectionState extends State<_ServerConfigSection> {
                   enabled: !_saving,
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
+                AppTextFormField(
                   key: const Key('server_config_port'),
                   controller: _port,
                   decoration: InputDecoration(labelText: l.setupPort),
@@ -160,7 +160,7 @@ class _ServerConfigSectionState extends State<_ServerConfigSection> {
                   enabled: !_saving,
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
+                AppTextFormField(
                   key: const Key('server_config_max_body_bytes'),
                   controller: _maxBodyBytes,
                   decoration: InputDecoration(labelText: l.setupMaxBodyBytes),
@@ -174,14 +174,14 @@ class _ServerConfigSectionState extends State<_ServerConfigSection> {
                   enabled: !_saving,
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
+                AppTextFormField(
                   key: const Key('server_config_allowed_origin'),
                   controller: _allowedOrigin,
                   decoration: InputDecoration(labelText: l.setupAllowedOrigin),
                   enabled: !_saving,
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
+                AppTextFormField(
                   key: const Key('server_config_push_contact'),
                   controller: _pushContact,
                   decoration: InputDecoration(labelText: l.setupPushContact),
@@ -209,10 +209,7 @@ class _ServerConfigSectionState extends State<_ServerConfigSection> {
                 ),
                 if (_error.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    _error,
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
+                  ErrorPrompt(message: _error),
                 ],
                 if (_notice.isNotEmpty) ...[
                   const SizedBox(height: 8),

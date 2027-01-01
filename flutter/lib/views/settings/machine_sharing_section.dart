@@ -37,9 +37,7 @@ class _MachineSharingSection extends StatelessWidget {
 
   void _copyPairingPayload(BuildContext context, MachineSharingStatus sharing) {
     Clipboard.setData(ClipboardData(text: _pairingPayload(sharing)));
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(l10n(context).copied)));
+    showAppMessage(context, l10n(context).copied, kind: MessageKind.success);
   }
 
   @override

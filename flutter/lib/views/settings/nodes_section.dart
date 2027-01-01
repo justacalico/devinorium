@@ -820,7 +820,7 @@ class _PairNodeDialogState extends State<_PairNodeDialog> {
               _sshSection(context),
               if (_error != null) ...[
                 const SizedBox(height: 12),
-                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+                ErrorPrompt(message: _error!),
               ],
             ],
           ),

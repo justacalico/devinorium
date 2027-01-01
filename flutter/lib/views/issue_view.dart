@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart' hide SyntaxHighlighter;
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart'
+    hide SyntaxHighlighter;
 import 'package:markdown/markdown.dart' as markdown;
 
 import '../l10n/l10n.dart';
@@ -10,6 +11,7 @@ import '../utils/link_opener.dart';
 import 'issue_action_bar.dart';
 import 'markdown_rendering.dart';
 import 'syntax_highlighter.dart';
+import '../widgets/error_prompt.dart';
 
 /// Native, tabbed view of a GitLab issue.
 ///
@@ -41,7 +43,8 @@ class IssueView extends StatelessWidget {
         onAction: onAction,
       );
     }
-    if (detail.isLoading) return const Center(child: CircularProgressIndicator());
+    if (detail.isLoading)
+      return const Center(child: CircularProgressIndicator());
     if (detail.isError) {
       return _ErrorView(error: '${detail.errorOrNull}', onRetry: onRetry);
     }
@@ -66,8 +69,7 @@ class _IssueBody extends StatefulWidget {
   State<_IssueBody> createState() => _IssueBodyState();
 }
 
-class _IssueBodyState extends State<_IssueBody>
-    with TickerProviderStateMixin {
+class _IssueBodyState extends State<_IssueBody> with TickerProviderStateMixin {
   late final _tabController = TabController(length: 2, vsync: this);
 
   @override
@@ -97,8 +99,10 @@ class _IssueBodyState extends State<_IssueBody>
           controller: _tabController,
           tabs: [
             Tab(text: l10n(context).overview),
-            Tab(text:
-                '${l10n(context).issueComments} (${detail.comments.length})'),
+            Tab(
+              text:
+                  '${l10n(context).issueComments} (${detail.comments.length})',
+            ),
           ],
         ),
         Expanded(
@@ -144,16 +148,14 @@ class _Header extends StatelessWidget {
             Expanded(
               child: Text(
                 detail.title,
-                style: theme.textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w600),
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (stateChip != null) ...[
-              const SizedBox(width: 12),
-              stateChip!,
-            ],
+            if (stateChip != null) ...[const SizedBox(width: 12), stateChip!],
           ],
         ),
         const SizedBox(height: 8),
@@ -161,15 +163,13 @@ class _Header extends StatelessWidget {
           children: [
             Text(
               '#${detail.iid}',
-              style: theme.textTheme.labelMedium
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(width: 12),
             if (author != null)
-              Text(
-                '@${author.username}',
-                style: theme.textTheme.labelMedium,
-              ),
+              Text('@${author.username}', style: theme.textTheme.labelMedium),
             const Spacer(),
             if (url != null && isOpenableLink(url))
               IconButton(
@@ -189,19 +189,15 @@ Widget? _stateChip(BuildContext context, IssueDetail detail) {
   final color = detail.isOpen
       ? theme.colorScheme.primary
       : (detail.isClosed
-          ? theme.colorScheme.error
-          : theme.colorScheme.onSurfaceVariant);
+            ? theme.colorScheme.error
+            : theme.colorScheme.onSurfaceVariant);
 
   if (detail.state.isEmpty) return null;
 
   return Chip(
     label: Text(
       detail.isOpen ? l10n(context).issueOpen : l10n(context).issueClosed,
-      style: TextStyle(
-        color: color,
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-      ),
+      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600),
     ),
     backgroundColor: color.withValues(alpha: 0.12),
     side: BorderSide.none,
@@ -278,8 +274,9 @@ class _MetaRow extends StatelessWidget {
 
     return Text(
       parts.join(' · '),
-      style: theme.textTheme.labelSmall
-          ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
     );
   }
 }
@@ -298,8 +295,9 @@ class _LabelsRow extends StatelessWidget {
       children: [
         Text(
           '${l10n(context).issueLabels}:',
-          style: theme.textTheme.labelMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
         for (final label in labels)
           Chip(
@@ -322,8 +320,9 @@ class _NoDescription extends StatelessWidget {
     return Center(
       child: Text(
         l10n(context).issueNoDescription,
-        style: theme.textTheme.bodyMedium
-            ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
       ),
     );
   }
@@ -333,10 +332,7 @@ class _CommentsTab extends StatelessWidget {
   final List<MergeRequestComment> comments;
   final ValueChanged<String>? onLinkTap;
 
-  const _CommentsTab({
-    required this.comments,
-    this.onLinkTap,
-  });
+  const _CommentsTab({required this.comments, this.onLinkTap});
 
   @override
   Widget build(BuildContext context) {
@@ -346,8 +342,9 @@ class _CommentsTab extends StatelessWidget {
       return Center(
         child: Text(
           l10n(context).noComments,
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       );
     }
@@ -369,15 +366,17 @@ class _CommentsTab extends StatelessWidget {
                 if (author != null)
                   Text(
                     '@${author.username}',
-                    style: theme.textTheme.labelMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 if (comment.createdAt.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
                     comment.createdAt,
-                    style: theme.textTheme.labelSmall
-                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 8),
@@ -422,27 +421,13 @@ class _ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.error_outline,
-                color: theme.colorScheme.error, size: 40),
-            const SizedBox(height: 16),
-            Text(
-              error,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-            if (onRetry != null) ...[
-              const SizedBox(height: 16),
-              FilledButton(onPressed: onRetry, child: Text(l10n(context).retry)),
-            ],
-          ],
+        child: ErrorPrompt(
+          message: error,
+          actionLabel: onRetry == null ? null : l10n(context).retry,
+          onAction: onRetry,
         ),
       ),
     );

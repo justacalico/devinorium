@@ -125,23 +125,10 @@ class _UsageError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          ),
-        ),
-        TextButton.icon(
-          onPressed: onRetry,
-          icon: const Icon(Icons.refresh, size: 18),
-          label: Text(l10n(context).retry),
-        ),
-      ],
+    return ErrorPrompt(
+      message: label,
+      actionLabel: l10n(context).retry,
+      onAction: onRetry,
     );
   }
 }

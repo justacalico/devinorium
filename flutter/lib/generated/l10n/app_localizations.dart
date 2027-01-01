@@ -5443,6 +5443,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This worktree has unsaved or unpushed work. Delete it anyway?'**
   String get deleteWorktreeUnsafeConfirm;
+
+  /// No description provided for @screenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This part of the screen failed to load'**
+  String get screenFailed;
 }
 
 class _AppLocalizationsDelegate

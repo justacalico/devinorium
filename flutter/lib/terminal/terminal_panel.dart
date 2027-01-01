@@ -8,6 +8,8 @@ import '../l10n/l10n.dart';
 import 'terminal_session.dart';
 import 'terminal_store.dart';
 import 'terminal_tabs.dart';
+import '../widgets/app_text_form_field.dart';
+import '../widgets/message_view.dart';
 
 /// A resizable bottom panel hosting the global terminal workspace.
 ///
@@ -50,8 +52,10 @@ class TerminalPanel extends StatelessWidget {
       );
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n(context).terminalStartFailed('$e'))),
+        showAppMessage(
+          context,
+          l10n(context).terminalStartFailed('$e'),
+          kind: MessageKind.error,
         );
       }
     }
@@ -122,7 +126,7 @@ class TerminalPanel extends StatelessWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(l10n(context).terminalRenameTab),
-        content: TextFormField(
+        content: AppTextFormField(
           initialValue: name,
           autofocus: true,
           decoration: InputDecoration(

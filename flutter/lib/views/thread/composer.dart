@@ -1208,7 +1208,8 @@ class _ComposerState extends State<_Composer> {
                             ),
                           _ComposerVoiceFeedback(
                             voice: _voice(state),
-                            errorText: (current) => _voiceErrorText(l, current),
+                            failureMessage: (current) =>
+                                _voiceErrorText(l, current),
                             onAction: (action) {
                               if (action == 'settings') {
                                 final speechIndex = settingsTopicOrder(

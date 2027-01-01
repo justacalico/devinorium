@@ -7,7 +7,6 @@ class _DirectoriesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final l = l10n(context);
 
     return Column(
@@ -65,10 +64,7 @@ class _DirectoriesSection extends StatelessWidget {
             if (error.isEmpty) return const SizedBox.shrink();
             return Padding(
               padding: const EdgeInsets.only(bottom: 16),
-              child: Text(
-                error,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+              child: ErrorPrompt(message: error),
             );
           },
         ),

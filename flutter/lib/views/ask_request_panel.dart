@@ -6,6 +6,8 @@ import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../state/thread_store.dart';
+import '../widgets/app_text_form_field.dart';
+import '../widgets/error_prompt.dart';
 
 /// An inline ask form that lives in the chat prompt area instead of a modal.
 ///
@@ -372,7 +374,7 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
     final isLast = _currentIndex == _questions.length - 1;
 
     if (q.isText) {
-      return TextFormField(
+      return AppTextFormField(
         focusNode: _focusNodes[q.id],
         controller: _textControllers[q.id],
         textInputAction: isLast ? TextInputAction.done : TextInputAction.next,
@@ -397,7 +399,7 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
     }
 
     if (q.isNumber) {
-      return TextFormField(
+      return AppTextFormField(
         focusNode: _focusNodes[q.id],
         controller: _textControllers[q.id],
         textInputAction: isLast ? TextInputAction.done : TextInputAction.next,
@@ -514,7 +516,7 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
                 ),
               if (selectedIsOther) ...[
                 const SizedBox(height: 12),
-                TextFormField(
+                AppTextFormField(
                   controller: otherController,
                   focusNode: _otherFocusNodes[q.id],
                   textInputAction: isLast
@@ -535,11 +537,7 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
                   },
                 ),
               ],
-              if (field.hasError)
-                Text(
-                  field.errorText!,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+              if (field.hasError) ErrorPrompt(message: field.errorText!),
             ],
           );
         },
@@ -604,11 +602,7 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
                 );
               }).toList(),
             ),
-            if (field.hasError)
-              Text(
-                field.errorText!,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+            if (field.hasError) ErrorPrompt(message: field.errorText!),
           ],
         ),
         validator: q.required
@@ -618,7 +612,7 @@ class _AskRequestPanelState extends State<AskRequestPanel> {
       );
     }
 
-    return TextFormField(
+    return AppTextFormField(
       focusNode: _focusNodes[q.id],
       controller: _textControllers[q.id],
       textInputAction: isLast ? TextInputAction.done : TextInputAction.next,

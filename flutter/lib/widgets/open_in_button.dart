@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
 import '../services/editor_launcher.dart';
+import 'message_view.dart';
 
 const _preferredEditorKey = 'devinorium_preferred_editor';
 
@@ -67,8 +68,10 @@ class _OpenInButtonState extends State<OpenInButton> {
       return;
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n(context).openInFailed(_labelFor(editor)))),
+    showAppMessage(
+      context,
+      l10n(context).openInFailed(_labelFor(editor)),
+      kind: MessageKind.error,
     );
   }
 

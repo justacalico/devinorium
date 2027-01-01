@@ -15,6 +15,7 @@ import '../utils/link_opener.dart';
 import 'markdown_rendering.dart';
 import 'merge_request_action_bar.dart';
 import 'syntax_highlighter.dart';
+import '../widgets/error_prompt.dart';
 
 /// Native, tabbed view of a merge request.
 ///
@@ -642,12 +643,7 @@ class _PipelineTileState extends State<_PipelineTile> {
             if (_cancelError != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Text(
-                  '$_cancelError',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
+                child: ErrorPrompt(message: '$_cancelError'),
               ),
             if (_expanded) _buildJobs(context),
           ],
@@ -674,16 +670,10 @@ class _PipelineTileState extends State<_PipelineTile> {
     if (error != null) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                '$error',
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-            TextButton(onPressed: _retry, child: Text(l10n(context).retry)),
-          ],
+        child: ErrorPrompt(
+          message: '$error',
+          actionLabel: l10n(context).retry,
+          onAction: _retry,
         ),
       );
     }
@@ -1439,29 +1429,13 @@ class _ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.error_outline, color: theme.colorScheme.error, size: 40),
-            const SizedBox(height: 16),
-            Text(
-              error,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-            if (onRetry != null) ...[
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: onRetry,
-                child: Text(l10n(context).retry),
-              ),
-            ],
-          ],
+        child: ErrorPrompt(
+          message: error,
+          actionLabel: onRetry == null ? null : l10n(context).retry,
+          onAction: onRetry,
         ),
       ),
     );

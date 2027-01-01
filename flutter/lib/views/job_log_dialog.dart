@@ -7,6 +7,7 @@ import '../merge_request/merge_request_models.dart';
 import '../state/async_value.dart';
 import '../theme/semantic_colors.dart';
 import '../utils/job_log_formatter.dart';
+import '../widgets/error_prompt.dart';
 
 /// Shows the live, auto-updating trace for a CI/CD job.
 ///
@@ -174,13 +175,13 @@ class _JobLogDialogState extends State<JobLogDialog> {
     final error = _value.errorOrNull;
     if (error != null && _value.valueOrNull == null) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('$error', textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            TextButton(onPressed: _retry, child: Text(l10n(context).retry)),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ErrorPrompt(
+            message: '$error',
+            actionLabel: l10n(context).retry,
+            onAction: _retry,
+          ),
         ),
       );
     }
@@ -194,24 +195,10 @@ class _JobLogDialogState extends State<JobLogDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_lastError != null)
-          Container(
-            color: theme.colorScheme.errorContainer,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '$_lastError',
-                    style: TextStyle(color: theme.colorScheme.onErrorContainer),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.refresh, size: 18),
-                  tooltip: l10n(context).retry,
-                  onPressed: _retry,
-                ),
-              ],
-            ),
+          ErrorPrompt(
+            message: '$_lastError',
+            actionLabel: l10n(context).retry,
+            onAction: _retry,
           ),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         Expanded(

@@ -420,7 +420,7 @@ class _McpServerDialogState extends State<_McpServerDialog> {
                     : (s) => setState(() => _transport = s.first),
               ),
               const SizedBox(height: 8),
-              TextFormField(
+              AppTextFormField(
                 key: const Key('mcp_name'),
                 controller: _name,
                 decoration: InputDecoration(
@@ -431,7 +431,7 @@ class _McpServerDialogState extends State<_McpServerDialog> {
                 enabled: !_loading,
               ),
               if (_isRemote) ...[
-                TextFormField(
+                AppTextFormField(
                   key: const Key('mcp_url'),
                   controller: _url,
                   decoration: InputDecoration(
@@ -441,7 +441,7 @@ class _McpServerDialogState extends State<_McpServerDialog> {
                   validator: validateUrl,
                   enabled: !_loading,
                 ),
-                TextFormField(
+                AppTextFormField(
                   key: const Key('mcp_headers'),
                   controller: _headers,
                   decoration: InputDecoration(
@@ -452,7 +452,7 @@ class _McpServerDialogState extends State<_McpServerDialog> {
                   enabled: !_loading,
                 ),
               ] else ...[
-                TextFormField(
+                AppTextFormField(
                   key: const Key('mcp_command'),
                   controller: _command,
                   decoration: InputDecoration(
@@ -462,7 +462,7 @@ class _McpServerDialogState extends State<_McpServerDialog> {
                   validator: validateRequired,
                   enabled: !_loading,
                 ),
-                TextFormField(
+                AppTextFormField(
                   key: const Key('mcp_args'),
                   controller: _args,
                   decoration: InputDecoration(
@@ -473,7 +473,7 @@ class _McpServerDialogState extends State<_McpServerDialog> {
                   maxLines: 3,
                   enabled: !_loading,
                 ),
-                TextFormField(
+                AppTextFormField(
                   key: const Key('mcp_env'),
                   controller: _env,
                   decoration: InputDecoration(
@@ -499,10 +499,7 @@ class _McpServerDialogState extends State<_McpServerDialog> {
               ),
               if (_error.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text(
-                  _error,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                ErrorPrompt(message: _error),
               ],
             ],
           ),
@@ -734,7 +731,7 @@ class _McpbInstallDialogState extends State<McpbInstallDialog> {
                         : (v) => setState(() => _bools[f.key] = v),
                   )
                 else
-                  TextFormField(
+                  AppTextFormField(
                     key: Key('mcpb_cfg_${f.key}'),
                     controller: _controllers[f.key],
                     decoration: InputDecoration(
@@ -757,7 +754,7 @@ class _McpbInstallDialogState extends State<McpbInstallDialog> {
               ],
               if (_error.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text(_error, style: TextStyle(color: theme.colorScheme.error)),
+                ErrorPrompt(message: _error),
               ],
             ],
           ),
