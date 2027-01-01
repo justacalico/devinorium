@@ -648,7 +648,21 @@ async fn create_project(app: &Router, cookie: &str) -> i64 {
 }
 
 async fn make_thread(app: &Router, cookie: &str, project_id: i64, title: &str) -> String {
-    let body = format!(r#"{{"project_id":{project_id},"title":"{title}"}}"#);
+    make_thread_with_model(app, cookie, project_id, title, None).await
+}
+
+async fn make_thread_with_model(
+    app: &Router,
+    cookie: &str,
+    project_id: i64,
+    title: &str,
+    model: Option<&str>,
+) -> String {
+    let mut payload = serde_json::json!({"project_id": project_id, "title": title});
+    if let Some(model) = model {
+        payload["model"] = model.into();
+    }
+    let body = payload.to_string();
     let resp = app
         .clone()
         .oneshot(authed("POST", "/api/threads", cookie, &body))
@@ -1310,7 +1324,7 @@ async fn thread_send_uses_stub_provider_and_persists_messages() {
     let cookie = login(&app).await;
 
     let pid = create_project(&app, &cookie).await;
-    let tid = make_thread(&app, &cookie, pid, "T").await;
+    let tid = make_thread_with_model(&app, &cookie, pid, "T", Some("stub-1")).await;
 
     // Send a message (multipart).
     let boundary = "----testboundary";
@@ -1582,7 +1596,7 @@ async fn thread_send_streams_reply_as_sse() {
     let cookie = login(&app).await;
 
     let pid = create_project(&app, &cookie).await;
-    let tid = make_thread(&app, &cookie, pid, "T").await;
+    let tid = make_thread_with_model(&app, &cookie, pid, "T", Some("stub-1")).await;
 
     let boundary = "----streamboundary";
     let body = format!(
@@ -16627,7 +16641,7 @@ async fn usage_endpoint_reports_per_turn_deltas() {
     let cookie = login(&app).await;
 
     let pid = create_project(&app, &cookie).await;
-    let tid = make_thread(&app, &cookie, pid, "Usage").await;
+    let tid = make_thread_with_model(&app, &cookie, pid, "Usage", Some("stub-1")).await;
 
     send_prompt(&app, &cookie, &tid, "first").await;
     send_prompt(&app, &cookie, &tid, "second").await;
