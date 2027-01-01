@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.156.1 - 2027-01-01
+#### Bug Fixes
+- 定期刷新模型目录缓存以显示运行时新增模型 - (85025eb) - HttpAnimations
+- 实时读取 opencode 模型目录，避免只显示 big-pickle - (b4fedd2) - HttpAnimations
+
+- - -
+
 ## v0.156.0 - 2027-01-01
 #### Features
 - 线程时间线改为 OpenCode 风格 - (bd0248a) - HttpAnimations
