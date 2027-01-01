@@ -2,6 +2,11 @@ part of 'package:devinorium_frontend/state/app_state.dart';
 
 const _selectedProviderKey = 'devinorium_selected_provider';
 const _unavailableProviderRefresh = Duration(seconds: 3);
+
+/// How long a model catalog stays cached before it is refreshed. Providers
+/// such as opencode read new models from their own config while devinorium is
+/// running, so a catalog cached forever would never show them.
+const _modelCatalogRefresh = Duration(seconds: 15);
 const _selectedModelKey = 'devinorium_selected_model';
 const _selectedReasoningKey = 'devinorium_selected_reasoning';
 const _selectedPermissionKey = 'devinorium_selected_permission';
@@ -44,6 +49,10 @@ mixin ModelStore on AppStateBase {
   /// model switch does not refetch a provider once it is in here.
   @override
   final Map<String, List<ModelInfo>> _modelsByProvider = {};
+  @override
+  final Map<String, DateTime> _modelsFetchedAt = {};
+  @override
+  final Map<String, Future<List<ModelInfo>>> _modelsInflight = {};
   @override
   final Map<String, List<ProviderInfo>> _providersByMachine = {};
   final Map<String, DateTime> _providersFetchedAt = {};
@@ -201,6 +210,30 @@ mixin ModelStore on AppStateBase {
     return false;
   }
 
+  bool _catalogIsStale(String key) {
+    final fetched = _modelsFetchedAt[key];
+    if (fetched == null) return true;
+    return clock.now().difference(fetched) >= _modelCatalogRefresh;
+  }
+
+  /// Fetch one provider's catalog, sharing an in-flight request so the
+  /// picker's `ensureModelsFor` and `preloadModelCatalogs` do not duplicate it.
+  Future<List<ModelInfo>> _fetchModels(
+    String providerId,
+    String? nodeId,
+    String key,
+  ) {
+    final existing = _modelsInflight[key];
+    if (existing != null) return existing;
+    final future = api
+        .listModels(provider: providerId, nodeId: nodeId)
+        .whenComplete(() {
+          _modelsInflight.remove(key);
+        });
+    _modelsInflight[key] = future;
+    return future;
+  }
+
   @override
   Future<void> preloadModelCatalogs() async {
     final nodeId = _activeProjectNodeId;
@@ -211,15 +244,15 @@ mixin ModelStore on AppStateBase {
       if (!provider.enabled) continue;
       if (nodeId == null && !provider.isAvailable) continue;
       final key = _catalogKey(provider.id, nodeId);
-      if (_modelsByProvider.containsKey(key) || _modelsCatalogKey == key) {
+      final hasCached =
+          _modelsByProvider.containsKey(key) ||
+          (_modelsCatalogKey == key && _models.isNotEmpty);
+      if (hasCached && !_catalogIsStale(key)) {
         continue;
       }
       requests.add(() async {
         try {
-          final models = await api.listModels(
-            provider: provider.id,
-            nodeId: nodeId,
-          );
+          final models = await _fetchModels(provider.id, nodeId, key);
           return MapEntry(key, models);
         } catch (_) {
           return null;
@@ -231,13 +264,24 @@ mixin ModelStore on AppStateBase {
     if (generation != _serverSeq || _isDisposed) return;
     var changed = false;
     for (final result in results) {
-      if (result == null || _modelsByProvider.containsKey(result.key)) {
+      if (result == null) continue;
+      if (_modelsByProvider.containsKey(result.key) &&
+          !_catalogIsStale(result.key)) {
         continue;
       }
       _modelsByProvider[result.key] = result.value;
+      _modelsFetchedAt[result.key] = clock.now();
       changed = true;
     }
-    if (changed) notifyListeners();
+    if (changed) {
+      final active = _modelsByProvider[_modelsCatalogKey];
+      if (active != null) {
+        _models = List.of(active);
+        _revalidateSelectedModel();
+        _revalidateSelectedReasoning();
+      }
+      notifyListeners();
+    }
   }
 
   /// Refresh the cached version info for one provider, or for every known
@@ -297,6 +341,7 @@ mixin ModelStore on AppStateBase {
     }
     return 'host';
   }
+
   @override
   String get defaultPermission => _selectedPermission;
   @override
@@ -449,9 +494,10 @@ mixin ModelStore on AppStateBase {
 
     final key = _catalogKey(providerId, nodeId);
     final cached = _modelsByProvider[key];
-    if (cached != null) {
+    final active = _modelsCatalogKey == key && _models.isNotEmpty;
+    if ((cached != null || active) && !_catalogIsStale(key)) {
       ++_modelsRequestSeq;
-      _models = List.of(cached);
+      _models = List.of(cached ?? _models);
       _modelsProvider = providerId;
       _modelsNode = nodeId ?? '';
       _revalidateSelectedModel(threadStore: threadStore);
@@ -462,9 +508,10 @@ mixin ModelStore on AppStateBase {
 
     final seq = ++_modelsRequestSeq;
     try {
-      final models = await api.listModels(provider: providerId, nodeId: nodeId);
+      final models = await _fetchModels(providerId, nodeId, key);
       if (seq != _modelsRequestSeq) return;
       _modelsByProvider[key] = models;
+      _modelsFetchedAt[key] = clock.now();
       _models = models;
       _modelsProvider = providerId;
       _modelsNode = nodeId ?? '';
@@ -473,6 +520,12 @@ mixin ModelStore on AppStateBase {
       notifyListeners();
     } catch (_) {
       // Keep the previous list on failure; the provider may be offline.
+      if (cached != null && seq == _modelsRequestSeq) {
+        _models = List.of(cached);
+        _modelsProvider = providerId;
+        _modelsNode = nodeId ?? '';
+        notifyListeners();
+      }
     }
   }
 
@@ -646,6 +699,8 @@ mixin ModelStore on AppStateBase {
     }
 
     final effectiveEntry = findProvider(effectiveProvider);
+    final nodeId = _activeProjectNodeId;
+    final key = _catalogKey(effectiveProvider, nodeId);
     if (effectiveProvider.isEmpty ||
         (effectiveEntry != null && !effectiveEntry.isAvailable)) {
       // A provider whose CLI is missing has no catalog to list; skip the
@@ -654,19 +709,16 @@ mixin ModelStore on AppStateBase {
       _models = [];
       _modelsProvider = '';
       _modelsNode = '';
-    } else if (_modelsCatalogKey ==
-            _catalogKey(effectiveProvider, _activeProjectNodeId) &&
-        _models.isNotEmpty) {
+    } else if (_modelsCatalogKey == key &&
+        _models.isNotEmpty &&
+        !_catalogIsStale(key)) {
       _revalidateSelectedModel();
     } else {
-      final nodeId = _activeProjectNodeId;
       try {
-        final models = await api.listModels(
-          provider: effectiveProvider,
-          nodeId: nodeId,
-        );
+        final models = await _fetchModels(effectiveProvider, nodeId, key);
         if (seq != _modelsRequestSeq) return;
-        _modelsByProvider[_catalogKey(effectiveProvider, nodeId)] = models;
+        _modelsByProvider[key] = models;
+        _modelsFetchedAt[key] = clock.now();
         _models = models;
         _modelsProvider = effectiveProvider;
         _modelsNode = nodeId ?? '';

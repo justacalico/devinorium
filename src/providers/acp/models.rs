@@ -109,8 +109,20 @@ fn gemini_model(id: &str, label: &str, is_new: bool) -> ModelInfo {
 
 pub static DEVIN_MODELS: Lazy<Vec<ModelInfo>> = Lazy::new(|| static_models(AgentKind::Devin));
 
-/// List the models `opencode` knows about. `opencode models --verbose`
-/// prints alternating model slugs and pretty-printed JSON metadata blocks:
+/// Maximum time for one opencode catalog probe.
+const OPENCODE_MODELS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// List the models `opencode` currently knows about.
+///
+/// `opencode models` normally talks to opencode's long-running background
+/// service, which caches the configuration it loaded when it started. A model
+/// added to the user's opencode config after that service started would never
+/// appear in its answer. `--standalone` runs the query against a private
+/// server, which reloads config on every call so newly added models show up
+/// without restarting devinorium (or opencode's service).
+///
+/// Builds that accept `--verbose` print alternating model slugs and
+/// pretty-printed JSON metadata blocks:
 ///
 /// ```text
 /// opencode/big-pickle
@@ -122,61 +134,79 @@ pub static DEVIN_MODELS: Lazy<Vec<ModelInfo>> = Lazy::new(|| static_models(Agent
 /// }
 /// ```
 ///
-/// Falls back to the plain `opencode models` slug list when the verbose
-/// output cannot be parsed.
+/// Newer builds reject `--verbose`, so the plain `opencode models` slug list
+/// is tried first, followed by the older non-standalone invocations and the
+/// ACP agent's advertised `model` select options.
 pub async fn fetch_opencode_models(
     bin: &str,
     env: &[(String, String)],
 ) -> anyhow::Result<Vec<ModelInfo>> {
+    let mut errors = Vec::new();
+    for args in [
+        &["--standalone", "models"][..],
+        &["--standalone", "models", "--verbose"][..],
+        &["models"][..],
+        &["models", "--verbose"][..],
+    ] {
+        match run_opencode_models(bin, env, args).await {
+            Ok(output) if output.status.success() => {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let models = if args.contains(&"--verbose") {
+                    let verbose = parse_opencode_models_verbose(&stdout);
+                    if !verbose.is_empty() {
+                        verbose
+                    } else {
+                        parse_opencode_models_plain(&stdout)
+                    }
+                } else {
+                    parse_opencode_models_plain(&stdout)
+                };
+                if !models.is_empty() {
+                    return Ok(models);
+                }
+                errors.push(format!("{} returned no models", args.join(" ")));
+            }
+            Ok(output) => errors.push(format!(
+                "{} failed: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&output.stderr).trim()
+            )),
+            Err(e) => errors.push(e.to_string()),
+        }
+    }
+
+    // Last resort: ask the ACP agent for its advertised model choices.
+    let acp_args: Vec<String> = AgentKind::Opencode
+        .acp_args()
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+    if let Ok(models) = fetch_initialize_models(bin, &acp_args, env).await {
+        if !models.is_empty() {
+            return Ok(models);
+        }
+    }
+
+    anyhow::bail!("opencode models unavailable: {}", errors.join("; "))
+}
+
+async fn run_opencode_models(
+    bin: &str,
+    env: &[(String, String)],
+    args: &[&str],
+) -> anyhow::Result<std::process::Output> {
     let output = tokio::time::timeout(
-        std::time::Duration::from_secs(15),
+        OPENCODE_MODELS_TIMEOUT,
         crate::shell_path::provider_command(bin)
-            .args(["models", "--verbose"])
+            .args(args.iter().copied())
             .envs(env.iter().cloned())
             .kill_on_drop(true)
             .output(),
     )
     .await
-    .map_err(|_| anyhow::anyhow!("opencode models timed out"))??;
-
-    if !output.status.success() {
-        anyhow::bail!(
-            "opencode models failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let models = parse_opencode_models_verbose(&stdout);
-    if !models.is_empty() {
-        return Ok(models);
-    }
-
-    let plain = parse_opencode_models_plain(&stdout);
-    if !plain.is_empty() {
-        return Ok(plain);
-    }
-
-    // The verbose flag may be unsupported on older builds; try the plain list.
-    let output = tokio::time::timeout(
-        std::time::Duration::from_secs(15),
-        crate::shell_path::provider_command(bin)
-            .arg("models")
-            .envs(env.iter().cloned())
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await
-    .map_err(|_| anyhow::anyhow!("opencode models timed out"))??;
-    if !output.status.success() {
-        anyhow::bail!(
-            "opencode models failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    Ok(parse_opencode_models_plain(&String::from_utf8_lossy(
-        &output.stdout,
-    )))
+    .map_err(|_| anyhow::anyhow!("opencode models timed out"))?
+    .map_err(anyhow::Error::from)?;
+    Ok(output)
 }
 
 /// List the models `grok` can serve. `grok models` only prints ids, so this
@@ -659,5 +689,84 @@ mod tests {
     fn parse_verbose_models_empty_input() {
         assert!(parse_opencode_models_verbose("").is_empty());
         assert!(parse_opencode_models_verbose("no models here").is_empty());
+    }
+
+    #[cfg(unix)]
+    fn fake_opencode(dir: &std::path::Path, standalone_supported: bool) -> std::path::PathBuf {
+        let bin = dir.join("opencode");
+        let supported = if standalone_supported { "1" } else { "0" };
+        let script = format!(
+            r#"#!/bin/sh
+for arg in "$@"; do
+  if [ "$arg" = "--verbose" ]; then
+    echo "Unrecognized flag: --verbose" >&2
+    exit 1
+  fi
+  if [ "$arg" = "--standalone" ]; then
+    standalone=1
+  fi
+done
+echo "$*" >> "__DIR__/calls"
+if [ "${{standalone:-0}}" = 1 ]; then
+  if [ "{supported}" = "1" ]; then
+    cat "__DIR__/models"
+  else
+    echo "Unrecognized flag: --standalone" >&2
+    exit 1
+  fi
+else
+  # Mimics opencode's background service serving a stale config cache.
+  echo "opencode/big-pickle"
+fi
+"#
+        )
+        .replace("__DIR__", &dir.display().to_string());
+        std::fs::write(&bin, script).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        bin
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn standalone_probe_sees_models_added_after_first_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let models_file = dir.path().join("models");
+        std::fs::write(&models_file, "opencode/big-pickle\n").unwrap();
+        let bin = fake_opencode(dir.path(), true);
+        let bin = bin.to_str().unwrap();
+
+        let first = fetch_opencode_models(bin, &[]).await.unwrap();
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].id, "opencode/big-pickle");
+
+        // User adds a model to their opencode config well after startup.
+        std::fs::write(
+            &models_file,
+            "opencode/big-pickle\npolystrata/qwen4-35b-a3b-abliterated-ud-iq2_xs\n",
+        )
+        .unwrap();
+        let second = fetch_opencode_models(bin, &[]).await.unwrap();
+        assert_eq!(second.len(), 2);
+        assert_eq!(
+            second[1].id,
+            "polystrata/qwen4-35b-a3b-abliterated-ud-iq2_xs"
+        );
+        assert_eq!(second[1].family, "polystrata");
+
+        let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
+        assert_eq!(calls, "--standalone models\n--standalone models\n");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn fetch_opencode_models_falls_back_to_plain_cli_on_older_builds() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = fake_opencode(dir.path(), false);
+        let bin = bin.to_str().unwrap();
+
+        let models = fetch_opencode_models(bin, &[]).await.unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].id, "opencode/big-pickle");
     }
 }
