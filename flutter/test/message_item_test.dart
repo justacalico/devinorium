@@ -263,7 +263,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Show thinking'), findsNWidgets(2));
+    expect(find.text('Thought'), findsNWidgets(2));
     expect(find.text('list files'), findsOneWidget);
     expect(find.text('edit main.rs'), findsOneWidget);
   });
@@ -581,8 +581,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('message header shows the send time', (tester) async {
+  testWidgets('user messages sit in a bubble without a role header', (
+    tester,
+  ) async {
     final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'HttpAnimations',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
       activeThreadId: 't1',
       activeThreadDetail: detailWith([
         Message(
@@ -596,37 +607,15 @@ void main() {
 
     await pumpThread(tester, state);
 
-    expect(find.textContaining('You ·'), findsOneWidget);
+    expect(find.text('hi'), findsOneWidget);
+    expect(find.textContaining('You ·'), findsNothing);
+    expect(find.text('HttpAnimations'), findsNothing);
+    expect(find.byType(CircleAvatar), findsNothing);
   });
 
-  testWidgets('user message shows the logged-in username', (tester) async {
-    final state = AppState.test(
-      user: User(
-        id: 1,
-        username: 'HttpAnimations',
-        role: 'user',
-        totpEnabled: false,
-        isOwner: true,
-        providerId: 'devin-cli',
-        providerCommand: 'devin',
-      ),
-      activeThreadId: 't1',
-      activeThreadDetail: detailWith([
-        Message(id: 1, role: 'user', content: 'hi'),
-      ]),
-    );
-
-    await pumpThread(tester, state);
-
-    expect(find.text('HttpAnimations'), findsOneWidget);
-    expect(find.text('You'), findsNothing);
-  });
-
-  testWidgets('assistant avatar uses the selected provider icon', (
+  testWidgets('assistant messages have no avatar or model header', (
     tester,
   ) async {
-    // The persisted thread provider is devin-cli but the picker selection is
-    // codex: the avatar follows the live selection, not the stale record.
     final state = AppState.test(
       selectedProvider: 'codex',
       activeThreadId: 't1',
@@ -651,16 +640,12 @@ void main() {
 
     await pumpThread(tester, state);
 
-    final providerIcon = find.descendant(
-      of: find.byType(CircleAvatar),
-      matching: find.byType(ProviderIcon),
-    );
-    expect(providerIcon, findsOneWidget);
-    expect(tester.widget<ProviderIcon>(providerIcon).providerId, 'codex');
-    expect(find.byIcon(Icons.person_outline), findsOneWidget);
+    expect(find.text('a'), findsOneWidget);
+    expect(find.text('gpt-5'), findsNothing);
+    expect(find.byType(CircleAvatar), findsNothing);
   });
 
-  testWidgets('streaming placeholder uses the selected provider icon', (
+  testWidgets('streaming assistant text has no provider avatar', (
     tester,
   ) async {
     final state = AppState.test(
@@ -673,14 +658,18 @@ void main() {
       ]),
     );
 
-    await pumpThread(tester, state);
-
-    final providerIcon = find.descendant(
-      of: find.byType(CircleAvatar),
-      matching: find.byType(ProviderIcon),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangeNotifierProvider<AppState>.value(
+          value: state,
+          child: const ThreadPage(),
+        ),
+      ),
     );
-    expect(providerIcon, findsOneWidget);
-    expect(tester.widget<ProviderIcon>(providerIcon).providerId, 'grok');
+    await tester.pump();
+
+    expect(find.text('working'), findsOneWidget);
+    expect(find.byType(CircleAvatar), findsNothing);
   });
 
   testWidgets('copy action puts the message text on the clipboard', (

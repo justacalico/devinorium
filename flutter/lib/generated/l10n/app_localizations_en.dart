@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -976,10 +977,81 @@ class AppLocalizationsEn extends AppLocalizations {
   String get thinking => 'Thinking';
 
   @override
+  String get thought => 'Thought';
+
+  @override
   String get hideThinking => 'Hide thinking';
 
   @override
   String get showThinking => 'Show thinking';
+
+  @override
+  String get waitingForShell => 'Waiting for shell';
+
+  @override
+  String get waitingForApproval => 'Waiting for approval';
+
+  @override
+  String get waitingForAnswer => 'Waiting for answer';
+
+  @override
+  String get activityEdited => 'Edited';
+
+  @override
+  String get activityRan => 'Ran';
+
+  @override
+  String get activityRead => 'Read';
+
+  @override
+  String get activityUsed => 'Used';
+
+  @override
+  String get activityExplored => 'Explored';
+
+  @override
+  String activityFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '$count file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String activitySearches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count searches',
+      one: '$count search',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String activityCommands(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commands',
+      one: '$count command',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String activityTools(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tools',
+      one: '$count tool',
+    );
+    return '$_temp0';
+  }
 
   @override
   String toolGroupReadFiles(num count) {

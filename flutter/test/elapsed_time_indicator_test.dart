@@ -1,4 +1,5 @@
 import 'package:clock/clock.dart';
+import 'package:devinorium_frontend/utils/live_activity.dart';
 import 'package:devinorium_frontend/views/elapsed_time_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,10 +19,12 @@ void main() {
       );
 
       expect(find.byType(ElapsedTimeIndicator), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Working'), findsNothing);
     });
 
-    testWidgets('shows nothing when startedAt is null', (tester) async {
+    testWidgets('shows the status without a duration when startedAt is null', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -30,10 +33,13 @@ void main() {
         ),
       );
 
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Working'), findsOneWidget);
+      expect(find.textContaining('s'), findsNothing);
     });
 
-    testWidgets('shows nothing when startedAt is invalid', (tester) async {
+    testWidgets('shows the status without a duration when startedAt is invalid', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -42,7 +48,7 @@ void main() {
         ),
       );
 
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Working'), findsOneWidget);
     });
 
     testWidgets('shows elapsed seconds when active', (tester) async {
@@ -59,7 +65,7 @@ void main() {
         ),
       );
 
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Working'), findsOneWidget);
       expect(find.textContaining('s'), findsOneWidget);
     });
 
@@ -114,8 +120,8 @@ void main() {
           ),
         );
 
-        // Should show approximately 5s.
-        expect(find.text('Working · 5s'), findsOneWidget);
+        expect(find.text('Working'), findsOneWidget);
+        expect(find.text('5s'), findsOneWidget);
       });
     });
 
@@ -138,8 +144,54 @@ void main() {
           ),
         );
 
-        expect(find.text('Thinking · 5s'), findsOneWidget);
+        expect(find.text('Thinking'), findsOneWidget);
+        expect(find.text('5s'), findsOneWidget);
       });
+    });
+
+    testWidgets('thinking wins over a waiting activity', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: ElapsedTimeIndicator(
+              startedAt: null,
+              active: true,
+              thinking: true,
+              activity: LiveActivity.waitingShell,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Thinking'), findsOneWidget);
+      expect(find.text('Waiting for shell'), findsNothing);
+    });
+
+    testWidgets('labels waiting for shell, approval, and answer', (
+      tester,
+    ) async {
+      Future<void> pumpActivity(LiveActivity activity) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ElapsedTimeIndicator(
+                startedAt: null,
+                active: true,
+                activity: activity,
+              ),
+            ),
+          ),
+        );
+      }
+
+      await pumpActivity(LiveActivity.waitingShell);
+      expect(find.text('Waiting for shell'), findsOneWidget);
+
+      await pumpActivity(LiveActivity.waitingApproval);
+      expect(find.text('Waiting for approval'), findsOneWidget);
+
+      await pumpActivity(LiveActivity.waitingAnswer);
+      expect(find.text('Waiting for answer'), findsOneWidget);
     });
 
     testWidgets('stops timer when active becomes false', (tester) async {
@@ -156,7 +208,7 @@ void main() {
         ),
       );
 
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Working'), findsOneWidget);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -170,7 +222,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Working'), findsNothing);
     });
   });
 }

@@ -32,62 +32,84 @@ class _ThinkingBlockState extends State<_ThinkingBlock> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l = l10n(context);
-    final label = widget.working
-        ? l.thinking
-        : (_expanded ? l.hideThinking : l.showThinking);
-    final labelStyle = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
+    final text = _text;
+    final heading = reasoningHeading(text);
+    final hasDetails = text.trim().isNotEmpty;
+    final word = widget.working ? l.thinking : l.thought;
+    final wordStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurface,
       fontWeight: FontWeight.w500,
     );
-
-    final text = _text;
+    final headingStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         InkWell(
-          onTap: () => setState(() => _expanded = !_expanded),
+          onTap: hasDetails
+              ? () => setState(() => _expanded = !_expanded)
+              : null,
           borderRadius: BorderRadius.circular(6),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            decoration: BoxDecoration(
-              color: _expanded
-                  ? theme.colorScheme.surfaceContainer
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            margin: const EdgeInsets.only(bottom: 2),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
-                Icon(
-                  Icons.psychology_outlined,
-                  size: 16,
-                  color: theme.colorScheme.tertiary,
+                TextShimmer(
+                  text: word,
+                  style: wordStyle,
+                  active: widget.working,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          label,
-                          style: labelStyle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                if (!_expanded && heading != null && heading.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 280),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      layoutBuilder: (current, previous) {
+                        return Stack(
+                          alignment: Alignment.centerLeft,
+                          children: [
+                            ...previous,
+                            ?current,
+                          ],
+                        );
+                      },
+                      transitionBuilder: (child, animation) {
+                        final offset = Tween<Offset>(
+                          begin: const Offset(0, 0.55),
+                          end: Offset.zero,
+                        ).animate(animation);
+                        return FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: offset,
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: Text(
+                        heading,
+                        key: ValueKey(heading),
+                        style: headingStyle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      if (widget.working)
-                        _ThinkingDots(active: true, style: labelStyle),
-                    ],
+                    ),
                   ),
-                ),
-                Icon(
-                  _expanded ? Icons.expand_less : Icons.expand_more,
-                  size: 14,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+                ] else
+                  const Spacer(),
+                if (hasDetails)
+                  Icon(
+                    _expanded
+                        ? Icons.expand_less
+                        : Icons.expand_more,
+                    size: 16,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
               ],
             ),
           ),
@@ -98,35 +120,23 @@ class _ThinkingBlockState extends State<_ThinkingBlock> {
               ? const SizedBox.shrink(key: ValueKey('empty'))
               : Container(
                   width: double.infinity,
-                  margin: const EdgeInsets.only(top: 8),
+                  margin: const EdgeInsets.only(top: 4, bottom: 4),
                   padding: const EdgeInsets.only(left: 12, top: 4, bottom: 4),
                   decoration: BoxDecoration(
                     border: Border(
                       left: BorderSide(
-                        color: theme.colorScheme.outline,
+                        color: theme.colorScheme.outlineVariant,
                         width: 2,
                       ),
                     ),
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.access_time,
-                        size: 16,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          text,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            height: 1.5,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    text,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      height: 1.5,
+                      fontSize: 13,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
           crossFadeState: _expanded
@@ -135,7 +145,7 @@ class _ThinkingBlockState extends State<_ThinkingBlock> {
           duration: const Duration(milliseconds: 200),
           sizeCurve: Curves.easeInOut,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
       ],
     );
   }

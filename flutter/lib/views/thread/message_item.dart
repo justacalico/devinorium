@@ -3,24 +3,26 @@ part of '../thread_page.dart';
 class _MessageItem extends StatefulWidget {
   final Message message;
   final String threadId;
-  final String providerId;
-  final String username;
   final bool thinkingActive;
   final bool isLastMessage;
   final bool sending;
   final bool streaming;
   final bool highlightCode;
+  final String? startedAt;
+  final bool waitingApproval;
+  final bool waitingAnswer;
   const _MessageItem({
     super.key,
     required this.message,
     required this.threadId,
-    required this.providerId,
-    required this.username,
     this.thinkingActive = false,
     this.isLastMessage = false,
     this.sending = false,
     this.streaming = false,
     this.highlightCode = true,
+    this.startedAt,
+    this.waitingApproval = false,
+    this.waitingAnswer = false,
   });
 
   @override
@@ -468,63 +470,16 @@ class _MessageItemState extends State<_MessageItem> {
     );
   }
 
+  bool get _lastRowIsLiveThinking {
+    if (!widget.thinkingActive || _rows.isEmpty) return false;
+    return _rows.last is ThinkingRun;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final message = _message;
     final l = l10n(context);
-    final assistantLabel = message.model.isNotEmpty
-        ? message.model
-        : l.messageRoleAssistant;
-    final (label, avatarBg, avatarFg) = switch (message.role) {
-      'user' => (
-        widget.username.isNotEmpty ? widget.username : l.messageRoleYou,
-        theme.colorScheme.primaryContainer,
-        theme.colorScheme.onPrimaryContainer,
-      ),
-      'assistant' => (
-        assistantLabel,
-        theme.colorScheme.secondaryContainer,
-        theme.colorScheme.onSecondaryContainer,
-      ),
-      'system' => (
-        l.messageRoleSystem,
-        theme.colorScheme.surfaceContainerHighest,
-        theme.colorScheme.onSurfaceVariant,
-      ),
-      _ => (
-        l.messageRoleError,
-        theme.colorScheme.errorContainer,
-        theme.colorScheme.onErrorContainer,
-      ),
-    };
-    final providers = context.select<AppState, List<ProviderInfo>>(
-      (state) => state.providers,
-    );
-    final messageProvider = providerInfoFor(providers, widget.providerId);
-    final avatar = switch (message.role) {
-      'assistant' => ProviderIcon(
-        providerId: widget.providerId,
-        driver: messageProvider?.driver,
-        icon: messageProvider?.icon,
-        accentColor: messageProvider?.accentColor,
-        size: 18,
-        color: avatarFg,
-        semanticLabel: providerDisplayName(providers, widget.providerId),
-      ),
-      'user' => const Icon(Icons.person_outline, size: 18),
-      'system' => const Icon(Icons.info_outline, size: 18),
-      _ => const Icon(Icons.warning_amber_outlined, size: 18),
-    };
-
-    final created = message.createdAt?.toLocal();
-    final timeText = created == null
-        ? null
-        : MaterialLocalizations.of(
-            context,
-          ).formatTimeOfDay(TimeOfDay.fromDateTime(created));
-    final labelText = timeText == null ? label : '$label · $timeText';
-
     final rows = _rows;
     final showLoading =
         message.role == 'assistant' && message.content.isEmpty && rows.isEmpty;
@@ -535,93 +490,155 @@ class _MessageItemState extends State<_MessageItem> {
         _message.truncated &&
         _error.isNotEmpty &&
         !_loadingMore;
+    final attachments = message.attachments != null &&
+            message.attachments!.isNotEmpty
+        ? Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final a in message.attachments!) _buildAttachment(context, a),
+            ],
+          )
+        : null;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: avatarBg,
-            foregroundColor: avatarFg,
-            child: avatar,
+    final body = Column(
+      crossAxisAlignment: message.role == 'user'
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        if (message.role == 'system' || message.role == 'error') ...[
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                message.role == 'system'
+                    ? Icons.info_outline
+                    : Icons.warning_amber_outlined,
+                size: 14,
+                color: message.role == 'system'
+                    ? theme.colorScheme.onSurfaceVariant
+                    : theme.colorScheme.error,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                message.role == 'system'
+                    ? l.messageRoleSystem
+                    : l.messageRoleError,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: message.role == 'system'
+                      ? theme.colorScheme.onSurfaceVariant
+                      : theme.colorScheme.error,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  labelText,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                if (rows.isNotEmpty)
-                  SelectionArea(
-                    child: _MessageContextMenu(
-                      message: _message,
-                      isLastMessage: widget.isLastMessage,
-                      sending: widget.sending,
-                      child: _buildRows(context, rows),
-                    ),
-                  ),
-                if (showLoading)
-                  Text(
-                    l10n(context).messageLoading,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                if (showShowMore) ...[
-                  const SizedBox(height: 4),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _expanded = true;
-                      _rows = _runsProjector.project(
-                        _effectiveMessage.allParts,
-                      );
-                    }),
-                    child: Text(l10n(context).showMore),
-                  ),
-                ],
-                if (showLoadingMore) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n(context).loadingMore,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (showLoadError) ...[
-                  const SizedBox(height: 4),
-                  ErrorPrompt(message: _error),
-                ],
-                if (message.attachments != null &&
-                    message.attachments!.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final a in message.attachments!)
-                        _buildAttachment(context, a),
-                    ],
-                  ),
-                ],
-                _MessageActions(
-                  message: _message,
-                  isLastMessage: widget.isLastMessage,
-                  sending: widget.sending,
-                ),
-              ],
+          const SizedBox(height: 4),
+        ],
+        if (rows.isNotEmpty)
+          SelectionArea(
+            child: _MessageContextMenu(
+              message: _message,
+              isLastMessage: widget.isLastMessage,
+              sending: widget.sending,
+              child: message.role == 'user'
+                  ? _UserBubble(child: _buildRows(context, rows))
+                  : _buildRows(context, rows),
+            ),
+          ),
+        if (showLoading)
+          Text(
+            l10n(context).messageLoading,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        if (showShowMore) ...[
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () => setState(() {
+              _expanded = true;
+              _rows = _runsProjector.project(_effectiveMessage.allParts);
+            }),
+            child: Text(l10n(context).showMore),
+          ),
+        ],
+        if (showLoadingMore) ...[
+          const SizedBox(height: 4),
+          Text(
+            l10n(context).loadingMore,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ],
+        if (showLoadError) ...[
+          const SizedBox(height: 4),
+          ErrorPrompt(message: _error),
+        ],
+        if (attachments != null) ...[
+          const SizedBox(height: 8),
+          attachments,
+        ],
+        _MessageActions(
+          message: _message,
+          isLastMessage: widget.isLastMessage,
+          sending: widget.sending,
+        ),
+        if (widget.streaming &&
+            widget.sending &&
+            !_lastRowIsLiveThinking) ...[
+          const SizedBox(height: 8),
+          ElapsedTimeIndicator(
+            startedAt: widget.startedAt,
+            active: true,
+            thinking: widget.thinkingActive,
+            activity: resolveLiveActivity(
+              thinkingActive: widget.thinkingActive,
+              parts: message.parts ?? const [],
+              waitingApproval: widget.waitingApproval,
+              waitingAnswer: widget.waitingAnswer,
+            ),
+          ),
+        ],
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (message.role != 'user') return body;
+          return Align(
+            alignment: Alignment.centerRight,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: constraints.maxWidth * 0.82,
+              ),
+              child: body,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _UserBubble extends StatelessWidget {
+  final Widget child;
+  const _UserBubble({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        child: child,
       ),
     );
   }

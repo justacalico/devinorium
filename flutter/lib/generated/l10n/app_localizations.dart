@@ -1844,6 +1844,12 @@ abstract class AppLocalizations {
   /// **'Thinking'**
   String get thinking;
 
+  /// No description provided for @thought.
+  ///
+  /// In en, this message translates to:
+  /// **'Thought'**
+  String get thought;
+
   /// No description provided for @hideThinking.
   ///
   /// In en, this message translates to:
@@ -1855,6 +1861,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show thinking'**
   String get showThinking;
+
+  /// No description provided for @waitingForShell.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for shell'**
+  String get waitingForShell;
+
+  /// No description provided for @waitingForApproval.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for approval'**
+  String get waitingForApproval;
+
+  /// No description provided for @waitingForAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for answer'**
+  String get waitingForAnswer;
+
+  /// No description provided for @activityEdited.
+  ///
+  /// In en, this message translates to:
+  /// **'Edited'**
+  String get activityEdited;
+
+  /// No description provided for @activityRan.
+  ///
+  /// In en, this message translates to:
+  /// **'Ran'**
+  String get activityRan;
+
+  /// No description provided for @activityRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get activityRead;
+
+  /// No description provided for @activityUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Used'**
+  String get activityUsed;
+
+  /// No description provided for @activityExplored.
+  ///
+  /// In en, this message translates to:
+  /// **'Explored'**
+  String get activityExplored;
+
+  /// No description provided for @activityFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} file} other{{count} files}}'**
+  String activityFiles(int count);
+
+  /// No description provided for @activitySearches.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} search} other{{count} searches}}'**
+  String activitySearches(int count);
+
+  /// No description provided for @activityCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} command} other{{count} commands}}'**
+  String activityCommands(int count);
+
+  /// No description provided for @activityTools.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} tool} other{{count} tools}}'**
+  String activityTools(int count);
 
   /// No description provided for @toolGroupReadFiles.
   ///

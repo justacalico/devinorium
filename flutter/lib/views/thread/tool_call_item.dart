@@ -31,27 +31,17 @@ class _ToolCallItemState extends State<_ToolCallItem> {
     }
 
     final (icon, iconColor) = _toolIconAndColor(tool.kind, theme);
-
-    final (statusIcon, statusColor) = switch (tool.status) {
-      'completed' => (Icons.check, theme.colorScheme.primary),
-      'failed' => (Icons.error_outline, theme.colorScheme.error),
-      'pending' => (Icons.hourglass_empty, theme.colorScheme.onSurfaceVariant),
-      _ => (Icons.play_circle_outline, theme.colorScheme.onSurfaceVariant),
-    };
+    final running = tool.status != 'completed' && tool.status != 'failed';
+    final titleStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurface,
+      fontWeight: FontWeight.w500,
+    );
 
     return InkWell(
       onTap: () => setState(() => _expanded = !_expanded),
       borderRadius: BorderRadius.circular(6),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        decoration: BoxDecoration(
-          color: _expanded
-              ? theme.colorScheme.surfaceContainer
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        margin: const EdgeInsets.only(bottom: 2),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -60,21 +50,28 @@ class _ToolCallItemState extends State<_ToolCallItem> {
                 Icon(icon, size: 16, color: iconColor),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    tool.title,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  child: running
+                      ? TextShimmer(
+                          text: tool.title,
+                          style: titleStyle,
+                          active: true,
+                        )
+                      : Text(
+                          tool.title,
+                          style: titleStyle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                 ),
-                Icon(statusIcon, size: 14, color: statusColor),
-                const SizedBox(width: 4),
+                if (tool.status == 'failed')
+                  Icon(
+                    Icons.error_outline,
+                    size: 14,
+                    color: theme.colorScheme.error,
+                  ),
                 Icon(
                   _expanded ? Icons.expand_less : Icons.expand_more,
-                  size: 14,
+                  size: 16,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ],

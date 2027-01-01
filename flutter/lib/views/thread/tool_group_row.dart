@@ -14,15 +14,30 @@ class _ToolGroupRowState extends State<_ToolGroupRow> {
   bool _expanded = false;
 
   String _summary(AppLocalizations l) {
-    final c = toolGroupCounts(widget.tools);
-    final parts = <String>[
-      if (c.reads > 0) l.toolGroupReadFiles(c.reads),
-      if (c.edits > 0) l.toolGroupChangedFiles(c.edits),
-      if (c.commands > 0) l.toolGroupRanCommands(c.commands),
-      if (c.searches > 0) l.toolGroupSearched(c.searches),
-      if (c.others > 0) l.toolGroupUsedTools(c.others),
-    ];
-    return parts.join(', ');
+    final c = toolGroupFacts(widget.tools);
+    final cars = <String>[];
+    if (c.edits > 0) {
+      if (c.editedNames.isNotEmpty && c.editedNames.length <= 2) {
+        cars.add('${l.activityEdited} ${c.editedNames.join(', ')}');
+      } else {
+        cars.add('${l.activityEdited} ${l.activityFiles(c.edits)}');
+      }
+    }
+    if (c.commands > 0) {
+      cars.add('${l.activityRan} ${l.activityCommands(c.commands)}');
+    }
+    if (c.others > 0) {
+      cars.add('${l.activityUsed} ${l.activityTools(c.others)}');
+    }
+    if (c.reads > 0 || c.searches > 0) {
+      final bits = <String>[
+        if (c.reads > 0) l.activityFiles(c.reads),
+        if (c.searches > 0) l.activitySearches(c.searches),
+      ];
+      final verb = c.reads > 0 ? l.activityRead : l.activityExplored;
+      cars.add('$verb ${bits.join(', ')}');
+    }
+    return cars.join(' · ');
   }
 
   @override
@@ -30,6 +45,7 @@ class _ToolGroupRowState extends State<_ToolGroupRow> {
     final theme = Theme.of(context);
     final l = l10n(context);
     final hasFailed = widget.tools.any((t) => t.status == 'failed');
+    final label = _summary(l);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -38,27 +54,13 @@ class _ToolGroupRowState extends State<_ToolGroupRow> {
         InkWell(
           onTap: () => setState(() => _expanded = !_expanded),
           borderRadius: BorderRadius.circular(6),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            decoration: BoxDecoration(
-              color: _expanded
-                  ? theme.colorScheme.surfaceContainer
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            margin: const EdgeInsets.only(bottom: 2),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
-                Icon(
-                  Icons.handyman_outlined,
-                  size: 16,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    _summary(l),
+                    label,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                       fontWeight: FontWeight.w500,
@@ -72,13 +74,10 @@ class _ToolGroupRowState extends State<_ToolGroupRow> {
                     Icons.error_outline,
                     size: 14,
                     color: theme.colorScheme.error,
-                  )
-                else
-                  Icon(Icons.check, size: 14, color: theme.colorScheme.primary),
-                const SizedBox(width: 4),
+                  ),
                 Icon(
                   _expanded ? Icons.expand_less : Icons.expand_more,
-                  size: 14,
+                  size: 16,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ],
@@ -87,7 +86,7 @@ class _ToolGroupRowState extends State<_ToolGroupRow> {
         ),
         if (_expanded)
           Padding(
-            padding: const EdgeInsets.only(left: 16),
+            padding: const EdgeInsets.only(left: 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
