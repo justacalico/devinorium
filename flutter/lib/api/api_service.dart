@@ -584,8 +584,9 @@ class ApiService {
     if (branch != null) body['branch'] = branch;
     if (worktreePath != null) body['worktree_path'] = worktreePath;
     if (envMode != null && envMode.isNotEmpty) body['env_mode'] = envMode;
-    if (isolation != null && isolation.isNotEmpty)
+    if (isolation != null && isolation.isNotEmpty) {
       body['isolation'] = isolation;
+    }
     final j = await _client.post('/api/threads', body);
     return Thread.fromJson(j);
   }
@@ -724,8 +725,9 @@ class ApiService {
       body['permissions'] = permissions.isEmpty ? null : permissions;
     }
     if (envMode != null && envMode.isNotEmpty) body['env_mode'] = envMode;
-    if (isolation != null && isolation.isNotEmpty)
+    if (isolation != null && isolation.isNotEmpty) {
       body['isolation'] = isolation;
+    }
     if (body.isNotEmpty) {
       await _client.patch('/api/threads/$id', body);
     }
