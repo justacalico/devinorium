@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.152.2 - 2027-01-01
+#### Bug Fixes
+- 修正 Codex 把缓存重读计成令牌用量 - (c1a029c) - HttpAnimations
+
+- - -
+
 ## v0.152.1 - 2026-12-31
 #### Bug Fixes
 - 克隆根目录默认设为主目录 - (39e9633) - HttpAnimations
