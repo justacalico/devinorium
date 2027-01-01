@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::{bad_request, forbidden, map_err_internal, not_found, ApiError};
 use crate::auth::session::CurrentUser;
-use crate::db::federation_nodes::FederationNodeRow;
+use crate::db::federation_nodes::{FederationNodeRow, NewFederationNode};
 use crate::federation::{clean_node_base_url, ONLINE_WINDOW};
 use crate::node_client::NodeClient;
 use crate::AppState;
@@ -42,7 +42,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/federation/nodes/pair", post(pair_node))
         .route("/api/federation/ssh/probe", post(probe_ssh_machine))
         .route("/api/federation/nodes/pair-ssh", post(pair_ssh_machine))
-        .route("/api/federation/nodes/:id", delete(remove_node))
+        .route(
+            "/api/federation/nodes/:id",
+            delete(remove_node).patch(rename_node),
+        )
         .route("/api/federation/nodes/:id/log", get(node_tunnel_log))
         .route("/api/federation/nodes/:id/repair", post(repair_node))
         .route("/api/federation/nodes/:id/update", post(update_node))
@@ -103,6 +106,35 @@ async fn node_tunnel(
 
 fn bad_gateway(msg: impl Into<String>) -> Response {
     (StatusCode::BAD_GATEWAY, Json(ApiError::new(msg.into()))).into_response()
+}
+
+async fn stored_node(state: &AppState, node: FederationNodeRow) -> FederationNodeRow {
+    match state.db.get_federation_node(&node.id).await {
+        Ok(Some(row)) => row,
+        _ => node,
+    }
+}
+
+/// An explicit pair-time name, or a name the owner already set, sticks.
+/// Otherwise the computer's reported name is stored and later probes can
+/// refresh it.
+fn chosen_node_name(
+    requested: Option<&str>,
+    reported: &str,
+    existing: Option<&FederationNodeRow>,
+) -> (String, bool) {
+    if let Some(name) = requested.map(str::trim).filter(|s| !s.is_empty()) {
+        return (name.to_string(), true);
+    }
+    if let Some(row) = existing.filter(|row| row.name_custom) {
+        return (row.name.clone(), true);
+    }
+    let reported = clamp_node_string(reported, MAX_NODE_NAME_LEN);
+    if reported.is_empty() {
+        ("node".to_string(), false)
+    } else {
+        (reported, false)
+    }
 }
 
 /// Node as reported to the UI. `online` reflects the last successful probe.
@@ -249,6 +281,7 @@ async fn list_nodes(State(state): State<AppState>, CurrentUser(user): CurrentUse
     let mut offline = Vec::new();
     for (node, online) in probes.into_iter().zip(results) {
         if online {
+            let node = stored_node(&state, node).await;
             out.push(NodeOut::from_row(node, true, "direct"));
         } else {
             offline.push(node);
@@ -318,6 +351,11 @@ async fn list_nodes(State(state): State<AppState>, CurrentUser(user): CurrentUse
                     }
                 }
             }
+            let current = if online {
+                stored_node(&state, current).await
+            } else {
+                current
+            };
             out.push(NodeOut::from_row(
                 current,
                 online,
@@ -465,7 +503,11 @@ async fn pair_node_with(
     // re-pair and refresh the address because the owner supplied this
     // boot's single-use code. Checked before the exchange so a conflict
     // does not burn that code.
-    if let Ok(Some(existing)) = state.db.get_federation_node(&info.node_id).await {
+    let existing = match state.db.get_federation_node(&info.node_id).await {
+        Ok(row) => row,
+        Err(e) => return map_err_internal(e).into_response(),
+    };
+    if let Some(existing) = &existing {
         if !existing.identity_key.is_empty() && existing.identity_key != info.identity_key {
             return (
                 StatusCode::CONFLICT,
@@ -520,26 +562,20 @@ async fn pair_node_with(
 
     // Satellite-supplied strings get the same hygiene as user input:
     // length cap, no control characters.
-    let pair_name = clamp_node_string(&pair.name, MAX_NODE_NAME_LEN);
     let version = clamp_node_string(&pair.version, 64);
-    let name = req
-        .name
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string())
-        .unwrap_or(pair_name);
+    let (name, name_custom) = chosen_node_name(req.name.as_deref(), &pair.name, existing.as_ref());
 
     match state
         .db
-        .upsert_federation_node(
-            &pair.node_id,
-            &name,
-            &base_url,
-            &version,
-            &pair.token,
-            &info.identity_key,
-        )
+        .upsert_federation_node(NewFederationNode {
+            id: &pair.node_id,
+            name: &name,
+            base_url: &base_url,
+            version: &version,
+            token: &pair.token,
+            identity_key: &info.identity_key,
+            name_custom,
+        })
         .await
     {
         Ok(node) => {
@@ -913,6 +949,54 @@ async fn update_node(
             };
             (status, Json(ApiError::new(message))).into_response()
         }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct RenameNodeRequest {
+    name: String,
+}
+
+async fn rename_node(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    Json(req): Json<RenameNodeRequest>,
+) -> Response {
+    if !user.is_owner {
+        return forbidden();
+    }
+    let name = req.name.trim();
+    if name.is_empty()
+        || name.chars().count() > MAX_NODE_NAME_LEN
+        || name.chars().any(|c| c.is_control())
+    {
+        return bad_request("invalid name");
+    }
+    match state.db.rename_federation_node(&id, name).await {
+        Ok(Some(node)) => {
+            let _ = state
+                .db
+                .audit(
+                    Some(user.id),
+                    "federation.rename_node",
+                    &serde_json::json!({"node_id": id, "name": name}),
+                    None,
+                )
+                .await;
+            let online =
+                state.tunnels.is_connected(&node.id).await || last_seen_fresh(&node.last_seen_at);
+            let transport = if state.tunnels.is_connected(&node.id).await {
+                "outbound"
+            } else if online {
+                "direct"
+            } else {
+                "offline"
+            };
+            Json(NodeOut::from_row(node, online, transport)).into_response()
+        }
+        Ok(None) => not_found(),
+        Err(e) => map_err_internal(e).into_response(),
     }
 }
 

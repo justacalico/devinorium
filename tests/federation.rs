@@ -12,6 +12,7 @@ use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use tower::ServiceExt;
 
+use devinorium::db::federation_nodes::NewFederationNode;
 use devinorium::satellite::{NodeRun, SatelliteState};
 use devinorium::{
     auth,
@@ -197,8 +198,13 @@ struct Satellite {
 }
 
 async fn start_satellite() -> Satellite {
+    start_named_satellite("test-sat").await
+}
+
+async fn start_named_satellite(node_name: &str) -> Satellite {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = test_config(dir.path(), true);
+    let mut cfg = test_config(dir.path(), true);
+    cfg.node_name = node_name.to_string();
     let state = SatelliteState::load(&cfg).await;
     let pairing = state.pairing.read().await;
     let code = pairing.long_code.clone();
@@ -239,6 +245,16 @@ async fn satellite_info_reports_satellite_mode() {
     assert_eq!(v["satellite"], true);
     assert_eq!(v["node_id"], sat.state.node_id);
     assert_eq!(v["name"], "test-sat");
+
+    let unnamed = start_named_satellite("").await;
+    let resp = reqwest::get(format!("{}/api/node/info", unnamed.url))
+        .await
+        .unwrap();
+    let unnamed_info: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(
+        unnamed_info["name"].as_str().unwrap(),
+        devinorium::machine_name::resolve("")
+    );
 
     let resp = reqwest::get(format!("{}/api/node/info?nonce=proof", sat.url))
         .await
@@ -713,6 +729,7 @@ async fn hub_nodes_endpoints_owner_only() {
         ("GET", "/api/federation/discovered"),
         ("POST", "/api/federation/nodes/pair"),
         ("DELETE", "/api/federation/nodes/node-1"),
+        ("PATCH", "/api/federation/nodes/node-1"),
         ("POST", "/api/federation/nodes/node-1/update"),
     ] {
         let resp = app
@@ -798,6 +815,15 @@ async fn hub_pair_lists_and_removes_satellite() {
     assert_eq!(token.len(), 64);
     assert!(!row.identity_key.is_empty());
 
+    // A probe must not replace the name supplied at pairing.
+    sqlx::query(
+        "UPDATE federation_nodes SET last_seen_at = '2000-01-01T00:00:00.000Z' WHERE id = ?",
+    )
+    .bind(&node_id)
+    .execute(db.pool())
+    .await
+    .unwrap();
+
     let resp = app
         .clone()
         .oneshot(authed("GET", "/api/federation/nodes", &cookie, ""))
@@ -805,6 +831,8 @@ async fn hub_pair_lists_and_removes_satellite() {
         .unwrap();
     let listing = body_str(resp.into_body()).await;
     assert!(listing.contains(&node_id));
+    assert!(listing.contains("My node"));
+    assert!(!listing.contains("test-sat"));
     assert!(!listing.contains(&token));
 
     // The stored credential works against the satellite directly.
@@ -834,6 +862,91 @@ async fn hub_pair_lists_and_removes_satellite() {
 }
 
 #[tokio::test]
+async fn hub_rename_keeps_the_label_when_the_machine_is_probed() {
+    let sat = start_satellite().await;
+    let (state, db) = make_state().await;
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let body = format!(r#"{{"url":"{}","code":"{}"}}"#, sat.url, sat.short_code);
+    let resp = app
+        .clone()
+        .oneshot(authed("POST", "/api/federation/nodes/pair", &cookie, &body))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let paired: serde_json::Value =
+        serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    let node_id = paired["id"].as_str().unwrap().to_string();
+    assert_eq!(paired["name"], "test-sat");
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            &format!("/api/federation/nodes/{node_id}"),
+            &cookie,
+            r#"{"name":"AMD Desktop"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let renamed: serde_json::Value =
+        serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    assert_eq!(renamed["name"], "AMD Desktop");
+
+    sqlx::query(
+        "UPDATE federation_nodes SET last_seen_at = '2000-01-01T00:00:00.000Z' WHERE id = ?",
+    )
+    .bind(&node_id)
+    .execute(db.pool())
+    .await
+    .unwrap();
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/federation/nodes", &cookie, ""))
+        .await
+        .unwrap();
+    let listing: serde_json::Value =
+        serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    let listed = listing["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["id"] == node_id)
+        .unwrap();
+    assert_eq!(listed["name"], "AMD Desktop");
+
+    for bad in [
+        r#"{"name":""}"#,
+        r#"{"name":"   "}"#,
+        r#"{"name":"bad\nname"}"#,
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(authed(
+                "PATCH",
+                &format!("/api/federation/nodes/{node_id}"),
+                &cookie,
+                bad,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let resp = app
+        .oneshot(authed(
+            "PATCH",
+            "/api/federation/nodes/missing",
+            &cookie,
+            r#"{"name":"Office"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn hub_pair_refuses_a_conflicting_machine_identity() {
     let sat = start_satellite().await;
     let (state, db) = make_state().await;
@@ -842,14 +955,15 @@ async fn hub_pair_refuses_a_conflicting_machine_identity() {
 
     // Seed a row for the satellite's id with a different identity, as if
     // the machine at that address had been replaced.
-    db.upsert_federation_node(
-        &sat.state.node_id,
-        "old box",
-        &sat.url,
-        "0.1.0",
-        "old-token",
-        "different-identity",
-    )
+    db.upsert_federation_node(NewFederationNode {
+        id: &sat.state.node_id,
+        name: "old box",
+        base_url: &sat.url,
+        version: "0.1.0",
+        token: "old-token",
+        identity_key: "different-identity",
+        name_custom: false,
+    })
     .await
     .unwrap();
 
@@ -936,14 +1050,15 @@ async fn hub_pair_allows_a_matching_machine_identity_to_rebind() {
         .await
         .unwrap();
     let identity = info["identity_key"].as_str().unwrap();
-    db.upsert_federation_node(
-        &sat.state.node_id,
-        "old box",
-        "http://10.0.0.9:7878",
-        "0.1.0",
-        "old-token",
-        identity,
-    )
+    db.upsert_federation_node(NewFederationNode {
+        id: &sat.state.node_id,
+        name: "old box",
+        base_url: "http://10.0.0.9:7878",
+        version: "0.1.0",
+        token: "old-token",
+        identity_key: identity,
+        name_custom: false,
+    })
     .await
     .unwrap();
 
@@ -1295,9 +1410,17 @@ async fn hub_update_node_forwards_to_the_satellite() {
     let node_url = format!("http://{addr}");
 
     let (state, db) = make_state().await;
-    db.upsert_federation_node("node-1", "box", &node_url, "1.0.0", "token", "")
-        .await
-        .unwrap();
+    db.upsert_federation_node(NewFederationNode {
+        id: "node-1",
+        name: "box",
+        base_url: &node_url,
+        version: "1.0.0",
+        token: "token",
+        identity_key: "",
+        name_custom: false,
+    })
+    .await
+    .unwrap();
     let app = devinorium::build_app(state);
     let cookie = login(&app).await;
 
@@ -1330,9 +1453,17 @@ async fn hub_update_node_explains_when_the_machine_is_too_old() {
     let node_url = format!("http://{addr}");
 
     let (state, db) = make_state().await;
-    db.upsert_federation_node("node-1", "box", &node_url, "1.0.0", "token", "")
-        .await
-        .unwrap();
+    db.upsert_federation_node(NewFederationNode {
+        id: "node-1",
+        name: "box",
+        base_url: &node_url,
+        version: "1.0.0",
+        token: "token",
+        identity_key: "",
+        name_custom: false,
+    })
+    .await
+    .unwrap();
     let app = devinorium::build_app(state);
     let cookie = login(&app).await;
 

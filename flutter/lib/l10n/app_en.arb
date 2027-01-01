@@ -1172,6 +1172,14 @@
       }
     }
   },
+  "renameNode": "Rename machine",
+  "@renameNode": {
+    "description": "Button and dialog title for renaming a paired machine"
+  },
+  "renameNodeHint": "Shown in the machine list so you can tell computers apart.",
+  "@renameNodeHint": {
+    "description": "Help text in the rename machine dialog"
+  },
   "tailscaleDescription": "Access this server from other devices on your Tailnet.",
   "@tailscaleDescription": {
     "description": "Help text in the Tailscale settings card"

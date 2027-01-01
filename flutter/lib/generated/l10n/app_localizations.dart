@@ -3362,6 +3362,18 @@ abstract class AppLocalizations {
   /// **'Remove \"{name}\"? Projects on this machine will stop working until it is paired again.'**
   String removeNodeConfirm(String name);
 
+  /// Button and dialog title for renaming a paired machine
+  ///
+  /// In en, this message translates to:
+  /// **'Rename machine'**
+  String get renameNode;
+
+  /// Help text in the rename machine dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Shown in the machine list so you can tell computers apart.'**
+  String get renameNodeHint;
+
   /// Help text in the Tailscale settings card
   ///
   /// In en, this message translates to:

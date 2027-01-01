@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1793,6 +1794,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String removeNodeConfirm(String name) {
     return '移除“$name”？该机器上的项目将停止工作，直到重新配对。';
   }
+
+  @override
+  String get renameNode => '重命名机器';
+
+  @override
+  String get renameNodeHint => '显示在机器列表里，用来区分每台电脑。';
 
   @override
   String get tailscaleDescription => '从同一 Tailnet 中的其他设备访问此服务器';

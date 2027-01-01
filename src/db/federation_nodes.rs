@@ -26,6 +26,21 @@ pub struct FederationNodeRow {
     pub incus: bool,
     #[sqlx(default)]
     pub incus_version: Option<String>,
+    #[sqlx(default)]
+    pub name_custom: bool,
+}
+
+const NODE_COLUMNS: &str = "id, name, base_url, version, token, identity_key, last_seen_at, created_at, os, arch, incus, incus_version, name_custom";
+
+/// Input for pairing or re-pairing a satellite.
+pub struct NewFederationNode<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub base_url: &'a str,
+    pub version: &'a str,
+    pub token: &'a str,
+    pub identity_key: &'a str,
+    pub name_custom: bool,
 }
 
 impl super::Db {
@@ -34,33 +49,32 @@ impl super::Db {
     /// name, version and credential, and refreshes `last_seen_at`.
     pub async fn upsert_federation_node(
         &self,
-        id: &str,
-        name: &str,
-        base_url: &str,
-        version: &str,
-        token: &str,
-        identity_key: &str,
+        node: NewFederationNode<'_>,
     ) -> anyhow::Result<FederationNodeRow> {
-        let row = sqlx::query_as::<_, FederationNodeRow>(
-            "INSERT INTO federation_nodes (id, name, base_url, version, token, identity_key, last_seen_at)
-             VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+        let sql = format!(
+            "INSERT INTO federation_nodes
+                 (id, name, base_url, version, token, identity_key, name_custom, last_seen_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
              ON CONFLICT(id) DO UPDATE SET
                  name = excluded.name,
                  base_url = excluded.base_url,
                  version = excluded.version,
                  token = excluded.token,
                  identity_key = excluded.identity_key,
+                 name_custom = excluded.name_custom,
                  last_seen_at = excluded.last_seen_at
-             RETURNING id, name, base_url, version, token, identity_key, last_seen_at, created_at, os, arch, incus, incus_version",
-        )
-        .bind(id)
-        .bind(name)
-        .bind(base_url)
-        .bind(version)
-        .bind(token)
-        .bind(identity_key)
-        .fetch_one(self.pool())
-        .await?;
+             RETURNING {NODE_COLUMNS}"
+        );
+        let row = sqlx::query_as::<_, FederationNodeRow>(&sql)
+            .bind(node.id)
+            .bind(node.name)
+            .bind(node.base_url)
+            .bind(node.version)
+            .bind(node.token)
+            .bind(node.identity_key)
+            .bind(node.name_custom)
+            .fetch_one(self.pool())
+            .await?;
         Ok(row)
     }
 
@@ -74,7 +88,9 @@ impl super::Db {
         identity_key: &str,
     ) {
         let _ = sqlx::query(
-            "UPDATE federation_nodes SET name = ?, version = ?,
+            "UPDATE federation_nodes SET
+                 name = CASE WHEN name_custom = 0 THEN ? ELSE name END,
+                 version = ?,
                  identity_key = CASE WHEN identity_key = '' THEN ? ELSE identity_key END,
                  last_seen_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
              WHERE id = ?",
@@ -87,24 +103,40 @@ impl super::Db {
         .await;
     }
 
+    pub async fn rename_federation_node(
+        &self,
+        id: &str,
+        name: &str,
+    ) -> anyhow::Result<Option<FederationNodeRow>> {
+        let sql = format!(
+            "UPDATE federation_nodes SET name = ?, name_custom = 1 WHERE id = ?
+             RETURNING {NODE_COLUMNS}"
+        );
+        let row = sqlx::query_as::<_, FederationNodeRow>(&sql)
+            .bind(name)
+            .bind(id)
+            .fetch_optional(self.pool())
+            .await?;
+        Ok(row)
+    }
+
     pub async fn list_federation_nodes(&self) -> anyhow::Result<Vec<FederationNodeRow>> {
-        let rows = sqlx::query_as::<_, FederationNodeRow>(
-            "SELECT id, name, base_url, version, token, identity_key, last_seen_at, created_at, os, arch, incus, incus_version
-             FROM federation_nodes ORDER BY name COLLATE NOCASE, id",
-        )
-        .fetch_all(self.pool())
-        .await?;
+        let sql = format!(
+            "SELECT {NODE_COLUMNS}
+             FROM federation_nodes ORDER BY name COLLATE NOCASE, id"
+        );
+        let rows = sqlx::query_as::<_, FederationNodeRow>(&sql)
+            .fetch_all(self.pool())
+            .await?;
         Ok(rows)
     }
 
     pub async fn get_federation_node(&self, id: &str) -> anyhow::Result<Option<FederationNodeRow>> {
-        let row = sqlx::query_as::<_, FederationNodeRow>(
-            "SELECT id, name, base_url, version, token, identity_key, last_seen_at, created_at, os, arch, incus, incus_version
-             FROM federation_nodes WHERE id = ?",
-        )
-        .bind(id)
-        .fetch_optional(self.pool())
-        .await?;
+        let sql = format!("SELECT {NODE_COLUMNS} FROM federation_nodes WHERE id = ?");
+        let row = sqlx::query_as::<_, FederationNodeRow>(&sql)
+            .bind(id)
+            .fetch_optional(self.pool())
+            .await?;
         Ok(row)
     }
 
@@ -154,6 +186,7 @@ impl super::Db {
 
 #[cfg(test)]
 mod tests {
+    use super::NewFederationNode;
     use crate::db::Db;
 
     async fn db() -> Db {
@@ -164,14 +197,15 @@ mod tests {
     async fn federation_node_roundtrip() {
         let db = db().await;
         let n = db
-            .upsert_federation_node(
-                "id-1",
-                "box",
-                "http://10.0.0.2:7878",
-                "0.1.0",
-                "tok1",
-                "identity",
-            )
+            .upsert_federation_node(NewFederationNode {
+                id: "id-1",
+                name: "box",
+                base_url: "http://10.0.0.2:7878",
+                version: "0.1.0",
+                token: "tok1",
+                identity_key: "identity",
+                name_custom: false,
+            })
             .await
             .unwrap();
         assert_eq!(n.name, "box");
@@ -182,14 +216,15 @@ mod tests {
 
         // Re-registering keeps the row and refreshes the address.
         let n2 = db
-            .upsert_federation_node(
-                "id-1",
-                "box2",
-                "http://10.0.0.9:7878",
-                "0.2.0",
-                "tok2",
-                "identity2",
-            )
+            .upsert_federation_node(NewFederationNode {
+                id: "id-1",
+                name: "box2",
+                base_url: "http://10.0.0.9:7878",
+                version: "0.2.0",
+                token: "tok2",
+                identity_key: "identity2",
+                name_custom: false,
+            })
             .await
             .unwrap();
         assert_eq!(n2.name, "box2");
@@ -199,11 +234,32 @@ mod tests {
         assert_eq!(db.list_federation_nodes().await.unwrap().len(), 1);
 
         assert!(db.get_federation_node("id-1").await.unwrap().is_some());
-        db.upsert_federation_node("legacy", "legacy", "http://10.0.0.8:7878", "", "t", "")
-            .await
-            .unwrap();
-        db.touch_federation_node("legacy", "legacy", "0.3.0", "learned-identity")
-            .await;
+        db.upsert_federation_node(NewFederationNode {
+            id: "legacy",
+            name: "legacy",
+            base_url: "http://10.0.0.8:7878",
+            version: "",
+            token: "t",
+            identity_key: "",
+            name_custom: false,
+        })
+        .await
+        .unwrap();
+        db.touch_federation_node(
+            "legacy",
+            "HP Laptop 45-24562xvd",
+            "0.3.0",
+            "learned-identity",
+        )
+        .await;
+        assert_eq!(
+            db.get_federation_node("legacy")
+                .await
+                .unwrap()
+                .unwrap()
+                .name,
+            "HP Laptop 45-24562xvd"
+        );
         assert_eq!(
             db.get_federation_node("legacy")
                 .await
@@ -212,16 +268,25 @@ mod tests {
                 .identity_key,
             "learned-identity"
         );
-        db.touch_federation_node("id-1", "box2", "0.2.0", "other-identity")
+        let renamed = db
+            .rename_federation_node("id-1", "AMD Desktop")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(renamed.name, "AMD Desktop");
+        assert!(renamed.name_custom);
+        db.touch_federation_node("id-1", "box2", "0.9.0", "other-identity")
             .await;
-        assert_eq!(
-            db.get_federation_node("id-1")
-                .await
-                .unwrap()
-                .unwrap()
-                .identity_key,
-            "identity2"
-        );
+        let kept = db.get_federation_node("id-1").await.unwrap().unwrap();
+        assert_eq!(kept.name, "AMD Desktop");
+        assert_eq!(kept.version, "0.9.0");
+        assert!(kept.name_custom);
+        assert_eq!(kept.identity_key, "identity2");
+        assert!(db
+            .rename_federation_node("missing", "nope")
+            .await
+            .unwrap()
+            .is_none());
         db.update_federation_node_base_url("id-1", "http://10.0.0.10:7878")
             .await
             .unwrap();
@@ -241,12 +306,28 @@ mod tests {
     #[tokio::test]
     async fn list_federation_nodes_orders_by_name() {
         let db = db().await;
-        db.upsert_federation_node("a", "zeta", "http://a", "", "t", "")
-            .await
-            .unwrap();
-        db.upsert_federation_node("b", "Alpha", "http://b", "", "t", "")
-            .await
-            .unwrap();
+        db.upsert_federation_node(NewFederationNode {
+            id: "a",
+            name: "zeta",
+            base_url: "http://a",
+            version: "",
+            token: "t",
+            identity_key: "",
+            name_custom: false,
+        })
+        .await
+        .unwrap();
+        db.upsert_federation_node(NewFederationNode {
+            id: "b",
+            name: "Alpha",
+            base_url: "http://b",
+            version: "",
+            token: "t",
+            identity_key: "",
+            name_custom: false,
+        })
+        .await
+        .unwrap();
         let names: Vec<String> = db
             .list_federation_nodes()
             .await
