@@ -142,6 +142,8 @@ docker run -d --name devinorium \
 
 The database and server configuration are in `/home/devinorium/data`. Project files are not guaranteed to be in that volume. Put project roots below `/home/devinorium/data` or mount another volume if projects must survive container replacement.
 
+This image is a hub. Isolated workspaces run on a Linux host or a paired Linux machine, not inside this container. See [Isolated workspaces](isolated-workspaces.md).
+
 Provider CLIs and their credentials are not included in the image. Install or mount them separately if agents need them inside the container.
 
 ## systemd service
@@ -180,6 +182,8 @@ sudo systemctl enable --now devinorium
 ```
 
 Agents often need access to project directories outside the service data directory, so do not lock the service down in a way that blocks the work you expect it to do.
+
+Isolated workspaces use Incus on the Linux machine that runs the thread. Turning the setting on tries to install and start Incus for you. The service unit does not need membership in `incus-admin` to start. If Incus is already installed, add the service user to `incus-admin` (or `incus` on older packages) and restart the service. The server also tries `sudo -n incus` when the direct client is denied.
 
 ## Accounts and backups
 

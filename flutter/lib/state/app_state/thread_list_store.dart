@@ -402,6 +402,10 @@ mixin ThreadListStore on AppStateBase {
               previous != null && previous.selectedPermission != 'normal'
               ? previous.selectedPermission
               : detail.thread.permissionMode,
+          selectedIsolation:
+              previous != null && previous.selectedIsolation != 'host'
+              ? previous.selectedIsolation
+              : detail.thread.isolation,
           selectedProvider: previous?.selectedProvider.isNotEmpty == true
               ? previous!.selectedProvider
               : detail.thread.providerId,
@@ -603,6 +607,7 @@ mixin ThreadListStore on AppStateBase {
         selectedModel: model,
         selectedReasoning: reasoning,
         selectedPermission: _selectedPermission,
+        selectedIsolation: t.isolation,
         selectedProvider: t.providerId,
       );
       _threadStores[t.id] = store;
@@ -734,6 +739,10 @@ mixin ThreadListStore on AppStateBase {
                   loadedPrevious.selectedPermission != 'normal'
               ? loadedPrevious.selectedPermission
               : detail.thread.permissionMode,
+          selectedIsolation:
+              loadedPrevious != null && loadedPrevious.selectedIsolation != 'host'
+              ? loadedPrevious.selectedIsolation
+              : detail.thread.isolation,
           selectedProvider: loadedPrevious?.selectedProvider.isNotEmpty == true
               ? loadedPrevious!.selectedProvider
               : detail.thread.providerId,

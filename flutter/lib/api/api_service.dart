@@ -571,6 +571,7 @@ class ApiService {
     String? branch,
     String? worktreePath,
     String? envMode,
+    String? isolation,
   }) async {
     final body = <String, dynamic>{'project_id': projectId};
     if (title != null) body['title'] = title;
@@ -583,6 +584,7 @@ class ApiService {
     if (branch != null) body['branch'] = branch;
     if (worktreePath != null) body['worktree_path'] = worktreePath;
     if (envMode != null && envMode.isNotEmpty) body['env_mode'] = envMode;
+    if (isolation != null && isolation.isNotEmpty) body['isolation'] = isolation;
     final j = await _client.post('/api/threads', body);
     return Thread.fromJson(j);
   }
@@ -709,6 +711,7 @@ class ApiService {
     String? reasoningEffort,
     String? permissions,
     String? envMode,
+    String? isolation,
   }) async {
     final body = <String, dynamic>{};
     if (provider != null && provider.isNotEmpty) body['provider'] = provider;
@@ -720,8 +723,33 @@ class ApiService {
       body['permissions'] = permissions.isEmpty ? null : permissions;
     }
     if (envMode != null && envMode.isNotEmpty) body['env_mode'] = envMode;
+    if (isolation != null && isolation.isNotEmpty) body['isolation'] = isolation;
     if (body.isNotEmpty) {
       await _client.patch('/api/threads/$id', body);
+    }
+  }
+
+  Future<ThreadWorkspace?> getThreadWorkspace(String id) async {
+    try {
+      final j = await _client.get('/api/threads/$id/workspace');
+      return ThreadWorkspace.fromJson(j);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<Uint8List?> getThreadWorkspaceDisplay(String id) async {
+    try {
+      final j = await _client.get('/api/threads/$id/workspace/display');
+      final raw = j['png_base64'];
+      if (raw is! String || raw.isEmpty) return null;
+      return base64Decode(raw);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    } on FormatException {
+      return null;
     }
   }
 
@@ -971,6 +999,8 @@ class ApiService {
     Map<String, String>? providerCommands,
     String? defaultThreadEnvMode,
     List<String>? favoriteModels,
+    bool? isolatedWorkspacesEnabled,
+    String? defaultThreadIsolation,
   }) async {
     final body = <String, dynamic>{};
     if (providerId != null) body['provider_id'] = providerId;
@@ -987,6 +1017,12 @@ class ApiService {
     }
     if (favoriteModels != null) {
       body['favorite_models'] = favoriteModels;
+    }
+    if (isolatedWorkspacesEnabled != null) {
+      body['isolated_workspaces_enabled'] = isolatedWorkspacesEnabled;
+    }
+    if (defaultThreadIsolation != null) {
+      body['default_thread_isolation'] = defaultThreadIsolation;
     }
     final j = await _client.patch('/api/auth/me', body);
     return User.fromJson(j);

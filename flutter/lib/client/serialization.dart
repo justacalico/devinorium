@@ -36,6 +36,8 @@ Map<String, dynamic> threadToJson(Thread thread) => {
   'worktree_deleted_at': thread.worktreeDeletedAt,
   'worktree_cleanup_warning': thread.worktreeCleanupWarning,
   'env_mode': thread.envMode,
+  'isolation': thread.isolation,
+  'workspace_state': thread.workspaceState,
   'pinned': thread.pinned,
   'created_at': thread.createdAt,
   'updated_at': thread.updatedAt,

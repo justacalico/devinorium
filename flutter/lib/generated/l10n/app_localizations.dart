@@ -5449,6 +5449,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This worktree has unsaved or unpushed work. Delete it anyway?'**
   String get deleteWorktreeUnsafeConfirm;
+
+  /// Settings switch for private Linux containers
+  ///
+  /// In en, this message translates to:
+  /// **'Isolated workspaces'**
+  String get isolatedWorkspaces;
+
+  /// Subtitle under the isolated workspaces switch
+  ///
+  /// In en, this message translates to:
+  /// **'Each new thread can get a private Linux container with its own screen.'**
+  String get isolatedWorkspacesDescription;
+
+  /// Host isolation option
+  ///
+  /// In en, this message translates to:
+  /// **'This machine'**
+  String get isolationThisMachine;
+
+  /// Isolated workspace option
+  ///
+  /// In en, this message translates to:
+  /// **'Isolated'**
+  String get isolationIsolated;
+
+  /// Error when no Linux machine can run a container
+  ///
+  /// In en, this message translates to:
+  /// **'Needs a Linux machine with Incus.'**
+  String get isolationNeedsLinux;
+
+  /// Hint for where an isolated workspace runs
+  ///
+  /// In en, this message translates to:
+  /// **'Containers run on the Linux machine the thread is pinned to.'**
+  String get isolationPinnedMachine;
+
+  /// Error when the pinned machine cannot run a container
+  ///
+  /// In en, this message translates to:
+  /// **'This machine cannot run isolated workspaces.'**
+  String get isolationCannotRun;
+
+  /// Error when an existing thread cannot switch to a container
+  ///
+  /// In en, this message translates to:
+  /// **'Start a new thread on a Linux machine.'**
+  String get isolationStartNewThread;
 }
 
 class _AppLocalizationsDelegate

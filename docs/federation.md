@@ -30,6 +30,8 @@ This is useful for a cloud host or a machine in another network. For a machine y
 
 When creating a project, choose the machine that should run it. Agents, files, Git, worktrees, terminals, model listings, and browser sessions for that project run there.
 
+Isolated workspaces use that same pin. A thread set to Isolated runs its container on the Linux worker the project or thread is pinned to. The worker needs Incus. Turning the feature on from the main server asks each paired machine to prepare it. See [Isolated workspaces](isolated-workspaces.md).
+
 A machine that stops answering is shown as offline. Check that the computer is awake and machine sharing is still enabled. Use **Repair** on the machine entry to probe it again. Use **Update machine** while the machine is online to install the latest Devinorium release and restart machine sharing. Machines running versions before remote update support need one manual update first.
 
 Removing a machine revokes its access when it can be reached and removes the pairing from the main server. Projects assigned to it stop working until it is paired again.

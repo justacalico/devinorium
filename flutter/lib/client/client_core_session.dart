@@ -179,6 +179,8 @@ class ClientCoreSession {
               'is_owner': _user!.isOwner,
               'provider_id': _user!.providerId,
               'default_thread_env_mode': _user!.defaultThreadEnvMode,
+              'isolated_workspaces_enabled': _user!.isolatedWorkspacesEnabled,
+              'default_thread_isolation': _user!.defaultThreadIsolation,
             },
       'server_version': _serverVersion,
       'local': _localConnection,
@@ -440,6 +442,7 @@ class ClientCoreSession {
       permissionMode: params['permission_mode'] as String?,
       reasoningEffort: params['reasoning_effort'] as String?,
       envMode: params['env_mode'] as String?,
+      isolation: params['isolation'] as String?,
     );
     return threadToJson(thread);
   }
@@ -495,6 +498,7 @@ class ClientCoreSession {
       model: params['model'] as String?,
       permissionMode: params['permission_mode'] as String?,
       reasoningEffort: params['reasoning_effort'] as String?,
+      isolation: params['isolation'] as String?,
     );
   }
 

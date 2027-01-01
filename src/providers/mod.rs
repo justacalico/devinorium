@@ -166,6 +166,10 @@ pub struct SendOptions {
     /// `session/load`, while Devin and Codex get the full list merged into
     /// their config files so `disabled` flags round-trip.
     pub mcp_servers: Vec<crate::mcp::McpServerConfig>,
+    /// Set when this turn runs inside the thread's isolated workspace.
+    /// `None` keeps the provider on the host. A pending launch only marks
+    /// the turn: the execution node builds the real command.
+    pub isolated: Option<crate::isolated_workspace::IsolatedLaunch>,
 }
 
 impl std::fmt::Debug for SendOptions {

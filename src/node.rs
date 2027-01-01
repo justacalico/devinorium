@@ -100,6 +100,14 @@ pub struct NodeInfo {
     pub identity_key: String,
     #[serde(default)]
     pub signature: String,
+    #[serde(default)]
+    pub os: String,
+    #[serde(default)]
+    pub arch: String,
+    #[serde(default)]
+    pub incus: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incus_version: Option<String>,
 }
 
 /// `POST /api/node/pair` request. `code` is the code the satellite printed
@@ -264,6 +272,14 @@ pub struct WireSendOptions {
     pub owner_plugins: bool,
     #[serde(default)]
     pub computer_use_enabled: bool,
+    #[serde(default = "default_wire_isolation")]
+    pub isolation: String,
+    #[serde(default)]
+    pub thread_id: String,
+}
+
+fn default_wire_isolation() -> String {
+    "host".into()
 }
 
 /// `POST /api/node/run` request. `session_id` present means "continue the
@@ -435,6 +451,36 @@ pub struct CreateNodeTerminal {
     pub cwd: PathBuf,
     #[serde(default)]
     pub thread_id: String,
+    #[serde(default = "default_wire_isolation")]
+    pub isolation: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EnsureWorkspaceRequest {
+    pub thread_id: String,
+    pub host_path: PathBuf,
+    pub provider_id: String,
+    pub provider_bin: PathBuf,
+    pub orch_connect_port: u16,
+    pub orchestration_path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceLimitsRequest {
+    pub thread_id: String,
+    pub cpu: u64,
+    pub memory: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspacePrepareResponse {
+    pub incus: bool,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub os: String,
+    #[serde(default)]
+    pub arch: String,
 }
 
 /// `POST /api/node/clone` request/response.
@@ -607,6 +653,8 @@ mod tests {
         )
         .unwrap();
         assert!(!options.computer_use_enabled);
+        assert_eq!(options.isolation, "host");
+        assert!(options.thread_id.is_empty());
     }
 
     #[test]

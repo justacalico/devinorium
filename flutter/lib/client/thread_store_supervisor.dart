@@ -178,12 +178,16 @@ class ThreadStoreSupervisor {
     String? model,
     String? permissionMode,
     String? reasoningEffort,
+    String? isolation,
   }) async {
     final store = requireStore(threadId);
     if (provider != null) store.selectedProvider = provider;
     if (model != null) store.selectedModel = model;
     if (permissionMode != null) store.selectedPermission = permissionMode;
     if (reasoningEffort != null) store.selectedReasoning = reasoningEffort;
+    if (isolation != null && isolation.isNotEmpty) {
+      store.selectedIsolation = isolation;
+    }
     await store.saveSettings();
     publish(store, force: true);
     return snapshotFor(store);

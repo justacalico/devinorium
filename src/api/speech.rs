@@ -277,6 +277,8 @@ async fn cleanup_transcript(
         cancel_signal: None,
         max_output_tokens: Some(4096),
         mcp_servers: Vec::new(),
+
+        isolated: None,
     };
     let started = provider
         .start(crate::providers::StartRequest { prompt, options })

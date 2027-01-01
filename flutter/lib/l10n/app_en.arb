@@ -2412,5 +2412,37 @@
   "deleteWorktreeConfirm": "Delete this worktree? The conversation and branch stay intact, and the worktree is recreated when you continue the thread.",
   "@deleteWorktreeConfirm": {},
   "deleteWorktreeUnsafeConfirm": "This worktree has unsaved or unpushed work. Delete it anyway?",
-  "@deleteWorktreeUnsafeConfirm": {}
+  "@deleteWorktreeUnsafeConfirm": {},
+  "isolatedWorkspaces": "Isolated workspaces",
+  "@isolatedWorkspaces": {
+    "description": "Settings switch for private Linux containers"
+  },
+  "isolatedWorkspacesDescription": "Each new thread can get a private Linux container with its own screen.",
+  "@isolatedWorkspacesDescription": {
+    "description": "Subtitle under the isolated workspaces switch"
+  },
+  "isolationThisMachine": "This machine",
+  "@isolationThisMachine": {
+    "description": "Host isolation option"
+  },
+  "isolationIsolated": "Isolated",
+  "@isolationIsolated": {
+    "description": "Isolated workspace option"
+  },
+  "isolationNeedsLinux": "Needs a Linux machine with Incus.",
+  "@isolationNeedsLinux": {
+    "description": "Error when no Linux machine can run a container"
+  },
+  "isolationPinnedMachine": "Containers run on the Linux machine the thread is pinned to.",
+  "@isolationPinnedMachine": {
+    "description": "Hint for where an isolated workspace runs"
+  },
+  "isolationCannotRun": "This machine cannot run isolated workspaces.",
+  "@isolationCannotRun": {
+    "description": "Error when the pinned machine cannot run a container"
+  },
+  "isolationStartNewThread": "Start a new thread on a Linux machine.",
+  "@isolationStartNewThread": {
+    "description": "Error when an existing thread cannot switch to a container"
+  }
 }

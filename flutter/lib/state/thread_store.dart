@@ -76,6 +76,7 @@ class ThreadStore {
     String? selectedModel,
     String? selectedReasoning,
     String? selectedPermission,
+    String? selectedIsolation,
     String? selectedProvider,
     String? lastRunStatus,
     this.contextUsage,
@@ -96,6 +97,10 @@ class ThreadStore {
        selectedModel = selectedModel ?? '',
        selectedReasoning = selectedReasoning ?? '',
        selectedPermission = selectedPermission ?? 'normal',
+       selectedIsolation =
+           selectedIsolation ??
+           detail?.valueOrNull?.thread.isolation ??
+           'host',
        selectedProvider = selectedProvider ?? '' {
     _lastRunStatus = lastRunStatus;
   }
@@ -125,6 +130,7 @@ class ThreadStore {
   String selectedModel;
   String selectedReasoning;
   String selectedPermission;
+  String selectedIsolation;
   String selectedProvider;
 
   // Optimistic messages that have been cleared from the composer but not yet
@@ -279,6 +285,7 @@ class ThreadStore {
       selectedModel = d.thread.model;
       selectedReasoning = d.thread.reasoningEffort;
       selectedPermission = d.thread.permissionMode;
+      selectedIsolation = d.thread.isolation;
       selectedProvider = d.thread.providerId;
       _status = ThreadStoreStatus.ready;
       _globalError = '';
@@ -348,6 +355,9 @@ class ThreadStore {
     if (selectedPermission == 'normal') {
       selectedPermission = fresh.thread.permissionMode;
     }
+    if (selectedIsolation == 'host') {
+      selectedIsolation = fresh.thread.isolation;
+    }
     if (selectedProvider.isEmpty) selectedProvider = fresh.thread.providerId;
     _status = ThreadStoreStatus.ready;
     _globalError = '';
@@ -376,6 +386,7 @@ class ThreadStore {
             selectedModel = d.thread.model;
             selectedReasoning = d.thread.reasoningEffort;
             selectedPermission = d.thread.permissionMode;
+            selectedIsolation = d.thread.isolation;
             selectedProvider = d.thread.providerId;
             _status = ThreadStoreStatus.ready;
             _globalError = '';
@@ -654,6 +665,7 @@ class ThreadStore {
         model: selectedModel.isEmpty ? null : selectedModel,
         permissionMode: selectedPermission,
         reasoningEffort: selectedReasoning,
+        isolation: selectedIsolation.isEmpty ? null : selectedIsolation,
       );
       if (_detail.isEmpty) {
         await reloadDetail();
@@ -1076,6 +1088,12 @@ class ThreadStore {
       // Notify the thread list whenever the thread metadata actually
       // changed, including git/worktree updates, so the sidebar stays in
       // sync without a full refresh.
+      if (updated != null &&
+          previous != null &&
+          updated.isolation != previous.isolation &&
+          selectedIsolation == previous.isolation) {
+        selectedIsolation = updated.isolation;
+      }
       if (updated != null && (previous == null || updated != previous)) {
         onThreadUpdated?.call(updated);
       }

@@ -287,6 +287,20 @@ StreamingReduceResult reduceStreamingEvent({
           changed = true;
         }
       }
+      if (decoded.containsKey('isolation')) {
+        final raw = decoded['isolation'];
+        if (raw is String && raw != nextThread.isolation) {
+          nextThread = nextThread.copyWith(isolation: raw);
+          changed = true;
+        }
+      }
+      if (decoded.containsKey('workspace_state')) {
+        final raw = decoded['workspace_state'];
+        if (raw is String && raw != nextThread.workspaceState) {
+          nextThread = nextThread.copyWith(workspaceState: raw);
+          changed = true;
+        }
+      }
       if (decoded.containsKey('branch')) {
         final raw = decoded['branch'];
         if ((raw == null || raw is String) && raw != nextThread.branch) {

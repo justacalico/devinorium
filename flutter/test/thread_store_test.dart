@@ -37,6 +37,7 @@ class _TestApiService extends ApiService {
     String? reasoningEffort,
     String? permissions,
     String? envMode,
+    String? isolation,
   }) {
     updateThreadSettingsCalls++;
     lastProvider = provider;
@@ -2536,6 +2537,7 @@ class _CursorApiService extends ApiService {
     String? reasoningEffort,
     String? permissions,
     String? envMode,
+    String? isolation,
   }) => Future.value();
 
   @override
@@ -2669,6 +2671,7 @@ class _ReloadApiService extends ApiService {
     String? reasoningEffort,
     String? permissions,
     String? envMode,
+    String? isolation,
   }) => Future.value();
 
   @override

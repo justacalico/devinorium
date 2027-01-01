@@ -8,6 +8,7 @@ pub mod clones;
 pub mod federation;
 pub mod files;
 pub mod git;
+pub mod isolated;
 pub mod git_connections;
 pub mod link_metadata;
 pub mod local_webui;

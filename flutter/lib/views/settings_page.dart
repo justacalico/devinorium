@@ -22,6 +22,7 @@ import '../state/app_state.dart';
 import '../theme/theme.dart';
 import '../utils/link_opener.dart';
 import '../utils/pairing_payload.dart';
+import '../utils/isolation.dart';
 import '../utils/permission_modes.dart';
 import '../utils/time_ago.dart';
 import '../widgets/git_provider_icons.dart';
@@ -124,6 +125,10 @@ class _SettingsPageState extends State<SettingsPage> {
         String language,
         bool notificationsEnabled,
         bool multiWindowEnabled,
+        bool supportsIsolatedWorkspaces,
+        bool isolatedWorkspacesEnabled,
+        String defaultThreadIsolation,
+        String globalError,
       })
     >(
       selector: (_, s) => (
@@ -136,6 +141,11 @@ class _SettingsPageState extends State<SettingsPage> {
         language: s.language,
         notificationsEnabled: s.notificationsEnabled,
         multiWindowEnabled: s.multiWindowEnabled,
+        supportsIsolatedWorkspaces:
+            s.user?.supportsIsolatedWorkspaces ?? false,
+        isolatedWorkspacesEnabled: s.isolatedWorkspacesEnabled,
+        defaultThreadIsolation: s.defaultThreadIsolation,
+        globalError: s.globalError,
       ),
       builder: (context, model, _) {
         final l = l10n(context);

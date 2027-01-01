@@ -19038,6 +19038,107 @@ async fn plugins_list_includes_project_scope_with_cwd() {
     let _ = home;
 }
 
+#[tokio::test]
+async fn isolated_workspaces_stay_off_until_enabled() {
+    std::env::set_var("DEVINORIUM_INCUS_AUTOINSTALL", "0");
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/auth/me", &cookie, ""))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let me = serde_json::from_str::<serde_json::Value>(&body_str(resp.into_body()).await).unwrap();
+    assert_eq!(me["isolated_workspaces_enabled"], false);
+    assert_eq!(me["default_thread_isolation"], "isolated");
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "GET",
+            "/api/isolated-workspaces/status",
+            &cookie,
+            "",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let status =
+        serde_json::from_str::<serde_json::Value>(&body_str(resp.into_body()).await).unwrap();
+    assert_eq!(status["user_enabled"], false);
+    assert!(status["can_enable"].is_boolean());
+    assert!(status["reason"].is_string());
+    assert!(status["nodes"].is_array());
+
+    let project = create_project(&app, &cookie).await;
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/threads",
+            &cookie,
+            &format!(r#"{{"project_id":{project},"title":"iso","isolation":"isolated"}}"#),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let thread =
+        serde_json::from_str::<serde_json::Value>(&body_str(resp.into_body()).await).unwrap();
+    assert_eq!(thread["isolation"], "host");
+    assert_eq!(thread["workspace_state"], "absent");
+    let tid = thread["id"].as_str().unwrap();
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            &format!("/api/threads/{tid}"),
+            &cookie,
+            r#"{"isolation":"isolated"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = body_str(resp.into_body()).await;
+    assert!(
+        body.contains("isolated workspaces are disabled"),
+        "body: {body}"
+    );
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/auth/me",
+            &cookie,
+            r#"{"default_thread_isolation":"isolated"}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    if status["can_enable"] == false {
+        let resp = app
+            .clone()
+            .oneshot(authed(
+                "PATCH",
+                "/api/auth/me",
+                &cookie,
+                r#"{"isolated_workspaces_enabled":true}"#,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        let body = body_str(resp.into_body()).await;
+        assert!(
+            body.contains("Needs a Linux machine with Incus."),
+            "body: {body}"
+        );
+    }
+}
+
 fn urlencoding(s: &str) -> String {
     s.chars()
         .map(|c| {

@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2924,4 +2925,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get deleteWorktreeUnsafeConfirm => '此工作树有未保存或未推送的内容。仍要删除吗？';
+
+  @override
+  String get isolatedWorkspaces => '隔离工作区';
+
+  @override
+  String get isolatedWorkspacesDescription => '每个新会话都可以获得一个带独立屏幕的私有 Linux 容器。';
+
+  @override
+  String get isolationThisMachine => '本机';
+
+  @override
+  String get isolationIsolated => '隔离';
+
+  @override
+  String get isolationNeedsLinux => '需要一台装有 Incus 的 Linux 机器。';
+
+  @override
+  String get isolationPinnedMachine => '容器运行在会话所固定的 Linux 机器上。';
+
+  @override
+  String get isolationCannotRun => '本机无法运行隔离工作区。';
+
+  @override
+  String get isolationStartNewThread => '请在一台 Linux 机器上新建会话。';
 }

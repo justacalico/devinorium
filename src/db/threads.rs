@@ -405,6 +405,47 @@ impl super::Db {
         Ok(())
     }
 
+    pub async fn set_thread_isolation(
+        &self,
+        id: &str,
+        user_id: i64,
+        isolation: &str,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE threads SET isolation = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND user_id = ?",
+        )
+        .bind(isolation)
+        .bind(id)
+        .bind(user_id)
+        .execute(self.pool())
+        .await?;
+        Ok(())
+    }
+
+    pub async fn set_workspace_state(
+        &self,
+        id: &str,
+        user_id: i64,
+        workspace_state: &str,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE threads SET workspace_state = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND user_id = ?",
+        )
+        .bind(workspace_state)
+        .bind(id)
+        .bind(user_id)
+        .execute(self.pool())
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_isolated_threads(&self) -> anyhow::Result<Vec<ThreadRow>> {
+        sqlx::query_as::<_, ThreadRow>("SELECT * FROM threads WHERE isolation = 'isolated'")
+            .fetch_all(self.pool())
+            .await
+            .map_err(Into::into)
+    }
+
     /// Drop the provider session and watermark the context estimate at the
     /// thread's newest message. The next send starts a fresh provider
     /// session, so the token estimate only counts what the new session will

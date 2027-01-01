@@ -30,6 +30,7 @@ class _RecordingApi extends ApiService {
     String? reasoningEffort,
     String? permissions,
     String? envMode,
+    String? isolation,
   }) => Future.value();
 
   @override

@@ -180,6 +180,8 @@ pub struct MeResponse {
     /// use their built-in default command.
     pub provider_commands: std::collections::HashMap<String, String>,
     pub favorite_models: Vec<String>,
+    pub isolated_workspaces_enabled: bool,
+    pub default_thread_isolation: String,
 }
 
 fn me_response(user: crate::db::UserRow) -> MeResponse {
@@ -196,6 +198,8 @@ fn me_response(user: crate::db::UserRow) -> MeResponse {
         default_thread_env_mode: user.default_thread_env_mode,
         provider_commands,
         favorite_models,
+        isolated_workspaces_enabled: user.isolated_workspaces_enabled,
+        default_thread_isolation: user.default_thread_isolation,
     }
 }
 
@@ -217,6 +221,10 @@ pub struct UpdateMeRequest {
     pub default_thread_env_mode: Option<String>,
     #[serde(default)]
     pub favorite_models: Option<Vec<String>>,
+    #[serde(default)]
+    pub isolated_workspaces_enabled: Option<bool>,
+    #[serde(default)]
+    pub default_thread_isolation: Option<String>,
 }
 
 pub async fn update_me(
@@ -440,6 +448,51 @@ pub async fn update_me(
             if let Ok(Some(instance)) = crate::providers::instances::resolve(&state.db, pid).await {
                 state.provider_status.invalidate_instance(&instance);
             }
+        }
+    }
+
+    if req.isolated_workspaces_enabled == Some(true) {
+        if let Err(message) = crate::api::isolated::prepare_enable(&state, &user).await {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(auth_json_err(&message)),
+            )
+                .into_response();
+        }
+    }
+    let default_thread_isolation = match req.default_thread_isolation.as_deref() {
+        Some(raw) => {
+            let mode = raw.trim();
+            if !matches!(mode, "host" | "isolated") {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(auth_json_err("invalid default_thread_isolation")),
+                )
+                    .into_response();
+            }
+            let enabling = req.isolated_workspaces_enabled.unwrap_or(user.isolated_workspaces_enabled);
+            if mode == "isolated" && !enabling {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(auth_json_err(crate::isolated_workspace::DISABLED)),
+                )
+                    .into_response();
+            }
+            Some(mode)
+        }
+        None => None,
+    };
+    if req.isolated_workspaces_enabled.is_some() || default_thread_isolation.is_some() {
+        if let Err(e) = state
+            .db
+            .set_isolated_workspaces(
+                user.id,
+                req.isolated_workspaces_enabled,
+                default_thread_isolation,
+            )
+            .await
+        {
+            return crate::api::map_err_internal(e).into_response();
         }
     }
 

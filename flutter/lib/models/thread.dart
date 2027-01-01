@@ -186,6 +186,8 @@ class Thread {
   final String? worktreeDeletedAt;
   final String? worktreeCleanupWarning;
   final String envMode;
+  final String isolation;
+  final String workspaceState;
   final String? nodeId;
   final bool pinned;
   final String createdAt;
@@ -231,6 +233,8 @@ class Thread {
     this.worktreeDeletedAt,
     this.worktreeCleanupWarning,
     this.envMode = 'local',
+    this.isolation = 'host',
+    this.workspaceState = 'absent',
     this.nodeId,
     this.pinned = false,
     required this.createdAt,
@@ -260,6 +264,8 @@ class Thread {
     worktreeDeletedAt: j['worktree_deleted_at'] as String?,
     worktreeCleanupWarning: j['worktree_cleanup_warning'] as String?,
     envMode: j['env_mode'] as String? ?? 'local',
+    isolation: j['isolation'] as String? ?? 'host',
+    workspaceState: j['workspace_state'] as String? ?? 'absent',
     nodeId: j['node_id'] as String?,
     pinned: j['pinned'] as bool? ?? false,
     createdAt: j['created_at'] as String? ?? '',
@@ -298,6 +304,8 @@ class Thread {
     bool? pinned,
     bool? unread,
     String? envMode,
+    String? isolation,
+    String? workspaceState,
     LinkedMergeRequestRef? linkedMr,
     Object? linkedMrOrNull = const _Unset(),
     Object? branch = const _Unset(),
@@ -333,6 +341,8 @@ class Thread {
         ? this.worktreeCleanupWarning
         : (worktreeCleanupWarning as String?),
     envMode: envMode ?? this.envMode,
+    isolation: isolation ?? this.isolation,
+    workspaceState: workspaceState ?? this.workspaceState,
     nodeId: nodeId is _Unset ? this.nodeId : (nodeId as String?),
     pinned: pinned ?? this.pinned,
     createdAt: createdAt,
@@ -369,6 +379,8 @@ class Thread {
         worktreeDeletedAt == other.worktreeDeletedAt &&
         worktreeCleanupWarning == other.worktreeCleanupWarning &&
         envMode == other.envMode &&
+        isolation == other.isolation &&
+        workspaceState == other.workspaceState &&
         nodeId == other.nodeId &&
         pinned == other.pinned &&
         createdAt == other.createdAt &&
@@ -399,6 +411,8 @@ class Thread {
     worktreeDeletedAt,
     worktreeCleanupWarning,
     envMode,
+    isolation,
+    workspaceState,
     nodeId,
     pinned,
     createdAt,
@@ -410,6 +424,24 @@ class Thread {
     shareId,
     orchestration,
   ]);
+}
+
+class ThreadWorkspace {
+  final String isolation;
+  final String workspaceState;
+  final bool display;
+
+  const ThreadWorkspace({
+    required this.isolation,
+    required this.workspaceState,
+    required this.display,
+  });
+
+  factory ThreadWorkspace.fromJson(Map<String, dynamic> j) => ThreadWorkspace(
+    isolation: j['isolation'] as String? ?? 'host',
+    workspaceState: j['workspace_state'] as String? ?? 'absent',
+    display: j['display'] as bool? ?? false,
+  );
 }
 
 /// A thread dropped into the composer so its history is sent along as

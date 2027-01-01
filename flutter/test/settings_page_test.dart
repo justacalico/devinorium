@@ -122,6 +122,8 @@ class _FakeApiService extends ApiService {
     Map<String, String>? providerCommands,
     String? defaultThreadEnvMode,
     List<String>? favoriteModels,
+    bool? isolatedWorkspacesEnabled,
+    String? defaultThreadIsolation,
   }) async {
     updateMeCalls++;
     savedProviderCommand = providerCommand;

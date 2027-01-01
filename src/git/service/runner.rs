@@ -40,6 +40,14 @@ impl GitService {
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("SSH_ASKPASS_REQUIRE", "never")
             .kill_on_drop(true);
+        if crate::isolated_workspace::cwd_is_isolated(cwd) {
+            cmd.arg("-c")
+                .arg("core.hooksPath=/dev/null")
+                .arg("-c")
+                .arg("core.sshCommand=")
+                .arg("-c")
+                .arg("core.fsmonitor=");
+        }
         cmd
     }
 

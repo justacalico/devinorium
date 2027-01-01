@@ -108,21 +108,44 @@ impl AppServer {
         env: &[(String, String)],
         extra_args: &[String],
     ) -> anyhow::Result<Arc<Self>> {
+        Self::spawn_launch(bin, cwd, env, extra_args, None).await
+    }
+
+    pub async fn spawn_launch(
+        bin: &str,
+        cwd: &Path,
+        env: &[(String, String)],
+        extra_args: &[String],
+        launch: Option<&crate::isolated_workspace::IsolatedLaunch>,
+    ) -> anyhow::Result<Arc<Self>> {
+        let inside = launch.is_some_and(|launch| !launch.pending);
+        let (program, args) = if let Some(launch) = launch.filter(|launch| !launch.pending) {
+            let mut provider_args = extra_args.to_vec();
+            provider_args.push("app-server".into());
+            provider_args.push("--stdio".into());
+            launch.argv(&provider_args)
+        } else {
+            let mut provider_args = extra_args.to_vec();
+            provider_args.push("app-server".into());
+            provider_args.push("--stdio".into());
+            (bin.to_string(), provider_args)
+        };
         let mut child = {
             let mut last_err = None;
             let mut spawned = None;
             // ETXTBSY can fire when exec'ing a binary that was written moments
             // ago (installer mid-copy, tests); retry briefly.
             for _ in 0..5 {
-                let mut cmd = Command::new(bin);
-                cmd.args(extra_args)
-                    .args(["app-server", "--stdio"])
+                let mut cmd = Command::new(&program);
+                cmd.args(&args)
                     .envs(env.iter().cloned())
-                    .current_dir(cwd)
                     .stdin(Stdio::piped())
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())
                     .kill_on_drop(true);
+                if !inside {
+                    cmd.current_dir(cwd);
+                }
                 // A fresh process group lets teardown signal grandchildren
                 // too; kill_on_drop alone only reaches the direct child.
                 #[cfg(unix)]

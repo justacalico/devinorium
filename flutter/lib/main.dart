@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'l10n/localized_core_strings.dart';
 import 'l10n/l10n.dart';
 import 'utils/debug_log.dart';
+import 'utils/isolation.dart';
 import 'services/pwa_chrome.dart';
 import 'services/quit_handler.dart';
 import 'services/window_service.dart';
@@ -293,7 +294,8 @@ class _GlobalErrorBanner extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      globalError,
+                      isolationFailureText(l10n(context), globalError) ??
+                          globalError,
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onErrorContainer,
                       ),

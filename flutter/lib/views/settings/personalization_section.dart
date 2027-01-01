@@ -95,6 +95,53 @@ class _PersonalizationSection extends StatelessWidget {
             ),
           ],
         ),
+        if (state.user?.supportsIsolatedWorkspaces == true) ...[
+          SwitchListTile(
+            key: const Key('isolated_workspaces_enabled'),
+            title: Text(l.isolatedWorkspaces),
+            subtitle: Text(l.isolatedWorkspacesDescription),
+            value: state.isolatedWorkspacesEnabled,
+            onChanged: (v) => state.setIsolatedWorkspacesEnabled(v),
+          ),
+          if (state.isolatedWorkspacesEnabled)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l.isolationPinnedMachine,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                DropdownButton<String>(
+                  key: const Key('default_thread_isolation'),
+                  value: state.defaultThreadIsolation == 'host'
+                      ? 'host'
+                      : 'isolated',
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final (id, label) in isolationModeLabels(l))
+                      DropdownMenuItem(value: id, child: Text(label)),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) state.setDefaultThreadIsolation(value);
+                  },
+                ),
+              ],
+            ),
+          if (isolationFailureText(l, state.globalError) case final failure?)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: 16, right: 16),
+              child: Text(
+                failure,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
+        ],
         const SizedBox(height: 24),
         Text(l.notifications, style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),

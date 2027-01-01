@@ -128,6 +128,8 @@ pub struct ThreadOut {
     pub worktree_deleted_at: Option<String>,
     pub worktree_cleanup_warning: Option<String>,
     pub env_mode: String,
+    pub isolation: String,
+    pub workspace_state: String,
     pub node_id: Option<String>,
     pub pinned: bool,
     pub created_at: String,
@@ -170,6 +172,8 @@ impl From<ThreadRow> for ThreadOut {
             worktree_deleted_at: t.worktree_deleted_at,
             worktree_cleanup_warning: t.worktree_cleanup_warning,
             env_mode: t.env_mode,
+            isolation: t.isolation,
+            workspace_state: t.workspace_state,
             node_id: t.node_id,
             pinned: t.pinned,
             created_at: t.created_at,
@@ -303,6 +307,8 @@ pub struct CreateThread {
     pub env_mode: Option<String>,
     /// `local` pins this server, a node id pins a paired machine, absent follows the project.
     pub node_id: Option<String>,
+    /// `host` or `isolated`. Absent follows the user's default when the feature is on.
+    pub isolation: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -410,6 +416,7 @@ pub struct UpdateThread {
     /// `local` pins this server, and a node id pins a paired machine.
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub node_id: Option<Option<String>>,
+    pub isolation: Option<String>,
 }
 
 /// Custom deserializer that maps `null` -> `Some(None)` and a number -> `Some(Some(n))`.
@@ -460,6 +467,8 @@ mod tests {
             worktree_cleanup_warning: None,
             last_activity_at: "2024-01-01T00:00:00Z".into(),
             env_mode: "local".into(),
+            isolation: "host".into(),
+            workspace_state: "absent".into(),
             pinned: true,
             title_user_set: true,
             linked_mr: None,

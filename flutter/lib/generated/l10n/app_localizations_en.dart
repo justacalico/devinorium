@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3087,4 +3088,32 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get deleteWorktreeUnsafeConfirm =>
       'This worktree has unsaved or unpushed work. Delete it anyway?';
+
+  @override
+  String get isolatedWorkspaces => 'Isolated workspaces';
+
+  @override
+  String get isolatedWorkspacesDescription =>
+      'Each new thread can get a private Linux container with its own screen.';
+
+  @override
+  String get isolationThisMachine => 'This machine';
+
+  @override
+  String get isolationIsolated => 'Isolated';
+
+  @override
+  String get isolationNeedsLinux => 'Needs a Linux machine with Incus.';
+
+  @override
+  String get isolationPinnedMachine =>
+      'Containers run on the Linux machine the thread is pinned to.';
+
+  @override
+  String get isolationCannotRun =>
+      'This machine cannot run isolated workspaces.';
+
+  @override
+  String get isolationStartNewThread =>
+      'Start a new thread on a Linux machine.';
 }

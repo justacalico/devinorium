@@ -81,6 +81,8 @@ async fn provider_start_and_send_text() {
                 max_output_tokens: None,
                 mcp_servers: Vec::new(),
                 attachments: vec![],
+
+                isolated: None,
             },
         })
         .await
@@ -107,6 +109,8 @@ async fn provider_start_and_send_text() {
                 max_output_tokens: None,
                 mcp_servers: Vec::new(),
                 attachments: vec![],
+
+                isolated: None,
             },
         })
         .await
@@ -159,6 +163,8 @@ async fn provider_start_with_image_attachment() {
                     mime: "image/png".to_string(),
                     data: png.to_vec(),
                 }],
+
+                isolated: None,
             },
         })
         .await
@@ -248,6 +254,8 @@ async fn provider_grok_start() {
         max_output_tokens: None,
         mcp_servers: Vec::new(),
         attachments: vec![],
+
+        isolated: None,
     };
     let start = p
         .start(StartRequest {
@@ -316,6 +324,8 @@ async fn provider_gemini_start() {
                 max_output_tokens: None,
                 mcp_servers: Vec::new(),
                 attachments: vec![],
+
+                isolated: None,
             },
         })
         .await
@@ -377,6 +387,8 @@ async fn provider_acp_start() {
                 max_output_tokens: None,
                 mcp_servers: Vec::new(),
                 attachments: vec![],
+
+                isolated: None,
             },
         })
         .await
@@ -413,7 +425,9 @@ async fn provider_generates_code() {
                 max_output_tokens: None,
                 mcp_servers: Vec::new(),
                         attachments: vec![],
-            },
+
+                        isolated: None,
+},
         })
         .await
         .expect("start");
@@ -454,7 +468,9 @@ async fn provider_writes_file_in_working_dir() {
                 max_output_tokens: None,
                 mcp_servers: Vec::new(),
                         attachments: vec![],
-            },
+
+                        isolated: None,
+},
         })
         .await
         .expect("start");
@@ -513,6 +529,8 @@ async fn provider_accepts_all_permission_modes() {
                     max_output_tokens: None,
                     mcp_servers: Vec::new(),
                     attachments: vec![],
+
+                    isolated: None,
                 },
             })
             .await;
@@ -559,7 +577,9 @@ async fn provider_accepts_text_attachment() {
                     mime: "text/plain".to_string(),
                     data: b"PINEAPPLE".to_vec(),
                 }],
-            },
+
+                isolated: None,
+},
         })
         .await
         .expect("start with text attachment");

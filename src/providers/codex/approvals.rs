@@ -25,7 +25,11 @@ pub struct ThreadConfig {
 /// Map a Devinorium permission mode ("normal", "accept-edits", "smart",
 /// "bypass") onto codex's `approvalPolicy` + `sandbox` pair.
 pub fn thread_config(permission_mode: &str) -> ThreadConfig {
-    match permission_mode.trim().to_lowercase().as_str() {
+    thread_config_for(permission_mode, false)
+}
+
+pub fn thread_config_for(permission_mode: &str, isolated: bool) -> ThreadConfig {
+    let mut config = match permission_mode.trim().to_lowercase().as_str() {
         "bypass" | "yolo" => ThreadConfig {
             approval_policy: "never",
             sandbox: "danger-full-access",
@@ -44,7 +48,12 @@ pub fn thread_config(permission_mode: &str) -> ThreadConfig {
             approvals_reviewer: "user",
             sandbox_policy: workspace_write_policy(),
         },
+    };
+    if isolated {
+        config.sandbox = "danger-full-access";
+        config.sandbox_policy = json!({ "type": "dangerFullAccess" });
     }
+    config
 }
 
 fn workspace_write_policy() -> Value {

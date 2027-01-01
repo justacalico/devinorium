@@ -390,6 +390,9 @@ pub(crate) async fn ensure_thread_worktree(
     let branch = worktree.0;
     let created_branch = worktree.2;
     let worktree_path = worktree.1.path.to_string_lossy().to_string();
+    if thread.isolation == crate::isolated_workspace::ISOLATED {
+        crate::isolated_workspace::register_isolated_cwd(std::path::Path::new(&worktree_path));
+    }
 
     match state
         .db
@@ -556,6 +559,9 @@ pub(crate) async fn sync_agent_created_worktree(
     // Refresh the cached worktree list so the UI menu includes the new entry.
     let _ = target.git.worktrees(&project_path, true).await;
 
+    if thread.isolation == crate::isolated_workspace::ISOLATED {
+        crate::isolated_workspace::register_isolated_cwd(std::path::Path::new(&worktree_path));
+    }
     thread.worktree_path = Some(worktree_path);
     thread.branch = branch;
     thread.env_mode = "worktree".into();
@@ -579,6 +585,12 @@ pub(crate) async fn cleanup_thread_worktree(
     repo_hint: Option<&Path>,
     node_hint: Option<&crate::db::federation_nodes::FederationNodeRow>,
 ) {
+    let reason = if thread.workspace_state == "absent" {
+        crate::isolated_workspace::DestroyReason::EmptyThread
+    } else {
+        crate::isolated_workspace::DestroyReason::ThreadDelete
+    };
+    crate::isolated_workspace::lifecycle::destroy_thread_workspace(state, thread, reason).await;
     let branch = thread
         .branch
         .as_deref()

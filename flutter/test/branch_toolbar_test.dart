@@ -249,6 +249,7 @@ class _FakeApiService extends ApiService {
     String? reasoningEffort,
     String? permissions,
     String? envMode,
+    String? isolation,
   }) async {
     calls.add('updateThreadSettings:$id:$envMode');
     if (envMode != null) threadEnvMode = envMode;

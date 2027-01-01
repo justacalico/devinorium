@@ -208,6 +208,16 @@ async fn probe_node(state: AppState, node: FederationNodeRow) -> bool {
             &info.identity_key,
         )
         .await;
+    let _ = state
+        .db
+        .set_federation_node_platform(
+            &node.id,
+            &info.os,
+            &info.arch,
+            info.incus,
+            info.incus_version.as_deref(),
+        )
+        .await;
     true
 }
 
@@ -279,6 +289,16 @@ async fn list_nodes(State(state): State<AppState>, CurrentUser(user): CurrentUse
                                     &clamp_node_string(&info.name, MAX_NODE_NAME_LEN),
                                     &clamp_node_string(&info.version, 64),
                                     &info.identity_key,
+                                )
+                                .await;
+                            let _ = state
+                                .db
+                                .set_federation_node_platform(
+                                    &current.id,
+                                    &info.os,
+                                    &info.arch,
+                                    info.incus,
+                                    info.incus_version.as_deref(),
                                 )
                                 .await;
                             let _ = state

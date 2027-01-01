@@ -16,6 +16,7 @@ pub mod federation;
 pub mod federation_tunnel;
 pub mod fs_usage;
 pub mod git;
+pub mod isolated_workspace;
 pub mod link_metadata;
 pub mod live_emit;
 pub mod local_webui;
@@ -278,6 +279,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(api::push::router())
         .merge(api::update::router())
         .merge(api::usage::router())
+        .merge(api::isolated::router())
         .route("/api/auth/me", get(api::auth::me))
         .route("/api/auth/me", axum::routing::patch(api::auth::update_me))
         .route(

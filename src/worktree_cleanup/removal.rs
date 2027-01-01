@@ -103,6 +103,12 @@ pub(super) async fn remove_candidate(
         return Ok(false);
     }
 
+    crate::isolated_workspace::lifecycle::destroy_thread_workspace(
+        state,
+        thread,
+        crate::isolated_workspace::DestroyReason::WorktreeCleanup,
+    )
+    .await;
     super::emit_cleanup_thread_update(state, &thread.id, thread.user_id).await;
 
     let date = Utc::now().format("%Y-%m-%d").to_string();

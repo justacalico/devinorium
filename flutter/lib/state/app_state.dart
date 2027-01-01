@@ -613,6 +613,7 @@ class AppState extends AppStateBase
     String? selectedReasoning,
     String? selectedPermission,
     String? selectedProvider,
+    String? selectedIsolation,
   }) {
     final store = ThreadStore(
       api: api,
@@ -636,6 +637,7 @@ class AppState extends AppStateBase
       selectedReasoning: selectedReasoning,
       selectedPermission: selectedPermission,
       selectedProvider: selectedProvider,
+      selectedIsolation: selectedIsolation,
     );
     store.onAuthFailure = () => unawaited(_routeToLogin());
     _configureStore(store);
