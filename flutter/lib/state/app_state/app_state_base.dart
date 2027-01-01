@@ -689,6 +689,9 @@ abstract class AppStateBase extends ChangeNotifier {
   Future<void> mkdir(String name);
   Future<void> deleteFile(String path);
   Future<void> _loadModelsAndProviders();
+  Future<void> _ensureProvidersForMachine(String? nodeId, {bool force = false});
+  void _rememberProviders(String machine, List<ProviderInfo> providers);
+  void _clearCachedProviders();
   Future<void> refreshProviderVersion({String? providerId});
   Future<void> bootstrap();
   Future<void> _ensureLocalServer();

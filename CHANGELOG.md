@@ -2,6 +2,27 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.153.1 - 2027-01-01
+#### Bug Fixes
+- 安装后无需重启即可使用新的 provider - (a5db06c) - HttpAnimations
+
+- - -
+
+## v0.153.0 - 2027-01-01
+#### Features
+- 用自定义错误提示替换默认 Flutter 错误 - (7f01932) - HttpAnimations
+#### Bug Fixes
+- 补上议题加载判断的花括号 - (6ee954f) - HttpAnimations
+- 修复网页端发送图片附件失败 - (f191c0b) - HttpAnimations
+
+- - -
+
+## v0.152.2 - 2027-01-01
+#### Bug Fixes
+- 修正 Codex 把缓存重读计成令牌用量 - (c1a029c) - HttpAnimations
+
+- - -
+
 ## v0.152.1 - 2026-12-31
 #### Bug Fixes
 - 克隆根目录默认设为主目录 - (39e9633) - HttpAnimations

@@ -5042,12 +5042,6 @@ abstract class AppLocalizations {
   /// **'Port'**
   String get setupPort;
 
-  /// No description provided for @setupDefaultModel.
-  ///
-  /// In en, this message translates to:
-  /// **'Default model'**
-  String get setupDefaultModel;
-
   /// No description provided for @setupSecureCookie.
   ///
   /// In en, this message translates to:
@@ -5497,6 +5491,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start a new thread on a Linux machine.'**
   String get isolationStartNewThread;
+
+  /// No description provided for @screenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This part of the screen failed to load'**
+  String get screenFailed;
 }
 
 class _AppLocalizationsDelegate

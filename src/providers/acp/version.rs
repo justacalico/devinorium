@@ -2,7 +2,6 @@
 
 use once_cell::sync::Lazy;
 use serde::Deserialize;
-use tokio::process::Command;
 
 use super::provider::AcpProvider;
 use super::spec::AgentKind;
@@ -43,7 +42,7 @@ impl AcpProvider {
     async fn grok_latest_version(&self) -> Option<String> {
         let output = tokio::time::timeout(
             std::time::Duration::from_secs(10),
-            Command::new(&self.bin)
+            crate::shell_path::provider_command(&self.bin)
                 .args(["update", "--check", "--json"])
                 .envs(self.env.iter().cloned())
                 .kill_on_drop(true)
@@ -92,7 +91,7 @@ impl AcpProvider {
         for attempt in 0..5 {
             match tokio::time::timeout(
                 std::time::Duration::from_secs(10),
-                Command::new(&self.bin)
+                crate::shell_path::provider_command(&self.bin)
                     .arg("--version")
                     .envs(self.env.iter().cloned())
                     .kill_on_drop(true)
@@ -179,7 +178,7 @@ mod tests {
     #[tokio::test]
     async fn check_version_reports_installed_and_update() {
         let (_dir, bin) = fake_cli("devin 1.0.0 (abc)");
-        let provider = AcpProvider::new(AgentKind::Devin, bin, "stub".into());
+        let provider = AcpProvider::new(AgentKind::Devin, bin);
         let url = manifest_server("1.2.3").await;
 
         let info = provider.check_version_at(Some(&url)).await;
@@ -192,7 +191,7 @@ mod tests {
     #[tokio::test]
     async fn check_version_reports_up_to_date() {
         let (_dir, bin) = fake_cli("devin 3000.6.14 (abc)");
-        let provider = AcpProvider::new(AgentKind::Devin, bin, "stub".into());
+        let provider = AcpProvider::new(AgentKind::Devin, bin);
         let url = manifest_server("3000.6.14").await;
 
         let info = provider.check_version_at(Some(&url)).await;
@@ -204,7 +203,7 @@ mod tests {
     #[tokio::test]
     async fn check_version_parses_opencode_version_output() {
         let (_dir, bin) = fake_cli("1.18.27");
-        let provider = AcpProvider::new(AgentKind::Opencode, bin, "stub".into());
+        let provider = AcpProvider::new(AgentKind::Opencode, bin);
         let url = manifest_server("1.19.0").await;
 
         let info = provider.check_version_at(Some(&url)).await;
@@ -226,7 +225,7 @@ mod tests {
             drop(lock);
         });
 
-        let provider = AcpProvider::new(AgentKind::Devin, bin, "stub".into());
+        let provider = AcpProvider::new(AgentKind::Devin, bin);
         let info = provider.check_version_at(None).await;
         assert_eq!(info.installed.as_deref(), Some("1.0.0"));
     }
@@ -243,11 +242,7 @@ mod tests {
         .unwrap();
         fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        let provider = AcpProvider::new(
-            AgentKind::Grok,
-            path.to_string_lossy().to_string(),
-            "stub".into(),
-        );
+        let provider = AcpProvider::new(AgentKind::Grok, path.to_string_lossy().to_string());
         let info = provider.check_version().await;
         assert_eq!(info.installed.as_deref(), Some("1.0.0"));
         assert_eq!(info.latest.as_deref(), Some("9.9.9"));
@@ -266,11 +261,7 @@ mod tests {
         .unwrap();
         fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        let provider = AcpProvider::new(
-            AgentKind::Grok,
-            path.to_string_lossy().to_string(),
-            "stub".into(),
-        );
+        let provider = AcpProvider::new(AgentKind::Grok, path.to_string_lossy().to_string());
         let info = provider.check_version().await;
         assert_eq!(info.installed.as_deref(), Some("1.0.0"));
         assert_eq!(info.latest, None);
@@ -278,11 +269,7 @@ mod tests {
 
     #[tokio::test]
     async fn missing_binary_reports_no_installed_version() {
-        let provider = AcpProvider::new(
-            AgentKind::Devin,
-            "/nonexistent/devin-cli".into(),
-            "stub".into(),
-        );
+        let provider = AcpProvider::new(AgentKind::Devin, "/nonexistent/devin-cli".into());
         let url = manifest_server("9.9.9").await;
 
         let info = provider.check_version_at(Some(&url)).await;

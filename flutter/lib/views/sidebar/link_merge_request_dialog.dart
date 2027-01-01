@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
 import '../../models/git.dart';
+import '../../widgets/error_prompt.dart';
 
 /// Lets the user paste a GitLab merge request URL to attach to a thread.
 /// Returns the parsed URL through [Navigator.pop] when saved.
@@ -50,16 +51,23 @@ class _LinkMergeRequestDialogState extends State<LinkMergeRequestDialog> {
       title: Text(l.linkMergeRequest),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: TextField(
-          controller: _controller,
-          autofocus: true,
-          decoration: InputDecoration(
-            hintText: l.mergeRequestUrlHint,
-            errorText: _error,
-          ),
-          keyboardType: TextInputType.url,
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _submit(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              decoration: InputDecoration(hintText: l.mergeRequestUrlHint),
+              keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              ErrorPrompt(message: _error!),
+            ],
+          ],
         ),
       ),
       actions: [
@@ -67,10 +75,7 @@ class _LinkMergeRequestDialogState extends State<LinkMergeRequestDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l.cancel),
         ),
-        FilledButton(
-          onPressed: _submit,
-          child: Text(l.save),
-        ),
+        FilledButton(onPressed: _submit, child: Text(l.save)),
       ],
     );
   }

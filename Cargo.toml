@@ -1,6 +1,6 @@
 [package]
 name = "devinorium"
-version = "0.152.1"
+version = "0.153.1"
 edition = "2021"
 rust-version = "1.88.0"
 license = "AGPL-3.0-only"
@@ -102,6 +102,8 @@ rustix = { version = "1.1", features = ["fs", "process"] }
 windows-sys = { version = "0.52", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
+    "Win32_System_Environment",
+    "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_System_IO",
     "Win32_UI_WindowsAndMessaging",

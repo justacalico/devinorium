@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../merge_request/merge_request_models.dart';
+import '../widgets/error_prompt.dart';
 
 /// Buttons that change the state of a merge request.
 ///
@@ -37,7 +38,10 @@ class _MergeRequestActionBarState extends State<MergeRequestActionBar> {
     final l = l10n(context);
     final (needsConfirm, confirmLabel) = switch (action) {
       MergeRequestAction.merge => (l.mergeMergeRequestConfirm, l.merge),
-      MergeRequestAction.close => (l.closeMergeRequestConfirm, l.closeMergeRequest),
+      MergeRequestAction.close => (
+        l.closeMergeRequestConfirm,
+        l.closeMergeRequest,
+      ),
       _ => (null, null),
     };
     if (_pending != null || _confirming) return;
@@ -86,7 +90,8 @@ class _MergeRequestActionBarState extends State<MergeRequestActionBar> {
 
     final busy = _pending != null || _confirming;
     final latest = detail.pipelines.isNotEmpty ? detail.pipelines.first : null;
-    final showAutoMerge = detail.canMerge &&
+    final showAutoMerge =
+        detail.canMerge &&
         !detail.mergeWhenPipelineSucceeds &&
         (latest?.isActive ?? false);
     final showCancelAutoMerge =
@@ -102,32 +107,37 @@ class _MergeRequestActionBarState extends State<MergeRequestActionBar> {
         borderRadius: BorderRadius.all(Radius.circular(7)),
       ),
     );
-    final secondaryStyle = OutlinedButton.styleFrom(
-      minimumSize: const Size(0, 30),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      iconSize: 18,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
-      foregroundColor: theme.colorScheme.onSurface,
-      backgroundColor: theme.colorScheme.onSurface.withValues(alpha: 0.05),
-      disabledForegroundColor:
-          theme.colorScheme.onSurface.withValues(alpha: 0.38),
-      disabledBackgroundColor:
-          theme.colorScheme.onSurface.withValues(alpha: 0.02),
-      disabledIconColor: theme.colorScheme.onSurface.withValues(alpha: 0.38),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(7)),
-      ),
-    ).copyWith(
-      side: WidgetStateProperty.resolveWith((states) {
-        final dim = states.contains(WidgetState.disabled);
-        return BorderSide(
-          color: dim
-              ? theme.colorScheme.outlineVariant.withValues(alpha: 0.5)
-              : theme.colorScheme.outlineVariant,
+    final secondaryStyle =
+        OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 30),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          iconSize: 18,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+          foregroundColor: theme.colorScheme.onSurface,
+          backgroundColor: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+          disabledForegroundColor: theme.colorScheme.onSurface.withValues(
+            alpha: 0.38,
+          ),
+          disabledBackgroundColor: theme.colorScheme.onSurface.withValues(
+            alpha: 0.02,
+          ),
+          disabledIconColor: theme.colorScheme.onSurface.withValues(
+            alpha: 0.38,
+          ),
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(7)),
+          ),
+        ).copyWith(
+          side: WidgetStateProperty.resolveWith((states) {
+            final dim = states.contains(WidgetState.disabled);
+            return BorderSide(
+              color: dim
+                  ? theme.colorScheme.outlineVariant.withValues(alpha: 0.5)
+                  : theme.colorScheme.outlineVariant,
+            );
+          }),
         );
-      }),
-    );
 
     final buttons = <Widget>[
       if (detail.isOpen &&
@@ -144,16 +154,18 @@ class _MergeRequestActionBarState extends State<MergeRequestActionBar> {
       if (showAutoMerge)
         OutlinedButton.icon(
           style: secondaryStyle,
-          onPressed:
-              busy ? null : () => _run(MergeRequestAction.mergeWhenPipelineSucceeds),
+          onPressed: busy
+              ? null
+              : () => _run(MergeRequestAction.mergeWhenPipelineSucceeds),
           icon: const Icon(Icons.schedule, size: 18),
           label: Text(l10n(context).mergeWhenPipelineSucceeds),
         ),
       if (showCancelAutoMerge)
         OutlinedButton.icon(
           style: secondaryStyle,
-          onPressed:
-              busy ? null : () => _run(MergeRequestAction.cancelAutoMerge),
+          onPressed: busy
+              ? null
+              : () => _run(MergeRequestAction.cancelAutoMerge),
           icon: const Icon(Icons.cancel, size: 18),
           label: Text(l10n(context).cancelAutoMerge),
         ),
@@ -197,8 +209,9 @@ class _MergeRequestActionBarState extends State<MergeRequestActionBar> {
                 const SizedBox(width: 8),
                 Text(
                   l10n(context).mergeRequestWorking,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ],
@@ -207,19 +220,14 @@ class _MergeRequestActionBarState extends State<MergeRequestActionBar> {
             const SizedBox(height: 6),
             Text(
               hint,
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
           if (_error != null) ...[
             const SizedBox(height: 6),
-            Text(
-              _error!,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: theme.colorScheme.error),
-            ),
+            ErrorPrompt(message: _error!, maxLines: 3),
           ],
         ],
       ),

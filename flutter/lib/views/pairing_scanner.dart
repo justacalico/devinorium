@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../l10n/l10n.dart';
 import '../utils/pairing_payload.dart';
+import '../widgets/error_prompt.dart';
 
 bool pairingScannerSupported() {
   return kIsWeb ||
@@ -53,7 +54,6 @@ class _PairingScannerDialogState extends State<_PairingScannerDialog> {
   @override
   Widget build(BuildContext context) {
     final l = l10n(context);
-    final theme = Theme.of(context);
     return AlertDialog(
       title: Text(l.scanPairingQrCode),
       content: SizedBox(
@@ -84,12 +84,7 @@ class _PairingScannerDialogState extends State<_PairingScannerDialog> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Text(
-                _error!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
-              ),
+              ErrorPrompt(message: _error!),
             ],
           ],
         ),

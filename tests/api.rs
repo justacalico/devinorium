@@ -450,7 +450,6 @@ async fn app_state() -> (AppState, db::Db) {
         bootstrap_username: "owner".into(),
         bootstrap_password: "supersecret123".into(),
         home_dir,
-        default_model: "stub-1".into(),
         trust_proxy: false,
         max_body_bytes: 20 * 1024 * 1024,
         secure_cookie: false,
@@ -649,7 +648,21 @@ async fn create_project(app: &Router, cookie: &str) -> i64 {
 }
 
 async fn make_thread(app: &Router, cookie: &str, project_id: i64, title: &str) -> String {
-    let body = format!(r#"{{"project_id":{project_id},"title":"{title}"}}"#);
+    make_thread_with_model(app, cookie, project_id, title, None).await
+}
+
+async fn make_thread_with_model(
+    app: &Router,
+    cookie: &str,
+    project_id: i64,
+    title: &str,
+    model: Option<&str>,
+) -> String {
+    let mut payload = serde_json::json!({"project_id": project_id, "title": title});
+    if let Some(model) = model {
+        payload["model"] = model.into();
+    }
+    let body = payload.to_string();
     let resp = app
         .clone()
         .oneshot(authed("POST", "/api/threads", cookie, &body))
@@ -741,10 +754,9 @@ async fn thread_create_get_list_delete() {
         body_str(resp.into_body()).await
     );
     let body = body_str(resp.into_body()).await;
-    let tid: String = serde_json::from_str::<serde_json::Value>(&body).unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let created: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(created["model"], "");
+    let tid = created["id"].as_str().unwrap().to_string();
 
     // Get it back.
     let resp = app
@@ -1312,7 +1324,7 @@ async fn thread_send_uses_stub_provider_and_persists_messages() {
     let cookie = login(&app).await;
 
     let pid = create_project(&app, &cookie).await;
-    let tid = make_thread(&app, &cookie, pid, "T").await;
+    let tid = make_thread_with_model(&app, &cookie, pid, "T", Some("stub-1")).await;
 
     // Send a message (multipart).
     let boundary = "----testboundary";
@@ -1364,6 +1376,25 @@ async fn thread_send_uses_stub_provider_and_persists_messages() {
     // Thread now has a session id.
     let thread = db.get_thread(&tid, 1).await.unwrap().unwrap();
     assert!(thread.devin_session_id.is_some());
+}
+
+#[tokio::test]
+async fn send_accepts_an_attachment_without_prompt_text() {
+    let (app, db) = make_app().await;
+    let cookie = login(&app).await;
+    let pid = create_project(&app, &cookie).await;
+    let tid = make_thread(&app, &cookie, pid, "image only").await;
+
+    let png = [137, 80, 78, 71, 13, 10, 26, 10];
+    let resp = send_with_file(&app, &cookie, &tid, "", "shot.png", "image/png", &png).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    body_str(resp.into_body()).await;
+
+    let msgs = db.list_messages(&tid).await.unwrap();
+    assert_eq!(msgs[0].content, "");
+    let atts: serde_json::Value = serde_json::from_str(&msgs[0].attachments).unwrap();
+    assert_eq!(atts[0]["filename"], "shot.png");
+    assert_eq!(atts[0]["mime"], "image/png");
 }
 
 #[tokio::test]
@@ -1584,7 +1615,7 @@ async fn thread_send_streams_reply_as_sse() {
     let cookie = login(&app).await;
 
     let pid = create_project(&app, &cookie).await;
-    let tid = make_thread(&app, &cookie, pid, "T").await;
+    let tid = make_thread_with_model(&app, &cookie, pid, "T", Some("stub-1")).await;
 
     let boundary = "----streamboundary";
     let body = format!(
@@ -16629,7 +16660,7 @@ async fn usage_endpoint_reports_per_turn_deltas() {
     let cookie = login(&app).await;
 
     let pid = create_project(&app, &cookie).await;
-    let tid = make_thread(&app, &cookie, pid, "Usage").await;
+    let tid = make_thread_with_model(&app, &cookie, pid, "Usage", Some("stub-1")).await;
 
     send_prompt(&app, &cookie, &tid, "first").await;
     send_prompt(&app, &cookie, &tid, "second").await;

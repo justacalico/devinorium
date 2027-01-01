@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2867,9 +2866,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setupPort => 'Port';
 
   @override
-  String get setupDefaultModel => 'Default model';
-
-  @override
   String get setupSecureCookie => 'Use secure cookies';
 
   @override
@@ -3116,4 +3112,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get isolationStartNewThread =>
       'Start a new thread on a Linux machine.';
+
+  @override
+  String get screenFailed => 'This part of the screen failed to load';
 }

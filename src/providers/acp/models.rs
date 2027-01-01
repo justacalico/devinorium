@@ -1,6 +1,5 @@
 use once_cell::sync::Lazy;
 use serde::Deserialize;
-use tokio::process::Command;
 
 use agent_client_protocol::{
     schema::v1::{
@@ -131,7 +130,7 @@ pub async fn fetch_opencode_models(
 ) -> anyhow::Result<Vec<ModelInfo>> {
     let output = tokio::time::timeout(
         std::time::Duration::from_secs(15),
-        Command::new(bin)
+        crate::shell_path::provider_command(bin)
             .args(["models", "--verbose"])
             .envs(env.iter().cloned())
             .kill_on_drop(true)
@@ -161,7 +160,7 @@ pub async fn fetch_opencode_models(
     // The verbose flag may be unsupported on older builds; try the plain list.
     let output = tokio::time::timeout(
         std::time::Duration::from_secs(15),
-        Command::new(bin)
+        crate::shell_path::provider_command(bin)
             .arg("models")
             .envs(env.iter().cloned())
             .kill_on_drop(true)

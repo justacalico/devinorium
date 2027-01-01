@@ -33,7 +33,6 @@ class _FakeApiService extends ApiService {
   ServerConfig serverConfigResult = const ServerConfig(
     host: '127.0.0.1',
     port: 7878,
-    defaultModel: 'devin',
     maxBodyBytes: 16777216,
     pushContact: 'mailto:test@example.com',
   );

@@ -11,6 +11,7 @@ import 'folder_picker.dart';
 import 'issue_panel.dart';
 import 'merge_request_panel.dart';
 import 'setup_wizard.dart';
+import '../widgets/error_prompt.dart';
 
 class DialogLayer extends StatelessWidget {
   const DialogLayer({super.key});
@@ -549,13 +550,8 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
                     ),
                     if (globalError.isNotEmpty || _error != null) ...[
                       const SizedBox(height: 8),
-                      Semantics(
-                        liveRegion: true,
-                        label: l10n(context).error,
-                        child: Text(
-                          globalError.isNotEmpty ? globalError : _error!,
-                          style: TextStyle(color: theme.colorScheme.error),
-                        ),
+                      ErrorPrompt(
+                        message: globalError.isNotEmpty ? globalError : _error!,
                       ),
                     ],
                     const SizedBox(height: 16),
@@ -712,14 +708,7 @@ class _CreateProjectDialogState extends State<_CreateProjectDialog> {
                         ],
                         if (model.globalError.isNotEmpty) ...[
                           const SizedBox(height: 8),
-                          Semantics(
-                            liveRegion: true,
-                            label: l.error,
-                            child: Text(
-                              model.globalError,
-                              style: TextStyle(color: theme.colorScheme.error),
-                            ),
-                          ),
+                          ErrorPrompt(message: model.globalError),
                         ],
                         const SizedBox(height: 16),
                         Row(
@@ -1020,10 +1009,7 @@ class _RenameDialogState extends State<_RenameDialog> {
                         ),
                         if (model.globalError.isNotEmpty) ...[
                           const SizedBox(height: 12),
-                          Text(
-                            model.globalError,
-                            style: TextStyle(color: theme.colorScheme.error),
-                          ),
+                          ErrorPrompt(message: model.globalError),
                         ],
                         const SizedBox(height: 20),
                         Row(
@@ -1146,10 +1132,7 @@ class _CloneRepoDialogState extends State<_CloneRepoDialog> {
                         ],
                         if (model.globalError.isNotEmpty) ...[
                           const SizedBox(height: 12),
-                          Text(
-                            model.globalError,
-                            style: TextStyle(color: theme.colorScheme.error),
-                          ),
+                          ErrorPrompt(message: model.globalError),
                         ],
                         const SizedBox(height: 16),
                         Row(
@@ -1271,10 +1254,7 @@ class _NewProjectGroupDialogState extends State<_NewProjectGroupDialog> {
                     ),
                     if (globalError.isNotEmpty) ...[
                       const SizedBox(height: 12),
-                      Text(
-                        globalError,
-                        style: TextStyle(color: theme.colorScheme.error),
-                      ),
+                      ErrorPrompt(message: globalError),
                     ],
                     const SizedBox(height: 20),
                     Row(
@@ -1451,10 +1431,7 @@ class _ManageProjectGroupsDialog extends StatelessWidget {
                     ),
                     if (globalError.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      Text(
-                        globalError,
-                        style: TextStyle(color: theme.colorScheme.error),
-                      ),
+                      ErrorPrompt(message: globalError),
                     ],
                     const SizedBox(height: 8),
                     Row(
@@ -1512,6 +1489,7 @@ class _NodeTargetPicker extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: DropdownButtonFormField<String?>(
+        errorBuilder: formErrorBuilder,
         initialValue: effectiveId,
         decoration: InputDecoration(
           labelText: l.projectTargetMachine,

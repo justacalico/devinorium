@@ -59,40 +59,28 @@ pub struct RemoteProvider {
 }
 
 impl RemoteProvider {
-    pub fn new(
-        client: NodeClient,
-        provider_id: &str,
-        command: &str,
-        default_model: &str,
-        owner_plugins: bool,
-    ) -> Self {
-        let launch = super::instances::legacy_instance(
-            provider_id,
-            command.to_string(),
-            default_model.to_string(),
-        )
-        .unwrap_or_else(|| super::ProviderLaunch {
-            instance_id: provider_id.to_string(),
-            driver: super::drivers::DRIVER_ACP.to_string(),
-            display_name: provider_id.to_string(),
-            command_path: command.to_string(),
-            command_args: Vec::new(),
-            env: Vec::new(),
-            custom_models: Vec::new(),
-            default_model: default_model.to_string(),
-        });
+    pub fn new(client: NodeClient, provider_id: &str, command: &str, owner_plugins: bool) -> Self {
+        let launch = super::instances::legacy_instance(provider_id, command.to_string())
+            .unwrap_or_else(|| super::ProviderLaunch {
+                instance_id: provider_id.to_string(),
+                driver: super::drivers::DRIVER_ACP.to_string(),
+                display_name: provider_id.to_string(),
+                command_path: command.to_string(),
+                command_args: Vec::new(),
+                env: Vec::new(),
+                custom_models: Vec::new(),
+            });
         Self::from_launch(client, launch, owner_plugins)
     }
 
     pub fn from_instance(
         client: NodeClient,
         instance: &super::instances::ProviderInstance,
-        default_model: &str,
         owner_plugins: bool,
     ) -> Self {
         Self::from_launch(
             client,
-            super::ProviderLaunch::from_instance(instance, default_model.to_string()),
+            super::ProviderLaunch::from_instance(instance),
             owner_plugins,
         )
     }
@@ -487,8 +475,7 @@ mod tests {
             "http://127.0.0.1:1",
             "token",
         );
-        let provider =
-            RemoteProvider::new(client, "stub", "stub", "", true).with_computer_use(false);
+        let provider = RemoteProvider::new(client, "stub", "stub", true).with_computer_use(false);
         assert!(
             !provider
                 .wire_options(&send_options(), false)

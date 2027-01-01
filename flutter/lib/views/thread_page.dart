@@ -39,6 +39,7 @@ import '../services/speech_socket.dart';
 import '../services/voice_input_controller.dart';
 import '../widgets/attachment_thumbnail.dart';
 import '../widgets/message_view.dart';
+import '../widgets/error_prompt.dart';
 import '../widgets/open_in_button.dart';
 import '../widgets/provider_icons.dart';
 import '../widgets/thread_tag.dart';

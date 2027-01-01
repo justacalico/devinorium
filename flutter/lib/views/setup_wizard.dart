@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
+import '../widgets/app_text_form_field.dart';
+import '../widgets/error_prompt.dart';
 
 class SetupWizard extends StatefulWidget {
   const SetupWizard({super.key});
@@ -22,7 +24,6 @@ class _SetupWizardState extends State<SetupWizard> {
   final _confirmPassword = TextEditingController();
   final _host = TextEditingController();
   final _port = TextEditingController();
-  final _defaultModel = TextEditingController();
   final _maxBodyBytes = TextEditingController();
   final _allowedOrigin = TextEditingController();
   final _pushContact = TextEditingController();
@@ -49,7 +50,6 @@ class _SetupWizardState extends State<SetupWizard> {
     _confirmPassword.dispose();
     _host.dispose();
     _port.dispose();
-    _defaultModel.dispose();
     _maxBodyBytes.dispose();
     _allowedOrigin.dispose();
     _pushContact.dispose();
@@ -67,7 +67,6 @@ class _SetupWizardState extends State<SetupWizard> {
       setState(() {
         _host.text = config.host;
         _port.text = '${config.port}';
-        _defaultModel.text = config.defaultModel;
         _maxBodyBytes.text = '${config.maxBodyBytes}';
         _allowedOrigin.text = config.allowedOrigin;
         _pushContact.text = config.pushContact ?? '';
@@ -120,7 +119,6 @@ class _SetupWizardState extends State<SetupWizard> {
       final restart = await context.read<AppState>().finishSetup({
         'host': _host.text.trim(),
         'port': int.parse(_port.text.trim()),
-        'default_model': _defaultModel.text.trim(),
         'max_body_bytes': int.parse(_maxBodyBytes.text.trim()),
         'secure_cookie': _secureCookie,
         'trust_proxy': _trustProxy,
@@ -188,7 +186,7 @@ class _SetupWizardState extends State<SetupWizard> {
           const SizedBox(height: 8),
           Text(l.setupAccountBody),
           const SizedBox(height: 16),
-          TextFormField(
+          AppTextFormField(
             key: const Key('setup_username'),
             controller: _username,
             decoration: InputDecoration(labelText: l.username),
@@ -199,7 +197,7 @@ class _SetupWizardState extends State<SetupWizard> {
             textInputAction: TextInputAction.next,
           ),
           const SizedBox(height: 12),
-          TextFormField(
+          AppTextFormField(
             key: const Key('setup_password'),
             controller: _password,
             decoration: InputDecoration(
@@ -215,7 +213,7 @@ class _SetupWizardState extends State<SetupWizard> {
             textInputAction: TextInputAction.next,
           ),
           const SizedBox(height: 12),
-          TextFormField(
+          AppTextFormField(
             key: const Key('setup_confirm_password'),
             controller: _confirmPassword,
             decoration: InputDecoration(labelText: l.confirmNewPassword),
@@ -230,7 +228,7 @@ class _SetupWizardState extends State<SetupWizard> {
           ),
           if (_error.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text(_error, style: TextStyle(color: theme.colorScheme.error)),
+            ErrorPrompt(message: _error),
           ],
           const SizedBox(height: 20),
           FilledButton(
@@ -277,7 +275,7 @@ class _SetupWizardState extends State<SetupWizard> {
           const SizedBox(height: 8),
           Text(l.setupNetworkBody),
           const SizedBox(height: 16),
-          TextFormField(
+          AppTextFormField(
             key: const Key('setup_host'),
             controller: _host,
             decoration: InputDecoration(labelText: l.setupHost),
@@ -286,7 +284,7 @@ class _SetupWizardState extends State<SetupWizard> {
             enabled: !_loading,
           ),
           const SizedBox(height: 12),
-          TextFormField(
+          AppTextFormField(
             key: const Key('setup_port'),
             controller: _port,
             decoration: InputDecoration(labelText: l.setupPort),
@@ -300,20 +298,11 @@ class _SetupWizardState extends State<SetupWizard> {
             enabled: !_loading,
           ),
           const SizedBox(height: 12),
-          TextFormField(
-            key: const Key('setup_default_model'),
-            controller: _defaultModel,
-            decoration: InputDecoration(labelText: l.setupDefaultModel),
-            validator: (value) =>
-                value == null || value.trim().isEmpty ? l.required : null,
-            enabled: !_loading,
-          ),
-          const SizedBox(height: 8),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             title: Text(l.setupAdvanced),
             children: [
-              TextFormField(
+              AppTextFormField(
                 key: const Key('setup_max_body_bytes'),
                 controller: _maxBodyBytes,
                 decoration: InputDecoration(labelText: l.setupMaxBodyBytes),
@@ -327,14 +316,14 @@ class _SetupWizardState extends State<SetupWizard> {
                 enabled: !_loading,
               ),
               const SizedBox(height: 12),
-              TextFormField(
+              AppTextFormField(
                 key: const Key('setup_allowed_origin'),
                 controller: _allowedOrigin,
                 decoration: InputDecoration(labelText: l.setupAllowedOrigin),
                 enabled: !_loading,
               ),
               const SizedBox(height: 12),
-              TextFormField(
+              AppTextFormField(
                 key: const Key('setup_push_contact'),
                 controller: _pushContact,
                 decoration: InputDecoration(labelText: l.setupPushContact),
@@ -362,7 +351,7 @@ class _SetupWizardState extends State<SetupWizard> {
           ),
           if (_error.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text(_error, style: TextStyle(color: theme.colorScheme.error)),
+            ErrorPrompt(message: _error),
             if (_configLoadFailed)
               Align(
                 alignment: Alignment.centerLeft,

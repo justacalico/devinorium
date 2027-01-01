@@ -12,6 +12,7 @@ import '../utils/git_status.dart';
 import '../utils/time_ago.dart';
 import 'diff_view.dart';
 import 'file_viewer.dart';
+import '../widgets/error_prompt.dart';
 
 typedef _GitPanelModel = ({
   int? projectId,
@@ -180,13 +181,7 @@ class _GitPanelState extends State<GitPanel> {
             if (model.error.isNotEmpty && model.changes != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
-                child: Text(
-                  model.error,
-                  style: TextStyle(
-                    color: theme.colorScheme.error,
-                    fontSize: 12,
-                  ),
-                ),
+                child: ErrorPrompt(message: model.error),
               ),
             Expanded(child: _buildBody(context, state, model)),
           ],
@@ -217,12 +212,7 @@ class _GitPanelState extends State<GitPanel> {
       if (model.error.isNotEmpty) {
         return Padding(
           padding: const EdgeInsets.all(16),
-          child: Text(
-            model.error,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          ),
+          child: ErrorPrompt(message: model.error),
         );
       }
       return _Placeholder(text: l.notGitRepo);
@@ -773,12 +763,7 @@ class _GitPanelState extends State<GitPanel> {
           if (model.historyError.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
-              child: Text(
-                model.historyError,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
-              ),
+              child: ErrorPrompt(message: model.historyError),
             ),
           for (final c in model.history) _commitRow(context, c, l, theme),
           if (!model.loading &&

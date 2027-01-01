@@ -119,9 +119,7 @@ class _MachinesSectionState extends State<_MachinesSection> {
                   return ListTile(
                     key: Key('machine_${m.id}'),
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      m.isSsh ? Icons.terminal : Icons.computer,
-                    ),
+                    leading: Icon(m.isSsh ? Icons.terminal : Icons.computer),
                     title: Row(
                       children: [
                         Flexible(
@@ -225,7 +223,8 @@ class _MachinesSectionState extends State<_MachinesSection> {
                           key: Key('machine_delete_${m.id}'),
                           icon: const Icon(Icons.delete_outline),
                           tooltip: l.delete,
-                          onPressed: () => unawaited(_delete(context, state, m)),
+                          onPressed: () =>
+                              unawaited(_delete(context, state, m)),
                         ),
                       ],
                     ),
@@ -408,19 +407,17 @@ class _MachineDialogState extends State<_MachineDialog> {
                   ),
                 ],
                 selected: {_kind},
-                onSelectionChanged: _loading
-                    ? null
-                    : (s) => _setKind(s.first),
+                onSelectionChanged: _loading ? null : (s) => _setKind(s.first),
               ),
               const SizedBox(height: 8),
-              TextFormField(
+              AppTextFormField(
                 key: const Key('machine_name'),
                 controller: _name,
                 decoration: InputDecoration(labelText: l.machineName),
                 validator: validateRequired,
                 enabled: !_loading,
               ),
-              TextFormField(
+              AppTextFormField(
                 key: const Key('machine_host'),
                 controller: _host,
                 decoration: InputDecoration(
@@ -430,7 +427,7 @@ class _MachineDialogState extends State<_MachineDialog> {
                 validator: validateHost,
                 enabled: !_loading,
               ),
-              TextFormField(
+              AppTextFormField(
                 key: const Key('machine_port'),
                 controller: _port,
                 decoration: InputDecoration(labelText: l.machinePort),
@@ -440,14 +437,14 @@ class _MachineDialogState extends State<_MachineDialog> {
                 enabled: !_loading,
               ),
               if (_isSsh)
-                TextFormField(
+                AppTextFormField(
                   key: const Key('machine_ssh_user'),
                   controller: _user,
                   decoration: InputDecoration(labelText: l.machineUser),
                   validator: validateRequired,
                   enabled: !_loading,
                 ),
-              TextFormField(
+              AppTextFormField(
                 key: const Key('machine_password'),
                 controller: _password,
                 decoration: InputDecoration(
@@ -474,7 +471,7 @@ class _MachineDialogState extends State<_MachineDialog> {
                       : (v) => setState(() => _clearPassword = v ?? false),
                 ),
               if (_isSsh)
-                TextFormField(
+                AppTextFormField(
                   key: const Key('machine_ssh_key'),
                   controller: _sshKey,
                   decoration: InputDecoration(
@@ -500,7 +497,9 @@ class _MachineDialogState extends State<_MachineDialog> {
                       ? null
                       : (v) => setState(() => _clearSshKey = v ?? false),
                 ),
-              if (_isSsh && _editing && widget.machine!.sshFingerprint.isNotEmpty) ...[
+              if (_isSsh &&
+                  _editing &&
+                  widget.machine!.sshFingerprint.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Text(
@@ -521,16 +520,12 @@ class _MachineDialogState extends State<_MachineDialog> {
                   ),
                   onChanged: _loading
                       ? null
-                      : (v) =>
-                          setState(() => _resetFingerprint = v ?? false),
+                      : (v) => setState(() => _resetFingerprint = v ?? false),
                 ),
               ],
               if (_error.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text(
-                  _error,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                ErrorPrompt(message: _error),
               ],
             ],
           ),

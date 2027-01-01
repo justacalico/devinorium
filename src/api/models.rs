@@ -100,7 +100,6 @@ async fn list(
             std::sync::Arc::new(crate::providers::RemoteProvider::from_instance(
                 client.with_proxy_user(&user.username),
                 &instance,
-                &state.config.default_model,
                 user.is_owner,
             ))
         }

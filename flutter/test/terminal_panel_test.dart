@@ -2,6 +2,7 @@ import 'package:devinorium_frontend/api/api_service.dart';
 import 'package:devinorium_frontend/terminal/terminal_panel.dart';
 import 'package:devinorium_frontend/terminal/terminal_session.dart';
 import 'package:devinorium_frontend/terminal/terminal_store.dart';
+import 'package:devinorium_frontend/widgets/message_view.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -525,7 +526,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('session start failure shows a snackbar', (tester) async {
+  testWidgets('session start failure shows an error message', (tester) async {
     Future<TerminalSession> sessionFactory({
       required ApiService api,
       required String? threadId,
@@ -544,7 +545,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('addRemoteTerminal')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.byType(MessageView), findsOneWidget);
+    expect(find.textContaining('boom'), findsOneWidget);
     expect(store.busy, isFalse);
   });
 }

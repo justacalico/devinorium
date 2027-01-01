@@ -83,7 +83,6 @@ pub struct StoredConfig {
     pub host: String,
     pub port: u16,
     pub session_key: String,
-    pub default_model: String,
     pub trust_proxy: bool,
     pub max_body_bytes: usize,
     pub secure_cookie: bool,
@@ -97,7 +96,6 @@ impl Default for StoredConfig {
             host: "127.0.0.1".into(),
             port: 7878,
             session_key: hex::encode(rand_key(48)),
-            default_model: "glm-5-2".into(),
             trust_proxy: false,
             max_body_bytes: 16 * 1024 * 1024,
             secure_cookie: false,
@@ -111,7 +109,6 @@ impl Default for StoredConfig {
 pub struct ServerConfigValues {
     pub host: String,
     pub port: u16,
-    pub default_model: String,
     pub trust_proxy: bool,
     pub max_body_bytes: usize,
     pub secure_cookie: bool,
@@ -136,7 +133,6 @@ pub struct Config {
     pub bootstrap_username: String,
     pub bootstrap_password: String,
     pub home_dir: PathBuf,
-    pub default_model: String,
     pub trust_proxy: bool,
     pub max_body_bytes: usize,
     pub secure_cookie: bool,
@@ -206,7 +202,6 @@ impl Config {
                 bootstrap_username: String::new(),
                 bootstrap_password: String::new(),
                 home_dir,
-                default_model: "glm-5-2".into(),
                 trust_proxy: false,
                 max_body_bytes: 16 * 1024 * 1024,
                 secure_cookie: false,
@@ -239,7 +234,6 @@ impl Config {
                 bootstrap_username: String::new(),
                 bootstrap_password: String::new(),
                 home_dir,
-                default_model: "glm-5-2".into(),
                 trust_proxy: false,
                 max_body_bytes: 16 * 1024 * 1024,
                 secure_cookie: false,
@@ -289,7 +283,6 @@ impl Config {
                 bootstrap_username: String::new(),
                 bootstrap_password: String::new(),
                 home_dir,
-                default_model: "glm-5-2".into(),
                 trust_proxy: false,
                 max_body_bytes: 16 * 1024 * 1024,
                 secure_cookie: false,
@@ -368,7 +361,6 @@ impl Config {
             bootstrap_username,
             bootstrap_password,
             home_dir,
-            default_model: stored.default_model,
             trust_proxy: stored.trust_proxy,
             max_body_bytes: stored.max_body_bytes,
             secure_cookie: stored.secure_cookie,
@@ -391,7 +383,6 @@ impl Config {
         ServerConfigValues {
             host: self.host.clone(),
             port: self.port,
-            default_model: self.default_model.clone(),
             trust_proxy: self.trust_proxy,
             max_body_bytes: self.max_body_bytes,
             secure_cookie: self.secure_cookie,
@@ -408,7 +399,6 @@ impl Config {
             host: self.host.clone(),
             port: self.port,
             session_key: String::from_utf8_lossy(&self.session_key).into_owned(),
-            default_model: self.default_model.clone(),
             trust_proxy: self.trust_proxy,
             max_body_bytes: self.max_body_bytes,
             secure_cookie: self.secure_cookie,
@@ -417,7 +407,6 @@ impl Config {
         });
         stored.host = values.host;
         stored.port = values.port;
-        stored.default_model = values.default_model;
         stored.trust_proxy = values.trust_proxy;
         stored.max_body_bytes = values.max_body_bytes;
         stored.secure_cookie = values.secure_cookie;
@@ -572,7 +561,6 @@ fn legacy_keys() -> &'static [&'static str] {
         "DEVINORIUM_DB_URL",
         "DEVINORIUM_BOOTSTRAP_USERNAME",
         "DEVINORIUM_BOOTSTRAP_PASSWORD",
-        "DEVINORIUM_DEFAULT_MODEL",
         "DEVINORIUM_TRUST_PROXY",
         "DEVINORIUM_MAX_BODY_BYTES",
         "DEVINORIUM_SECURE_COOKIE",
@@ -604,9 +592,6 @@ impl StoredConfig {
             v.len() >= 32 && *v != "change-me-to-a-long-random-secret-please-64-chars-min"
         }) {
             self.session_key = key;
-        }
-        if let Some(model) = legacy.get("DEVINORIUM_DEFAULT_MODEL") {
-            self.default_model = model;
         }
         if let Some(v) = legacy.truthy("DEVINORIUM_TRUST_PROXY") {
             self.trust_proxy = v;
@@ -924,7 +909,6 @@ mod tests {
             bootstrap_username: "owner".into(),
             bootstrap_password: "x".into(),
             home_dir: PathBuf::from("."),
-            default_model: "m".into(),
             trust_proxy: false,
             max_body_bytes: 1024,
             secure_cookie: false,
@@ -1189,6 +1173,23 @@ mod tests {
         assert_eq!(cfg.port, 0);
         assert_eq!(cfg.db_url, "sqlite::memory:");
         assert!(!data_dir.exists());
+    }
+
+    #[test]
+    fn stored_config_ignores_removed_default_model_key() {
+        let stored: StoredConfig = toml::from_str(
+            r#"
+host = "127.0.0.1"
+port = 7878
+session_key = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+default_model = "glm-5-2"
+"#,
+        )
+        .unwrap();
+        assert_eq!(stored.port, 7878);
+        assert!(!toml::to_string_pretty(&stored)
+            .unwrap()
+            .contains("default_model"));
     }
 
     #[test]

@@ -921,8 +921,8 @@ mixin AuthStore on AppStateBase {
   /// e.g. after a command edit or a successful health check.
   Future<void> _refreshProviders() async {
     try {
-      _providers = await api.listProviders();
-      notifyListeners();
+      final providers = await api.listProviders();
+      _rememberProviders('', providers);
     } catch (_) {
       // Keep the last known list on failure.
     }
@@ -1369,8 +1369,7 @@ mixin AuthStore on AppStateBase {
     _modelsNode = '';
     _models = [];
     _modelsByProvider.clear();
-    _providersByMachine.clear();
-    _providers = [];
+    _clearCachedProviders();
     _providerDrivers = [];
     ++_modelsRequestSeq;
     await _saveSelectedProvider('');

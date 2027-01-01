@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import '../utils/file_size.dart';
 import '../utils/git_status.dart';
 import 'file_viewer.dart';
+import '../widgets/error_prompt.dart';
 
 class FilesPanel extends StatefulWidget {
   const FilesPanel({super.key});
@@ -192,17 +193,10 @@ class _FilesPanelBodyState extends State<_FilesPanelBody> {
             if (model.error.isNotEmpty && showTree)
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    Text(
-                      model.error,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
-                    TextButton(
-                      onPressed: () => unawaited(state.reloadFiles()),
-                      child: Text(l.retry),
-                    ),
-                  ],
+                child: ErrorPrompt(
+                  message: model.error,
+                  actionLabel: l.retry,
+                  onAction: () => unawaited(state.reloadFiles()),
                 ),
               ),
             Expanded(
@@ -280,10 +274,7 @@ class _FilesPanelBodyState extends State<_FilesPanelBody> {
     if (row.kind == FileTreeRowKind.error) {
       return Padding(
         padding: EdgeInsets.fromLTRB(leftPadding, 4, 12, 4),
-        child: Text(
-          row.node.error,
-          style: TextStyle(color: theme.colorScheme.error, fontSize: 12),
-        ),
+        child: ErrorPrompt(message: row.node.error),
       );
     }
 

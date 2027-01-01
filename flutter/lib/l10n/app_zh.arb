@@ -2202,8 +2202,6 @@
   "@setupHost": {},
   "setupPort": "端口",
   "@setupPort": {},
-  "setupDefaultModel": "默认模型",
-  "@setupDefaultModel": {},
   "setupSecureCookie": "使用安全 Cookie",
   "@setupSecureCookie": {},
   "setupTrustProxy": "信任反向代理请求头",
@@ -2359,5 +2357,7 @@
   "isolationCannotRun": "本机无法运行隔离工作区。",
   "@isolationCannotRun": {},
   "isolationStartNewThread": "请在一台 Linux 机器上新建会话。",
-  "@isolationStartNewThread": {}
+  "@isolationStartNewThread": {},
+  "screenFailed": "这部分界面加载失败",
+  "@screenFailed": {}
 }

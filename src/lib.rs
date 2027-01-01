@@ -200,13 +200,9 @@ impl AppState {
         if user.command_for_provider(provider_id).is_empty() {
             return Ok(self.provider.clone());
         }
-        let provider = providers::build_instance_provider(
-            &self.db,
-            provider_id,
-            self.config.default_model.clone(),
-        )
-        .await?
-        .ok_or_else(|| anyhow::anyhow!("unknown provider instance: {provider_id}"))?;
+        let provider = providers::build_instance_provider(&self.db, provider_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("unknown provider instance: {provider_id}"))?;
         Ok(Arc::from(provider))
     }
 }

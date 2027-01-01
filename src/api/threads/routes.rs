@@ -129,7 +129,7 @@ pub(crate) async fn create_thread_for_user(
 ) -> Result<crate::db::ThreadRow, Box<Response>> {
     let defaults = ThreadDefaults {
         provider_id: user.provider_id.clone(),
-        model: state.config.default_model.clone(),
+        model: String::new(),
     };
     create_thread_for_user_with_id(state, user, req, None, &defaults).await
 }
@@ -221,8 +221,6 @@ pub(crate) async fn create_thread_for_user_with_id(
         .unwrap_or_else(|| {
             if provider_id == defaults.provider_id {
                 defaults.model.clone()
-            } else if provider_id == user.provider_id {
-                state.config.default_model.clone()
             } else {
                 String::new()
             }

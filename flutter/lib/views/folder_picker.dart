@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/api_service.dart';
 import '../l10n/l10n.dart';
 import '../models/models.dart';
+import '../widgets/error_prompt.dart';
 
 /// A reusable folder browser matching the new-project folder picker.
 ///
@@ -244,7 +245,7 @@ class _FolderPickerState extends State<FolderPicker> {
         ],
         if (_error != null) ...[
           const SizedBox(height: 8),
-          Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          ErrorPrompt(message: _error!),
         ],
       ],
     );
@@ -258,11 +259,7 @@ class _FolderPickerState extends State<FolderPicker> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Text(
-            _error!,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+          child: ErrorPrompt(message: _error!),
         ),
       );
     }

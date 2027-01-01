@@ -32,12 +32,12 @@ class _VoiceLevelMeter extends StatelessWidget {
 
 class _ComposerVoiceFeedback extends StatelessWidget {
   final VoiceInputController voice;
-  final String Function(VoiceInputState state) errorText;
+  final String Function(VoiceInputState state) failureMessage;
   final void Function(String action) onAction;
 
   const _ComposerVoiceFeedback({
     required this.voice,
-    required this.errorText,
+    required this.failureMessage,
     required this.onAction,
   });
 
@@ -50,53 +50,19 @@ class _ComposerVoiceFeedback extends StatelessWidget {
         final l = l10n(context);
         final theme = Theme.of(context);
         if (current.phase == VoiceInputPhase.error) {
+          final action = current.errorAction;
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Container(
+            child: ErrorPrompt(
               key: const Key('voice_error_pill'),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.errorContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.error_outline,
-                    size: 16,
-                    color: theme.colorScheme.onErrorContainer,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      errorText(current),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                  if (current.errorAction != null) ...[
-                    const SizedBox(width: 8),
-                    TextButton(
-                      key: const Key('voice_error_action'),
-                      style: TextButton.styleFrom(
-                        minimumSize: Size.zero,
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: () => onAction(current.errorAction!),
-                      child: Text(
-                        current.errorAction == 'settings'
-                            ? l.settings
-                            : l.retry,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+              message: failureMessage(current),
+              maxLines: 2,
+              actionLabel: action == null
+                  ? null
+                  : action == 'settings'
+                  ? l.settings
+                  : l.retry,
+              onAction: action == null ? null : () => onAction(action),
             ),
           );
         }

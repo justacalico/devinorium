@@ -12,6 +12,7 @@ import '../utils/file_size.dart';
 import 'diff_view.dart';
 import 'image_file_view.dart';
 import 'syntax_highlighter.dart';
+import '../widgets/error_prompt.dart';
 
 /// Number of content lines shown before the user has to opt in to the full
 /// file. Keeps large files from freezing the initial render.
@@ -55,7 +56,8 @@ class _FileViewerPageState extends State<FileViewerPage> {
 
   Future<void> _load() async {
     final api = context.read<AppState>().api;
-    final includeDiff = widget.gitStatus != null &&
+    final includeDiff =
+        widget.gitStatus != null &&
         widget.gitStatus != 'ignored' &&
         widget.gitStatus != 'renamed' &&
         widget.gitStatus != 'copied';
@@ -99,9 +101,8 @@ class _FileViewerPageState extends State<FileViewerPage> {
             IconButton(
               icon: const Icon(Icons.copy_outlined),
               tooltip: l.copy,
-              onPressed: () => Clipboard.setData(
-                ClipboardData(text: _content!.text!),
-              ),
+              onPressed: () =>
+                  Clipboard.setData(ClipboardData(text: _content!.text!)),
             ),
         ],
       ),
@@ -117,10 +118,7 @@ class _FileViewerPageState extends State<FileViewerPage> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(
-            '${l.fileViewerLoadError}: $_error',
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+          child: ErrorPrompt(message: '${l.fileViewerLoadError}: $_error'),
         ),
       );
     }
@@ -272,9 +270,9 @@ class _ContentTabState extends State<_ContentTab> {
             Text(
               l.contentViewMoreLines(hidden),
               style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontStyle: FontStyle.italic,
-                  ),
+                color: theme.colorScheme.onSurfaceVariant,
+                fontStyle: FontStyle.italic,
+              ),
             ),
             TextButton(
               onPressed: () => setState(() => _showAll = true),
@@ -318,9 +316,25 @@ String _languageFromPath(String path) {
     'sh' || 'bash' || 'zsh' || 'fish' => 'bash',
     'sql' => 'sql',
     'md' || 'markdown' => 'markdown',
-    'c' || 'h' || 'cpp' || 'cc' || 'cxx' || 'c++' || 'hpp' || 'hh' ||
-        'hxx' || 'h++' || 'tpp' || 'inl' || 'ipp' || 'ixx' || 'cppm' ||
-        'inc' || 'cu' || 'cuh' || 'ino' => 'c',
+    'c' ||
+    'h' ||
+    'cpp' ||
+    'cc' ||
+    'cxx' ||
+    'c++' ||
+    'hpp' ||
+    'hh' ||
+    'hxx' ||
+    'h++' ||
+    'tpp' ||
+    'inl' ||
+    'ipp' ||
+    'ixx' ||
+    'cppm' ||
+    'inc' ||
+    'cu' ||
+    'cuh' ||
+    'ino' => 'c',
     'm' || 'mm' => 'objc',
     'cs' => 'csharp',
     'go' => 'go',

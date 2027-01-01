@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../issue/issue_models.dart';
 import '../l10n/l10n.dart';
+import '../widgets/error_prompt.dart';
 
 class IssueActionBar extends StatefulWidget {
   final IssueDetail detail;
@@ -148,14 +149,7 @@ class _IssueActionBarState extends State<IssueActionBar> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 6),
-            Text(
-              _error!,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
+            ErrorPrompt(message: _error!, maxLines: 3),
           ],
         ],
       ),

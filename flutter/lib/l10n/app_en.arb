@@ -2271,8 +2271,6 @@
   "@setupHost": {},
   "setupPort": "Port",
   "@setupPort": {},
-  "setupDefaultModel": "Default model",
-  "@setupDefaultModel": {},
   "setupSecureCookie": "Use secure cookies",
   "@setupSecureCookie": {},
   "setupTrustProxy": "Trust reverse proxy headers",
@@ -2444,5 +2442,7 @@
   "isolationStartNewThread": "Start a new thread on a Linux machine.",
   "@isolationStartNewThread": {
     "description": "Error when an existing thread cannot switch to a container"
-  }
+  },
+  "screenFailed": "This part of the screen failed to load",
+  "@screenFailed": {}
 }

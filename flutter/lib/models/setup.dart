@@ -36,7 +36,6 @@ class SetupStatus {
 class ServerConfig {
   final String host;
   final int port;
-  final String defaultModel;
   final int maxBodyBytes;
   final String dataDir;
   final bool secureCookie;
@@ -48,7 +47,6 @@ class ServerConfig {
   const ServerConfig({
     this.host = '127.0.0.1',
     this.port = 7878,
-    this.defaultModel = 'glm-5-2',
     this.maxBodyBytes = 16777216,
     this.dataDir = '',
     this.secureCookie = false,
@@ -62,7 +60,6 @@ class ServerConfig {
     return ServerConfig(
       host: j['host'] as String? ?? '127.0.0.1',
       port: (j['port'] as num?)?.toInt() ?? 7878,
-      defaultModel: j['default_model'] as String? ?? 'glm-5-2',
       maxBodyBytes: (j['max_body_bytes'] as num?)?.toInt() ?? 16777216,
       dataDir: j['data_dir'] as String? ?? '',
       secureCookie: j['secure_cookie'] as bool? ?? false,

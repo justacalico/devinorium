@@ -1,17 +1,17 @@
 //! Provider availability probing.
 //!
 //! Mirrors t3code's startup check: each registered provider's CLI is probed
-//! with `<command> --version` once when the backend boots and the result is
-//! cached briefly, so `GET /api/providers` can report which providers are
-//! actually usable on this host and the frontend can grey out the ones whose
-//! binary is missing.
+//! with `<command> --version` and a successful result is cached briefly, so
+//! `GET /api/providers` can report which providers are usable. A missing
+//! binary is not cached. The next probe looks again, including directories
+//! created after the process started, so installing a provider does not
+//! require a restart.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Serialize;
-use tokio::process::Command;
 use tokio::sync::Mutex;
 
 /// How long a single `--version` probe may run before it is abandoned.
@@ -61,7 +61,7 @@ pub async fn probe_command(command: &str) -> ProviderStatus {
 }
 
 pub async fn probe_command_with_env(command: &str, env: &[(String, String)]) -> ProviderStatus {
-    let run = Command::new(command)
+    let run = crate::shell_path::provider_command(command)
         .arg("--version")
         .envs(env.iter().cloned())
         .kill_on_drop(true)
@@ -193,7 +193,9 @@ impl ProviderStatusCache {
             return status;
         }
         let status = probe_command_with_env(command, env).await;
-        self.cache.insert(key.clone(), status.clone());
+        if status.installed {
+            self.cache.insert(key.clone(), status.clone());
+        }
         self.inflight.lock().await.remove(&key);
         status
     }
@@ -233,7 +235,7 @@ impl ProviderStatusCache {
         }
         let mut status = probe_command_with_env(command, &instance.process_env()).await;
         if status.installed && status.status == "error" {
-            let launch = super::ProviderLaunch::from_instance(instance, String::new());
+            let launch = super::ProviderLaunch::from_instance(instance);
             if let Ok(provider) = super::build_launch_provider(launch) {
                 let healthy = tokio::time::timeout(PROBE_TIMEOUT, provider.health_check())
                     .await
@@ -248,13 +250,15 @@ impl ProviderStatusCache {
                 }
             }
         }
-        self.cache.insert(key.clone(), status.clone());
-        self.inflight.lock().await.remove(&key);
-        let mut all_keys = self.instance_keys.lock().unwrap_or_else(|e| e.into_inner());
-        let keys = all_keys.entry(instance.id.clone()).or_default();
-        if !keys.contains(&key) {
-            keys.push(key);
+        if status.installed {
+            self.cache.insert(key.clone(), status.clone());
+            let mut all_keys = self.instance_keys.lock().unwrap_or_else(|e| e.into_inner());
+            let keys = all_keys.entry(instance.id.clone()).or_default();
+            if !keys.contains(&key) {
+                keys.push(key.clone());
+            }
         }
+        self.inflight.lock().await.remove(&key);
         status
     }
 
@@ -343,6 +347,11 @@ mod tests {
     async fn invalidate_instance_removes_old_launch_keys() {
         let cache = ProviderStatusCache::new();
         let mut inst = instance("mine", vec![], vec![]);
+        inst.command_path = if cfg!(windows) {
+            "cmd".into()
+        } else {
+            "true".into()
+        };
         let first_key = instance_status_key(&inst);
         cache.status_for_instance(&inst).await;
         assert!(cache.cache.get(&first_key).is_some());
@@ -415,6 +424,15 @@ mod tests {
         // The injected app-level provider has no command; assume it works.
         let status = ProviderStatusCache::new().status_for("").await;
         assert!(status.is_ready());
+    }
+
+    #[tokio::test]
+    async fn missing_binary_is_probed_again() {
+        let cache = ProviderStatusCache::new();
+        let status = cache.status_for("definitely-not-a-real-binary-xyz").await;
+        assert!(!status.installed);
+        let key = status_cache_key("definitely-not-a-real-binary-xyz", &[], &[]);
+        assert!(cache.cache.get(&key).is_none());
     }
 
     #[tokio::test]

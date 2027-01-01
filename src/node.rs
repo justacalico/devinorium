@@ -159,7 +159,6 @@ pub struct WireEnvironment {
 pub struct WireProvider {
     pub id: String,
     pub command: String,
-    pub default_model: String,
     #[serde(default)]
     pub driver: String,
     #[serde(default)]
@@ -178,7 +177,6 @@ pub fn wire_provider(launch: &crate::providers::ProviderLaunch) -> WireProvider 
     WireProvider {
         id: launch.instance_id.clone(),
         command: launch.command_path.clone(),
-        default_model: launch.default_model.clone(),
         driver: launch.driver.clone(),
         command_args: launch.command_args.clone(),
         command_args_present: true,
@@ -227,7 +225,6 @@ impl WireProvider {
                 .map(|e| (e.name.clone(), e.value.clone()))
                 .collect(),
             custom_models: self.custom_models.clone(),
-            default_model: self.default_model.clone(),
         }
     }
 }
@@ -662,7 +659,6 @@ mod tests {
         let provider = WireProvider {
             id: "my-agent".into(),
             command: "agent".into(),
-            default_model: "m1".into(),
             driver: "acp".into(),
             command_args: vec!["--acp".into(), "two words".into()],
             command_args_present: true,
@@ -693,7 +689,7 @@ mod tests {
     #[test]
     fn wire_provider_preserves_an_explicit_empty_argument_list() {
         let provider: WireProvider = serde_json::from_str(
-            r#"{"id":"devin-cli","command":"devin","default_model":"swe","driver":"devin","command_args":[],"command_args_present":true}"#,
+            r#"{"id":"devin-cli","command":"devin","driver":"devin","command_args":[],"command_args_present":true}"#,
         )
         .unwrap();
         assert!(provider.launch().command_args.is_empty());
@@ -702,8 +698,7 @@ mod tests {
     #[test]
     fn legacy_wire_provider_recovers_builtin_launch_args() {
         let provider: WireProvider =
-            serde_json::from_str(r#"{"id":"devin-cli","command":"devin","default_model":"swe"}"#)
-                .unwrap();
+            serde_json::from_str(r#"{"id":"devin-cli","command":"devin"}"#).unwrap();
         let launch = provider.launch();
         assert_eq!(launch.driver, "devin");
         assert_eq!(launch.command_args, vec!["acp"]);

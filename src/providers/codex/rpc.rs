@@ -118,27 +118,29 @@ impl AppServer {
         extra_args: &[String],
         launch: Option<&crate::isolated_workspace::IsolatedLaunch>,
     ) -> anyhow::Result<Arc<Self>> {
-        let inside = launch.is_some_and(|launch| !launch.pending);
-        let (program, args) = if let Some(launch) = launch.filter(|launch| !launch.pending) {
+        let isolated_argv = launch.filter(|launch| !launch.pending).map(|launch| {
             let mut provider_args = extra_args.to_vec();
             provider_args.push("app-server".into());
             provider_args.push("--stdio".into());
             launch.argv(&provider_args)
-        } else {
-            let mut provider_args = extra_args.to_vec();
-            provider_args.push("app-server".into());
-            provider_args.push("--stdio".into());
-            (bin.to_string(), provider_args)
-        };
+        });
+        let inside = isolated_argv.is_some();
         let mut child = {
             let mut last_err = None;
             let mut spawned = None;
             // ETXTBSY can fire when exec'ing a binary that was written moments
             // ago (installer mid-copy, tests); retry briefly.
             for _ in 0..5 {
-                let mut cmd = Command::new(&program);
-                cmd.args(&args)
-                    .envs(env.iter().cloned())
+                let mut cmd = if let Some((program, args)) = &isolated_argv {
+                    let mut cmd = Command::new(program);
+                    cmd.args(args);
+                    cmd
+                } else {
+                    let mut cmd = crate::shell_path::provider_command(bin);
+                    cmd.args(extra_args).args(["app-server", "--stdio"]);
+                    cmd
+                };
+                cmd.envs(env.iter().cloned())
                     .stdin(Stdio::piped())
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())

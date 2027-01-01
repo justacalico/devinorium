@@ -120,12 +120,7 @@ class _AuditSectionState extends State<_AuditSection> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                l.auditLogLoadFailed,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
-              ),
+              child: ErrorPrompt(message: l.auditLogLoadFailed),
             ),
           if (_hasMore)
             Padding(

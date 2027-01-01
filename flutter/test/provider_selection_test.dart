@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:devinorium_frontend/api/api_client.dart';
 import 'package:devinorium_frontend/api/api_service.dart';
 import 'package:devinorium_frontend/models/models.dart';
@@ -745,5 +746,43 @@ void main() {
     expect(api.providersNodeIds, [null, 'n1']);
     expect(api.modelsNodeIds, ['n1']);
     expect(state.models.map((model) => model.id), ['m1']);
+  });
+
+  test('a provider installed after startup can be selected', () async {
+    final api = _ProviderApi()
+      ..modelsToReturn = [
+        ModelInfo(id: 'oc-m1', label: 'm1', costTier: 'free', family: 'f'),
+      ];
+    api.providersByNode[null] = [
+      ProviderInfo(
+        id: 'opencode',
+        name: 'OpenCode',
+        installed: false,
+        status: 'error',
+      ),
+    ];
+    final state = AppState.test(api: api, selectedProvider: 'devin-cli');
+    addTearDown(state.dispose);
+
+    await state.preloadModelCatalogs();
+    expect(state.providers.single.isAvailable, isFalse);
+    expect(api.providersNodeIds, [null]);
+
+    api.providersByNode[null] = [
+      ProviderInfo(id: 'opencode', name: 'OpenCode'),
+    ];
+    await state.setSelectedProvider('opencode');
+    expect(state.selectedProvider, 'devin-cli');
+    expect(api.providersNodeIds, [null]);
+
+    await withClock(
+      Clock(() => DateTime.now().add(const Duration(seconds: 5))),
+      () async {
+        await state.setSelectedProvider('opencode');
+      },
+    );
+    expect(state.selectedProvider, 'opencode');
+    expect(api.providersNodeIds, [null, null]);
+    expect(state.providers.single.isAvailable, isTrue);
   });
 }

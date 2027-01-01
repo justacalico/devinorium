@@ -164,7 +164,6 @@ fn probe_error(message: String) -> ProviderStatus {
 }
 
 async fn remote_instance_status(
-    state: &AppState,
     client: &crate::node_client::NodeClient,
     instance: &ProviderInstance,
 ) -> ProviderStatus {
@@ -174,7 +173,7 @@ async fn remote_instance_status(
     if instance.command_path.trim().is_empty() {
         return ProviderStatus::ready();
     }
-    let launch = ProviderLaunch::from_instance(instance, state.config.default_model.clone());
+    let launch = ProviderLaunch::from_instance(instance);
     let wire = crate::node::wire_provider(&launch);
     match client.provider_probe(&wire).await {
         Ok(status) => status,
@@ -192,7 +191,7 @@ async fn instance_out_on_machine(
         Ok(instance) => {
             let status = if instance.enabled {
                 match machine {
-                    Some(client) => remote_instance_status(state, client, &instance).await,
+                    Some(client) => remote_instance_status(client, &instance).await,
                     None => state.provider_status.status_for_instance(&instance).await,
                 }
             } else {
@@ -760,16 +759,13 @@ async fn delete_instance(
     Json(serde_json::json!({"ok": true})).into_response()
 }
 
-fn launch_for_row(
-    row: &ProviderInstanceRow,
-    default_model: String,
-) -> Result<ProviderLaunch, Box<Response>> {
+fn launch_for_row(row: &ProviderInstanceRow) -> Result<ProviderLaunch, Box<Response>> {
     let instance =
         ProviderInstance::from_row(row).map_err(|e| Box::new(bad_request(e.to_string())))?;
     instance
         .validate()
         .map_err(|e| Box::new(bad_request(e.to_string())))?;
-    Ok(ProviderLaunch::from_instance(&instance, default_model))
+    Ok(ProviderLaunch::from_instance(&instance))
 }
 
 async fn test_instance(
@@ -785,7 +781,7 @@ async fn test_instance(
         Ok(None) => return not_found(),
         Err(e) => return map_err_internal(e).into_response(),
     };
-    let launch = match launch_for_row(&row, state.config.default_model.clone()) {
+    let launch = match launch_for_row(&row) {
         Ok(launch) => launch,
         Err(response) => return *response,
     };
@@ -832,7 +828,7 @@ async fn probe_instance(
         Ok(None) => return not_found(),
         Err(e) => return map_err_internal(e).into_response(),
     };
-    let launch = match launch_for_row(&row, state.config.default_model.clone()) {
+    let launch = match launch_for_row(&row) {
         Ok(launch) => launch,
         Err(response) => return *response,
     };

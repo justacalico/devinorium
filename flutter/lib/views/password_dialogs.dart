@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../models/models.dart';
+import '../widgets/app_text_form_field.dart';
+import '../widgets/error_prompt.dart';
 
 class ChangePasswordDialog extends StatefulWidget {
   final AppState state;
@@ -61,13 +63,10 @@ class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (_error != null) ...[
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+              ErrorPrompt(message: _error!),
               const SizedBox(height: 12),
             ],
-            TextFormField(
+            AppTextFormField(
               controller: _current,
               decoration: InputDecoration(
                 labelText: l.currentPassword,
@@ -81,16 +80,18 @@ class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
               validator: (v) => v == null || v.isEmpty ? l.required : null,
             ),
             const SizedBox(height: 12),
-            TextFormField(
+            AppTextFormField(
               controller: _new,
               decoration: InputDecoration(
                 labelText: l.newPassword,
                 border: const OutlineInputBorder(),
                 isDense: true,
                 suffixIcon: IconButton(
-                  icon: Icon(_obscure
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined),
+                  icon: Icon(
+                    _obscure
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
                   onPressed: () => setState(() => _obscure = !_obscure),
                 ),
               ),
@@ -104,7 +105,7 @@ class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
               },
             ),
             const SizedBox(height: 12),
-            TextFormField(
+            AppTextFormField(
               controller: _confirm,
               decoration: InputDecoration(
                 labelText: l.confirmNewPassword,
@@ -114,8 +115,7 @@ class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
               obscureText: _obscure,
               textInputAction: TextInputAction.done,
               enabled: !_busy,
-              validator: (v) =>
-                  v != _new.text ? l.passwordsDoNotMatch : null,
+              validator: (v) => v != _new.text ? l.passwordsDoNotMatch : null,
               onFieldSubmitted: (_) => _submit(),
             ),
           ],
@@ -174,8 +174,10 @@ class _ResetPasswordDialogState extends State<ResetPasswordDialog> {
       _busy = true;
       _error = null;
     });
-    final error =
-        await widget.state.resetUserPassword(widget.user.id, _password.text);
+    final error = await widget.state.resetUserPassword(
+      widget.user.id,
+      _password.text,
+    );
     if (!mounted) return;
     if (error == null) {
       Navigator.of(context).pop();
@@ -201,22 +203,21 @@ class _ResetPasswordDialogState extends State<ResetPasswordDialog> {
             Text(l.resetPasswordHint(widget.user.username)),
             const SizedBox(height: 12),
             if (_error != null) ...[
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+              ErrorPrompt(message: _error!),
               const SizedBox(height: 12),
             ],
-            TextFormField(
+            AppTextFormField(
               controller: _password,
               decoration: InputDecoration(
                 labelText: l.newPassword,
                 border: const OutlineInputBorder(),
                 isDense: true,
                 suffixIcon: IconButton(
-                  icon: Icon(_obscure
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined),
+                  icon: Icon(
+                    _obscure
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
                   onPressed: () => setState(() => _obscure = !_obscure),
                 ),
               ),

@@ -123,6 +123,7 @@ class _RecordingApiService extends _TestApiService {
   String? lastPrompt;
   String? lastMode;
   String? lastClientMessageId;
+  var lastAttachmentCount = 0;
   List<String> lastReferencedThreadIds = const [];
 
   @override
@@ -141,6 +142,7 @@ class _RecordingApiService extends _TestApiService {
     lastPrompt = prompt;
     lastMode = mode;
     lastClientMessageId = clientMessageId;
+    lastAttachmentCount = attachments.length;
     lastReferencedThreadIds = referencedThreadIds;
     return const Stream.empty();
   }
@@ -523,6 +525,44 @@ void main() {
 
       expect(api.lastPrompt, isNull);
       expect(store.composerText, '/ask');
+    });
+
+    test('sendMessage accepts an attachment without prompt text', () async {
+      final api = _RecordingApiService();
+      final store = ThreadStore(
+        api: api,
+        threadId: 't1',
+        projectId: 1,
+        attachments: [
+          (
+            filename: 'photo.png',
+            mime: 'image/png',
+            bytes: Uint8List.fromList(const [137, 80, 78, 71]),
+          ),
+        ],
+        detail: AsyncValue.ready(
+          ThreadDetail(
+            thread: Thread(
+              id: 't1',
+              title: 'Test',
+              projectId: 1,
+              model: 'm1',
+              permissionMode: 'normal',
+              createdAt: '',
+              updatedAt: '',
+            ),
+            messages: const [],
+          ),
+        ),
+      );
+
+      store.onStateChanged = () {};
+      await store.sendMessage();
+
+      expect(api.lastPrompt, '');
+      expect(api.lastAttachmentCount, 1);
+      expect(store.attachments, isEmpty);
+      expect(store.displayDetail?.messages.first.attachments, hasLength(1));
     });
 
     test('sendMessage clears composer and shows optimistic message', () async {

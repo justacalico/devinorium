@@ -28,7 +28,6 @@ pub(crate) async fn apply_session_config(
     connection: &ConnectionTo<Agent>,
     session_id: &str,
     kind: AgentKind,
-    default_model: &str,
     options: &SendOptions,
     config_options: Option<&[SessionConfigOption]>,
 ) -> anyhow::Result<()> {
@@ -76,27 +75,14 @@ pub(crate) async fn apply_session_config(
                 requested = %requested,
                 "requested devin model did not match an ACP model, leaving the current one"
             );
-        } else {
-            let model = if !requested.is_empty() && choices.iter().any(|v| v == requested) {
-                requested.to_string()
-            } else if !default_model.is_empty() && choices.iter().any(|v| v == default_model) {
-                default_model.to_string()
-            } else if let Some(first) = choices.first() {
-                first.clone()
-            } else {
-                return Ok(());
-            };
-
-            if !requested.is_empty() && requested != model {
-                tracing::warn!(
-                    session_id = %session_id,
-                    requested = %requested,
-                    model = %model,
-                    "requested model not in ACP choices, using fallback"
-                );
-            }
-
-            set_select_option(connection, &session_id, "model", &model).await;
+        } else if !requested.is_empty() && choices.iter().any(|v| v == requested) {
+            set_select_option(connection, &session_id, "model", requested).await;
+        } else if !requested.is_empty() {
+            tracing::warn!(
+                session_id = %session_id,
+                requested = %requested,
+                "requested model not in ACP choices, leaving the current one"
+            );
         }
     }
 

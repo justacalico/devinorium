@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2718,9 +2717,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get setupPort => '端口';
 
   @override
-  String get setupDefaultModel => '默认模型';
-
-  @override
   String get setupSecureCookie => '使用安全 Cookie';
 
   @override
@@ -2949,4 +2945,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get isolationStartNewThread => '请在一台 Linux 机器上新建会话。';
+
+  @override
+  String get screenFailed => '这部分界面加载失败';
 }

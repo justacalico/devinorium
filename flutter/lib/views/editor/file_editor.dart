@@ -11,6 +11,7 @@ import '../../theme/theme.dart';
 import '../file_viewer.dart';
 import '../image_file_view.dart';
 import '../syntax_highlighter.dart';
+import '../../widgets/error_prompt.dart';
 
 class FileEditor extends StatefulWidget {
   const FileEditor({super.key});
@@ -91,10 +92,7 @@ class _FileEditorState extends State<FileEditor> {
       final len = c.text.length;
       final base = sel.baseOffset.clamp(0, len);
       final extent = sel.extentOffset.clamp(0, len);
-      c.selection = sel.copyWith(
-        baseOffset: base,
-        extentOffset: extent,
-      );
+      c.selection = sel.copyWith(baseOffset: base, extentOffset: extent);
     }
     return c;
   }
@@ -147,15 +145,20 @@ class _FileEditorState extends State<FileEditor> {
 
         if (model.content!.text == null) {
           return _EmptyBody(
-              text: l10n(context).binaryFileNotEditable(model.name ?? ''));
+            text: l10n(context).binaryFileNotEditable(model.name ?? ''),
+          );
         }
 
         final state = context.read<AppState>();
         final tab = state.activeEditorTab!;
         final language = _languageFor(model.name ?? '');
         final highlighter = _syntaxHighlighter ?? SyntaxHighlighter(theme);
-        final controller =
-            _controllerFor(model.path!, tab.text, language, highlighter);
+        final controller = _controllerFor(
+          model.path!,
+          tab.text,
+          language,
+          highlighter,
+        );
         return Focus(
           focusNode: _focusNode,
           onKeyEvent: _onKeyEvent,
@@ -190,7 +193,8 @@ class _FileEditorState extends State<FileEditor> {
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final isControl = HardwareKeyboard.instance.isControlPressed ||
+    final isControl =
+        HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
     if (isControl && event.logicalKey == LogicalKeyboardKey.keyS) {
       final state = context.read<AppState>();
@@ -263,9 +267,25 @@ String _languageFor(String name) {
     'sh' || 'bash' || 'zsh' || 'fish' => 'bash',
     'sql' => 'sql',
     'java' || 'kt' || 'kts' => 'java',
-    'c' || 'h' || 'cpp' || 'cc' || 'cxx' || 'c++' || 'hpp' || 'hh' ||
-        'hxx' || 'h++' || 'tpp' || 'inl' || 'ipp' || 'ixx' || 'cppm' ||
-        'inc' || 'cu' || 'cuh' || 'ino' => 'c',
+    'c' ||
+    'h' ||
+    'cpp' ||
+    'cc' ||
+    'cxx' ||
+    'c++' ||
+    'hpp' ||
+    'hh' ||
+    'hxx' ||
+    'h++' ||
+    'tpp' ||
+    'inl' ||
+    'ipp' ||
+    'ixx' ||
+    'cppm' ||
+    'inc' ||
+    'cu' ||
+    'cuh' ||
+    'ino' => 'c',
     'm' || 'mm' => 'objc',
     'cs' => 'csharp',
     _ => '',
@@ -282,9 +302,7 @@ class _EmptyBody extends StatelessWidget {
     return Center(
       child: Text(
         text,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
     );
   }
@@ -308,41 +326,23 @@ class _ErrorBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.read<AppState>();
-    final theme = Theme.of(context);
 
     return Column(
       children: [
-        Material(
-          color: theme.colorScheme.errorContainer,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                Icon(Icons.error_outline, color: theme.colorScheme.error, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    error,
-                    style: TextStyle(color: theme.colorScheme.onErrorContainer),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => state.reloadEditorTab(path),
-                  child: Text(l10n(context).retry),
-                ),
-                if (hasContent)
-                  TextButton(
-                    onPressed: () => state.setEditorTabText(path, content!.text ?? ''),
-                    child: Text(l10n(context).editorDiscard),
-                  ),
-              ],
-            ),
-          ),
+        ErrorPrompt(
+          message: error,
+          actionLabel: l10n(context).retry,
+          onAction: () => state.reloadEditorTab(path),
+          trailing: hasContent
+              ? TextButton(
+                  onPressed: () =>
+                      state.setEditorTabText(path, content!.text ?? ''),
+                  child: Text(l10n(context).editorDiscard),
+                )
+              : null,
         ),
         if (hasContent)
-          Expanded(
-            child: FileViewer(content: content!, initialShowDiff: false),
-          )
+          Expanded(child: FileViewer(content: content!, initialShowDiff: false))
         else
           const Expanded(child: SizedBox.shrink()),
       ],

@@ -296,6 +296,7 @@ class _AddServerDialogState extends State<_AddServerDialog> {
                   SizedBox(
                     width: 104,
                     child: DropdownButtonFormField<String>(
+                      errorBuilder: formErrorBuilder,
                       initialValue: _scheme,
                       isExpanded: true,
                       items: const [
@@ -317,7 +318,7 @@ class _AddServerDialogState extends State<_AddServerDialog> {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: TextFormField(
+                    child: AppTextFormField(
                       controller: _host,
                       decoration: InputDecoration(
                         labelText: l.serverUrl,
@@ -330,13 +331,13 @@ class _AddServerDialogState extends State<_AddServerDialog> {
                   ),
                 ],
               ),
-              TextFormField(
+              AppTextFormField(
                 controller: _username,
                 decoration: InputDecoration(labelText: l.username),
                 validator: validateRequired,
                 enabled: !_loading,
               ),
-              TextFormField(
+              AppTextFormField(
                 controller: _password,
                 decoration: InputDecoration(labelText: l.password),
                 obscureText: true,
@@ -344,7 +345,7 @@ class _AddServerDialogState extends State<_AddServerDialog> {
                 enabled: !_loading,
               ),
               if (_showTotp)
-                TextFormField(
+                AppTextFormField(
                   controller: _totp,
                   decoration: InputDecoration(
                     labelText: l.totpCode,
@@ -356,10 +357,7 @@ class _AddServerDialogState extends State<_AddServerDialog> {
                 ),
               if (_error.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text(
-                  _error,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                ErrorPrompt(message: _error),
               ],
             ],
           ),
@@ -611,19 +609,9 @@ class _ServerUpdateSectionState extends State<_ServerUpdateSection> {
             ),
           );
         } else if (_applyError != null) {
-          status = Text(
-            l.serverUpdateFailed(_applyError!),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          );
+          status = ErrorPrompt(message: l.serverUpdateFailed(_applyError!));
         } else if (_checkFailed) {
-          status = Text(
-            l.serverUpdateCheckFailed,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          );
+          status = ErrorPrompt(message: l.serverUpdateCheckFailed);
         } else if (check == null) {
           status = Text(
             l.serverUpdateHint,

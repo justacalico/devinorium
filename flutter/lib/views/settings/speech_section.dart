@@ -144,12 +144,7 @@ class _SpeechSectionState extends State<_SpeechSection> {
         ),
         if (_error != null) ...[
           const SizedBox(height: 12),
-          Text(
-            _error!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          ),
+          ErrorPrompt(message: _error!),
         ],
         const SizedBox(height: 20),
         if (models == null || settings == null)
@@ -366,12 +361,7 @@ class _SpeechModelTile extends StatelessWidget {
           ],
           if (model.error != null) ...[
             const SizedBox(height: 4),
-            Text(
-              model.error!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
+            ErrorPrompt(message: model.error!),
           ],
           const SizedBox(height: 8),
           Wrap(

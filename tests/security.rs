@@ -44,7 +44,6 @@ async fn make_app(allowed_origin: Option<String>) -> (Router, db::Db) {
         home_dir: devinorium::config::default_home_dir().unwrap_or_else(|| {
             std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
         }),
-        default_model: "glm-5-2".into(),
         trust_proxy: false,
         max_body_bytes: 1024 * 1024,
         secure_cookie: false,
@@ -61,7 +60,6 @@ async fn make_app(allowed_origin: Option<String>) -> (Router, db::Db) {
     let provider = providers::build_provider(providers::ProviderConfig {
         id: "devin-cli".into(),
         command: "devin".into(),
-        default_model: "glm-5-2".into(),
     })
     .unwrap();
 
@@ -434,7 +432,6 @@ async fn body_size_limit_rejects_oversized() {
         home_dir: devinorium::config::default_home_dir().unwrap_or_else(|| {
             std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
         }),
-        default_model: "glm-5-2".into(),
         trust_proxy: false,
         max_body_bytes: 64,
         secure_cookie: false,
@@ -450,7 +447,6 @@ async fn body_size_limit_rejects_oversized() {
     let provider = providers::build_provider(providers::ProviderConfig {
         id: "devin-cli".into(),
         command: "devin".into(),
-        default_model: "glm-5-2".into(),
     })
     .unwrap();
     let state = AppState {

@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
 import '../state/app_state.dart';
+import '../widgets/app_text_form_field.dart';
+import '../widgets/error_prompt.dart';
 
 class AuthPanel extends StatefulWidget {
   const AuthPanel({super.key});
@@ -166,7 +168,7 @@ class _AuthPanelState extends State<AuthPanel> {
                   const SizedBox(height: 28),
                   if (!_totpStep) ...[
                     if (showUsername) ...[
-                      TextFormField(
+                      AppTextFormField(
                         controller: _username,
                         decoration: InputDecoration(labelText: l.username),
                         validator: validateRequired,
@@ -176,7 +178,7 @@ class _AuthPanelState extends State<AuthPanel> {
                       ),
                       const SizedBox(height: 12),
                     ],
-                    TextFormField(
+                    AppTextFormField(
                       controller: _password,
                       decoration: InputDecoration(labelText: l.password),
                       obscureText: true,
@@ -203,7 +205,7 @@ class _AuthPanelState extends State<AuthPanel> {
                       ),
                       const SizedBox(height: 12),
                     ],
-                    TextFormField(
+                    AppTextFormField(
                       key: const ValueKey('auth-totp-field'),
                       controller: _totp,
                       focusNode: _totpFocus,
@@ -222,7 +224,7 @@ class _AuthPanelState extends State<AuthPanel> {
                   ],
                   if (!_totpStep && _recoveryMode) ...[
                     const SizedBox(height: 12),
-                    TextFormField(
+                    AppTextFormField(
                       controller: _recoveryCode,
                       focusNode: _recoveryFocus,
                       decoration: InputDecoration(
@@ -266,10 +268,7 @@ class _AuthPanelState extends State<AuthPanel> {
                   ],
                   if (_error.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    Text(
-                      _error,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
+                    ErrorPrompt(message: _error),
                   ],
                   const SizedBox(height: 20),
                   FilledButton(
