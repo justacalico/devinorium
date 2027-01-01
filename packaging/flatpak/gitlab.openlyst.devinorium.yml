@@ -1,0 +1,42 @@
+app-id: gitlab.openlyst.devinorium
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: devinorium
+branch: stable
+separate-locales: false
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --socket=ssh-auth
+  - --device=dri
+  - --filesystem=host
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+modules:
+  - name: devinorium
+    buildsystem: simple
+    build-commands:
+      - install -d /app/bin /app/devinorium
+      - cp -a app/. /app/devinorium/
+      - ln -sf /app/devinorium/devinorium_frontend /app/bin/devinorium
+      - ln -sf /app/devinorium/devinorium-tui /app/bin/devinorium-tui
+      - install -Dm644 devinorium.desktop /app/share/applications/gitlab.openlyst.devinorium.desktop
+      - install -Dm644 devinorium.svg /app/share/icons/hicolor/scalable/apps/gitlab.openlyst.devinorium.svg
+      - install -Dm644 gitlab.openlyst.devinorium.metainfo.xml /app/share/metainfo/gitlab.openlyst.devinorium.metainfo.xml
+      - install -Dm644 LICENSE /app/share/licenses/gitlab.openlyst.devinorium/LICENSE
+    sources:
+      - type: dir
+        path: app
+        dest: app
+      - type: file
+        path: devinorium.desktop
+      - type: file
+        path: devinorium.svg
+      - type: file
+        path: gitlab.openlyst.devinorium.metainfo.xml
+      - type: file
+        path: LICENSE

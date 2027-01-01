@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>gitlab.openlyst.devinorium</id>
+  <name>Devinorium</name>
+  <summary>Run coding agents from one self-hosted interface</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <launchable type="desktop-id">gitlab.openlyst.devinorium.desktop</launchable>
+  <description>
+    <p>
+      Devinorium runs coding agents, reviews their changes, and ships the result
+      from one self-hosted app. It supports multiple providers, projects,
+      machines, terminals, browser sessions, GitLab merge requests, and GitHub
+      pull requests.
+    </p>
+    <p>
+      The desktop client includes a local server and can also connect to another
+      Devinorium server. Flatpak sandboxing can limit locally installed agent
+      tools, so remote or paired machines are recommended for full agent
+      execution.
+    </p>
+  </description>
+  <url type="homepage">https://gitlab.com/HttpAnimations/devinorium</url>
+  <url type="bugtracker">https://gitlab.com/HttpAnimations/devinorium/-/issues</url>
+  <url type="help">https://devinorium-5e99e4.gitlab.io/</url>
+  <developer id="gitlab.openlyst">
+    <name>Devinorium contributors</name>
+  </developer>
+  <branding>
+    <color type="primary" scheme_preference="light">#0f766e</color>
+    <color type="primary" scheme_preference="dark">#022c2b</color>
+  </branding>
+  <icon type="stock">gitlab.openlyst.devinorium</icon>
+  <categories>
+    <category>Development</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>agent</keyword>
+    <keyword>coding</keyword>
+    <keyword>devin</keyword>
+    <keyword>gitlab</keyword>
+  </keywords>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@" type="stable"/>
+  </releases>
+</component>
