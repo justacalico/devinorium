@@ -17,7 +17,8 @@ pub struct NewUser {
 impl super::Db {
     pub async fn create_user(&self, new: NewUser) -> anyhow::Result<UserRow> {
         sqlx::query_as::<_, UserRow>(
-            "INSERT INTO users (username, password_hash, is_owner) VALUES (?, ?, ?)
+            "INSERT INTO users (username, password_hash, is_owner, clone_root)
+             VALUES (?, ?, ?, '~')
              RETURNING *",
         )
         .bind(&new.username)
@@ -194,23 +195,24 @@ impl super::Db {
             .map_err(Into::into)
     }
 
-    /// Return the clone root for this user, or the first owner if the caller
-    /// is not an owner. Non-owner users can see where clones will land but
-    /// cannot change it.
-    pub async fn get_clone_root(&self, user_id: i64) -> anyhow::Result<Option<String>> {
+    /// Return the clone root for this user, or the first owner if the
+    /// caller is not an owner. Non-owner users can see where clones will
+    /// land but cannot change it. The column defaults to `~` (the server
+    /// home directory), which is also the fallback when no owner row exists.
+    pub async fn get_clone_root(&self, user_id: i64) -> anyhow::Result<String> {
         if let Some(user) = self.get_user_by_id(user_id).await? {
             if user.is_owner {
-                return Ok(user.clone_root);
+                return Ok(clone_root_or_home(user.clone_root));
             }
         }
         let row: Option<(Option<String>,)> =
             sqlx::query_as("SELECT clone_root FROM users WHERE is_owner = 1 ORDER BY id LIMIT 1")
                 .fetch_optional(self.pool())
                 .await?;
-        Ok(row.and_then(|r| r.0))
+        Ok(clone_root_or_home(row.and_then(|r| r.0)))
     }
 
-    pub async fn set_clone_root(&self, user_id: i64, path: Option<&str>) -> anyhow::Result<()> {
+    pub async fn set_clone_root(&self, user_id: i64, path: &str) -> anyhow::Result<()> {
         if let Some(user) = self.get_user_by_id(user_id).await? {
             if !user.is_owner {
                 anyhow::bail!("only the owner can set the clone root");
@@ -293,6 +295,11 @@ impl super::Db {
             .await?;
         Ok(())
     }
+}
+
+fn clone_root_or_home(path: Option<String>) -> String {
+    path.filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "~".to_string())
 }
 
 #[allow(dead_code)]
