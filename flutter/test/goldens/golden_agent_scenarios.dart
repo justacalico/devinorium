@@ -267,7 +267,10 @@ List<GoldenScenario> buildGoldenAgentScenarios() {
       build: (api, locale) =>
           goldenBaseState(api, locale, detail: goldenThreadDetail()),
       arrange: (state, tester) async {
-        await tapGoldenFinder(tester, find.byIcon(Icons.handyman_outlined));
+        await tapGoldenFinder(
+          tester,
+          find.textContaining('app_golden_test.dart'),
+        );
       },
     ),
     GoldenScenario(
