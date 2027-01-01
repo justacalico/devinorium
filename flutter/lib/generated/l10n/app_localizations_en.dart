@@ -2866,9 +2866,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setupPort => 'Port';
 
   @override
-  String get setupDefaultModel => 'Default model';
-
-  @override
   String get setupSecureCookie => 'Use secure cookies';
 
   @override

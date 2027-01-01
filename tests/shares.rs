@@ -95,7 +95,6 @@ async fn make_app() -> (Router, db::Db) {
         bootstrap_username: "owner".into(),
         bootstrap_password: "supersecret123".into(),
         home_dir,
-        default_model: "stub-1".into(),
         trust_proxy: false,
         max_body_bytes: 20 * 1024 * 1024,
         secure_cookie: false,

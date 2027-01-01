@@ -225,11 +225,7 @@ pub async fn enabled_instance_exists(
     })
 }
 
-pub fn legacy_instance(
-    instance_id: &str,
-    command: String,
-    default_model: String,
-) -> Option<super::ProviderLaunch> {
+pub fn legacy_instance(instance_id: &str, command: String) -> Option<super::ProviderLaunch> {
     let driver = drivers::driver_for_legacy_instance(instance_id)?.to_string();
     Some(super::ProviderLaunch {
         instance_id: instance_id.to_string(),
@@ -241,7 +237,6 @@ pub fn legacy_instance(
         command_args: drivers::default_command_args(&driver),
         env: Vec::new(),
         custom_models: Vec::new(),
-        default_model,
     })
 }
 

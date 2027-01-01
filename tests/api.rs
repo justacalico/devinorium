@@ -450,7 +450,6 @@ async fn app_state() -> (AppState, db::Db) {
         bootstrap_username: "owner".into(),
         bootstrap_password: "supersecret123".into(),
         home_dir,
-        default_model: "stub-1".into(),
         trust_proxy: false,
         max_body_bytes: 20 * 1024 * 1024,
         secure_cookie: false,
@@ -741,10 +740,9 @@ async fn thread_create_get_list_delete() {
         body_str(resp.into_body()).await
     );
     let body = body_str(resp.into_body()).await;
-    let tid: String = serde_json::from_str::<serde_json::Value>(&body).unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let created: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(created["model"], "");
+    let tid = created["id"].as_str().unwrap().to_string();
 
     // Get it back.
     let resp = app

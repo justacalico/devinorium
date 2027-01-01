@@ -590,7 +590,6 @@ pub(crate) async fn call_provider(
                 let remote = crate::providers::RemoteProvider::from_instance(
                     client.with_proxy_user(&user.username),
                     &instance,
-                    &state.config.default_model,
                     user.is_owner,
                 )
                 .with_computer_use(

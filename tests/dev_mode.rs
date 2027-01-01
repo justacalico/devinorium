@@ -33,7 +33,6 @@ fn base_config_with_host(db_url: &str, host: &str) -> Config {
         home_dir: devinorium::config::default_home_dir().unwrap_or_else(|| {
             std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
         }),
-        default_model: "glm-5-2".into(),
         trust_proxy: false,
         max_body_bytes: 1024 * 1024,
         secure_cookie: false,
@@ -77,7 +76,6 @@ async fn make_app_on(dev_mode: bool, host: &str) -> (axum::Router, db::Db) {
     let provider = providers::build_provider(providers::ProviderConfig {
         id: "devin-cli".into(),
         command: "devin".into(),
-        default_model: "glm-5-2".into(),
     })
     .expect("provider");
 

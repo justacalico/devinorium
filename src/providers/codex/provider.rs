@@ -30,7 +30,6 @@ pub const PROVIDER_ID: &str = "codex";
 
 pub struct CodexProvider {
     bin: String,
-    default_model: String,
     launch_args: Vec<String>,
     env: Vec<(String, String)>,
     custom_models: Vec<ModelInfo>,
@@ -39,10 +38,9 @@ pub struct CodexProvider {
 }
 
 impl CodexProvider {
-    pub fn new(bin: String, default_model: String) -> Self {
+    pub fn new(bin: String) -> Self {
         Self::with_environment(
             bin,
-            default_model,
             Vec::new(),
             Vec::new(),
             Vec::new(),
@@ -53,7 +51,6 @@ impl CodexProvider {
 
     pub fn with_environment(
         bin: String,
-        default_model: String,
         launch_args: Vec<String>,
         env: Vec<(String, String)>,
         custom_models: Vec<ModelInfo>,
@@ -62,7 +59,6 @@ impl CodexProvider {
     ) -> Self {
         Self {
             bin,
-            default_model,
             launch_args,
             env,
             custom_models,
@@ -96,19 +92,10 @@ struct PromptResult {
 }
 
 impl CodexProvider {
-    /// Pick the model for a new turn: the request's model, the configured
-    /// default, or nothing (codex's own configured default). Models the
-    /// installed CLI does not advertise are dropped with a warning so a stale
-    /// default like `glm-5-2` cannot poison codex threads.
+    /// Pick the model for a new turn. Models the installed CLI does not
+    /// advertise are dropped with a warning so codex uses its own configured model.
     async fn resolve_model(&self, options: &SendOptions) -> Option<String> {
-        let requested = {
-            let m = options.model.trim();
-            if m.is_empty() {
-                self.default_model.trim().to_string()
-            } else {
-                m.to_string()
-            }
-        };
+        let requested = options.model.trim().to_string();
         if requested.is_empty() || requested == "default" {
             return None;
         }
@@ -741,7 +728,7 @@ done
     async fn start_runs_a_full_turn() {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake_codex(dir.path());
-        let provider = CodexProvider::new(bin.to_string_lossy().into(), String::new());
+        let provider = CodexProvider::new(bin.to_string_lossy().into());
 
         let resp = provider
             .start(StartRequest {
@@ -769,7 +756,7 @@ done
     async fn mcp_servers_get_a_merged_codex_home() {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake_codex(dir.path());
-        let provider = CodexProvider::new(bin.to_string_lossy().into(), String::new());
+        let provider = CodexProvider::new(bin.to_string_lossy().into());
         let mut opts = options(dir.path());
         opts.mcp_servers = vec![crate::mcp::McpServerConfig {
             name: "tools".into(),
@@ -807,7 +794,7 @@ done
     async fn finished_turn_releases_the_app_server() {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake_codex(dir.path());
-        let provider = CodexProvider::new(bin.to_string_lossy().into(), String::new());
+        let provider = CodexProvider::new(bin.to_string_lossy().into());
         let mut opts = options(dir.path());
         opts.cancel_signal = Some(Arc::new(std::sync::atomic::AtomicBool::new(false)));
 
@@ -850,7 +837,7 @@ done
     async fn cancel_interrupts_with_the_rollout_thread_id() {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake_codex_interrupt(dir.path());
-        let provider = CodexProvider::new(bin.to_string_lossy().into(), String::new());
+        let provider = CodexProvider::new(bin.to_string_lossy().into());
         let mut opts = options(dir.path());
         let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
         opts.cancel_signal = Some(flag.clone());
@@ -891,7 +878,7 @@ done
     async fn send_resumes_the_thread() {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake_codex(dir.path());
-        let provider = CodexProvider::new(bin.to_string_lossy().into(), String::new());
+        let provider = CodexProvider::new(bin.to_string_lossy().into());
 
         let resp = provider
             .send(SendRequest {
@@ -907,10 +894,22 @@ done
 
     #[tokio::test]
     #[cfg(unix)]
+    async fn empty_model_uses_cli_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = fake_codex(dir.path());
+        let provider = CodexProvider::new(bin.to_string_lossy().into());
+        let mut opts = options(dir.path());
+        opts.model.clear();
+
+        assert_eq!(provider.resolve_model(&opts).await, None);
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
     async fn unknown_model_falls_back_to_cli_default() {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake_codex(dir.path());
-        let provider = CodexProvider::new(bin.to_string_lossy().into(), String::new());
+        let provider = CodexProvider::new(bin.to_string_lossy().into());
         let mut opts = options(dir.path());
         opts.model = "glm-5-2".into();
 
@@ -923,7 +922,7 @@ done
     async fn known_model_is_kept() {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake_codex(dir.path());
-        let provider = CodexProvider::new(bin.to_string_lossy().into(), String::new());
+        let provider = CodexProvider::new(bin.to_string_lossy().into());
         let opts = options(dir.path());
         assert_eq!(
             provider.resolve_model(&opts).await.as_deref(),
@@ -936,7 +935,7 @@ done
     async fn reasoning_effort_is_validated_against_the_model_catalog() {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake_codex(dir.path());
-        let provider = CodexProvider::new(bin.to_string_lossy().into(), String::new());
+        let provider = CodexProvider::new(bin.to_string_lossy().into());
         let mut opts = options(dir.path());
 
         opts.reasoning_effort = Some("high".into());
@@ -971,7 +970,7 @@ done
     async fn turn_start_carries_the_reasoning_effort() {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake_codex(dir.path());
-        let provider = CodexProvider::new(bin.to_string_lossy().into(), String::new());
+        let provider = CodexProvider::new(bin.to_string_lossy().into());
         let mut opts = options(dir.path());
         opts.reasoning_effort = Some("extra-high".into());
 
@@ -993,7 +992,7 @@ done
     async fn streams_part_events_and_reports_session() {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake_codex(dir.path());
-        let provider = CodexProvider::new(bin.to_string_lossy().into(), String::new());
+        let provider = CodexProvider::new(bin.to_string_lossy().into());
         let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let sessions = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
 

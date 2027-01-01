@@ -22,7 +22,6 @@ class _SetupWizardState extends State<SetupWizard> {
   final _confirmPassword = TextEditingController();
   final _host = TextEditingController();
   final _port = TextEditingController();
-  final _defaultModel = TextEditingController();
   final _maxBodyBytes = TextEditingController();
   final _allowedOrigin = TextEditingController();
   final _pushContact = TextEditingController();
@@ -49,7 +48,6 @@ class _SetupWizardState extends State<SetupWizard> {
     _confirmPassword.dispose();
     _host.dispose();
     _port.dispose();
-    _defaultModel.dispose();
     _maxBodyBytes.dispose();
     _allowedOrigin.dispose();
     _pushContact.dispose();
@@ -67,7 +65,6 @@ class _SetupWizardState extends State<SetupWizard> {
       setState(() {
         _host.text = config.host;
         _port.text = '${config.port}';
-        _defaultModel.text = config.defaultModel;
         _maxBodyBytes.text = '${config.maxBodyBytes}';
         _allowedOrigin.text = config.allowedOrigin;
         _pushContact.text = config.pushContact ?? '';
@@ -120,7 +117,6 @@ class _SetupWizardState extends State<SetupWizard> {
       final restart = await context.read<AppState>().finishSetup({
         'host': _host.text.trim(),
         'port': int.parse(_port.text.trim()),
-        'default_model': _defaultModel.text.trim(),
         'max_body_bytes': int.parse(_maxBodyBytes.text.trim()),
         'secure_cookie': _secureCookie,
         'trust_proxy': _trustProxy,
@@ -300,15 +296,6 @@ class _SetupWizardState extends State<SetupWizard> {
             enabled: !_loading,
           ),
           const SizedBox(height: 12),
-          TextFormField(
-            key: const Key('setup_default_model'),
-            controller: _defaultModel,
-            decoration: InputDecoration(labelText: l.setupDefaultModel),
-            validator: (value) =>
-                value == null || value.trim().isEmpty ? l.required : null,
-            enabled: !_loading,
-          ),
-          const SizedBox(height: 8),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             title: Text(l.setupAdvanced),

@@ -1872,7 +1872,6 @@ void main() {
         return _json(200, {
           'host': '0.0.0.0',
           'port': 9000,
-          'default_model': 'model-x',
           'trust_proxy': true,
           'max_body_bytes': 1048576,
           'secure_cookie': true,

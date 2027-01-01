@@ -48,7 +48,6 @@ async fn make_app(dev_mode: bool, local_token: Option<&str>) -> (Router, db::Db,
         bootstrap_username: "owner".into(),
         bootstrap_password: "supersecret123".into(),
         home_dir: dir.join("files"),
-        default_model: "glm-5-2".into(),
         trust_proxy: false,
         max_body_bytes: 1024 * 1024,
         secure_cookie: false,
@@ -65,7 +64,6 @@ async fn make_app(dev_mode: bool, local_token: Option<&str>) -> (Router, db::Db,
     let provider = providers::build_provider(providers::ProviderConfig {
         id: "devin-cli".into(),
         command: "devin".into(),
-        default_model: "glm-5-2".into(),
     })
     .expect("provider");
 

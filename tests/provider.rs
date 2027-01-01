@@ -27,7 +27,6 @@ fn make_provider() -> Box<dyn Provider> {
     providers::build_provider(providers::ProviderConfig {
         id: "devin-cli".to_string(),
         command: "devin".to_string(),
-        default_model: "glm-5-2".to_string(),
     })
     .expect("build devin-cli provider")
 }
@@ -193,7 +192,6 @@ fn registry_knows_gemini() {
     providers::build_provider(providers::ProviderConfig {
         id: "gemini".to_string(),
         command: "gemini".to_string(),
-        default_model: "auto".to_string(),
     })
     .expect("build gemini provider");
 }
@@ -207,7 +205,6 @@ fn registry_knows_grok() {
     providers::build_provider(providers::ProviderConfig {
         id: "grok".to_string(),
         command: "grok".to_string(),
-        default_model: "grok-4.6".to_string(),
     })
     .expect("build grok provider");
 }
@@ -228,11 +225,7 @@ async fn provider_grok_start() {
         eprintln!("skipping: grok not on PATH");
         return;
     }
-    let p = providers::acp::AcpProvider::new(
-        AgentKind::Grok,
-        "grok".to_string(),
-        "grok-4.6".to_string(),
-    );
+    let p = providers::acp::AcpProvider::new(AgentKind::Grok, "grok".to_string());
     let options = SendOptions {
         model: "grok-4.6".to_string(),
         reasoning_effort: Some("low".to_string()),
@@ -293,11 +286,7 @@ async fn provider_gemini_start() {
         eprintln!("skipping: gemini not on PATH");
         return;
     }
-    let p = providers::acp::AcpProvider::new(
-        AgentKind::Gemini,
-        "gemini".to_string(),
-        "auto".to_string(),
-    );
+    let p = providers::acp::AcpProvider::new(AgentKind::Gemini, "gemini".to_string());
     let start = p
         .start(StartRequest {
             prompt: "Reply with exactly: GEMINI_OK".to_string(),
@@ -329,18 +318,13 @@ fn registry_rejects_unknown() {
     let res = providers::build_provider(providers::ProviderConfig {
         id: "nope".to_string(),
         command: "devin".to_string(),
-        default_model: "glm-5-2".to_string(),
     });
     assert!(res.is_err());
 }
 
 #[tokio::test]
 async fn acp_health_check_fails_for_missing_binary() {
-    let p = AcpProvider::new(
-        AgentKind::Devin,
-        "/nonexistent/devin".to_string(),
-        "glm-5-2".to_string(),
-    );
+    let p = AcpProvider::new(AgentKind::Devin, "/nonexistent/devin".to_string());
     let res = p.health_check().await;
     assert!(res.is_err(), "missing binary should fail health check");
 }
@@ -352,11 +336,7 @@ async fn provider_acp_start() {
         eprintln!("skipping: devin not on PATH");
         return;
     }
-    let p = providers::acp::AcpProvider::new(
-        AgentKind::Devin,
-        "devin".to_string(),
-        "glm-5-2".to_string(),
-    );
+    let p = providers::acp::AcpProvider::new(AgentKind::Devin, "devin".to_string());
     let dir = tmp_workdir();
 
     let start = p

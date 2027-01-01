@@ -393,7 +393,6 @@ async fn complete(
 pub struct ServerConfigRequest {
     pub host: Option<String>,
     pub port: Option<u16>,
-    pub default_model: Option<String>,
     pub trust_proxy: Option<bool>,
     pub max_body_bytes: Option<usize>,
     pub secure_cookie: Option<bool>,
@@ -405,7 +404,6 @@ pub struct ServerConfigRequest {
 pub struct ServerConfigResponse {
     pub host: String,
     pub port: u16,
-    pub default_model: String,
     pub trust_proxy: bool,
     pub max_body_bytes: usize,
     pub secure_cookie: bool,
@@ -420,7 +418,6 @@ async fn config_response(state: &AppState) -> anyhow::Result<ServerConfigRespons
     Ok(ServerConfigResponse {
         host: values.host,
         port: values.port,
-        default_model: values.default_model,
         trust_proxy: values.trust_proxy,
         max_body_bytes: values.max_body_bytes,
         secure_cookie: values.secure_cookie,
@@ -482,16 +479,6 @@ async fn persist_config(
     if port == 0 {
         return Err(bad("port must be between 1 and 65535"));
     }
-    let default_model = req
-        .default_model
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .unwrap_or(&current.default_model)
-        .to_string();
-    if default_model.is_empty() {
-        return Err(bad("default model is required"));
-    }
     let max_body_bytes = req.max_body_bytes.unwrap_or(current.max_body_bytes);
     if !(1024 * 1024..=1024 * 1024 * 1024).contains(&max_body_bytes) {
         return Err(bad("max body size must be between 1 MiB and 1 GiB"));
@@ -520,7 +507,6 @@ async fn persist_config(
     let values = ServerConfigValues {
         host,
         port,
-        default_model,
         trust_proxy: req.trust_proxy.unwrap_or(current.trust_proxy),
         max_body_bytes,
         secure_cookie: req.secure_cookie.unwrap_or(current.secure_cookie),
@@ -529,7 +515,6 @@ async fn persist_config(
     };
     let restart_required = values.host != current.host
         || values.port != current.port
-        || values.default_model != current.default_model
         || values.trust_proxy != current.trust_proxy
         || values.max_body_bytes != current.max_body_bytes
         || values.secure_cookie != current.secure_cookie

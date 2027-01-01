@@ -1206,7 +1206,6 @@ mod tests {
             bootstrap_username: "o".into(),
             bootstrap_password: "x".into(),
             home_dir: PathBuf::from("."),
-            default_model: "m".into(),
             trust_proxy: false,
             max_body_bytes: 1024,
             secure_cookie: false,

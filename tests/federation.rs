@@ -41,7 +41,6 @@ async fn make_state() -> (AppState, db::Db) {
         bootstrap_username: "owner".into(),
         bootstrap_password: "supersecret123".into(),
         home_dir: dir.join("home"),
-        default_model: "stub-1".into(),
         trust_proxy: false,
         max_body_bytes: 1024 * 1024,
         secure_cookie: false,
@@ -58,7 +57,6 @@ async fn make_state() -> (AppState, db::Db) {
     let provider = providers::build_provider(providers::ProviderConfig {
         id: "devin-cli".into(),
         command: "devin".into(),
-        default_model: "glm-5-2".into(),
     })
     .expect("provider");
 
@@ -112,7 +110,6 @@ fn test_config(dir: &std::path::Path, satellite: bool) -> Config {
         bootstrap_username: "owner".into(),
         bootstrap_password: "supersecret123".into(),
         home_dir: dir.join("home"),
-        default_model: "stub-1".into(),
         trust_proxy: false,
         max_body_bytes: 1024 * 1024,
         secure_cookie: false,
@@ -564,7 +561,7 @@ async fn satellite_run_rejects_bad_requests() {
         .json(&serde_json::json!({
             "run_id": "r1",
             "prompt": "hi",
-            "provider": {"id": "no-such-provider", "driver": "no-such-driver", "command": "x", "default_model": "m"},
+            "provider": {"id": "no-such-provider", "driver": "no-such-driver", "command": "x"},
             "options": {"working_dir": "/tmp", "model": "m", "permission_mode": "normal", "interaction_mode": "code"},
         }))
         .send()
@@ -579,7 +576,7 @@ async fn satellite_run_rejects_bad_requests() {
         .json(&serde_json::json!({
             "run_id": "bad id!",
             "prompt": "hi",
-            "provider": {"id": "devin-cli", "command": "devin", "default_model": "m"},
+            "provider": {"id": "devin-cli", "command": "devin"},
             "options": {"working_dir": "/tmp", "model": "m", "permission_mode": "normal", "interaction_mode": "code"},
         }))
         .send()

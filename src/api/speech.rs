@@ -263,7 +263,7 @@ async fn cleanup_transcript(
         draft.selection.end,
     );
     let options = crate::providers::SendOptions {
-        model: state.config.default_model.clone(),
+        model: String::new(),
         reasoning_effort: None,
         working_dir: working_dir.path().to_path_buf(),
         permission_mode: "normal".to_string(),
