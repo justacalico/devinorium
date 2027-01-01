@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.156.0 - 2027-01-01
+#### Features
+- 线程时间线改为 OpenCode 风格 - (bd0248a) - HttpAnimations
+- 添加思考标题与活动状态原语 - (3784748) - HttpAnimations
+
+- - -
+
 ## v0.155.1 - 2027-01-01
 #### Bug Fixes
 - 给多行 if 补上花括号 - (3a6b66a) - HttpAnimations
