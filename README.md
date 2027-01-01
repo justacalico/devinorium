@@ -48,6 +48,16 @@ The installer downloads the current stable server, verifies it, installs it for 
 
 Desktop and mobile apps are available from [Releases](https://gitlab.com/HttpAnimations/devinorium/-/releases). Desktop builds include a local server and can also connect to another Devinorium server.
 
+Linux desktop x86_64 and arm64 builds are also published as signed Flatpaks. Add the repository and install the app:
+
+```sh
+flatpak remote-add --user --if-not-exists devinorium https://devinorium-5e99e4.gitlab.io/flatpak/devinorium.flatpakrepo
+flatpak install --user devinorium gitlab.openlyst.devinorium
+flatpak run gitlab.openlyst.devinorium
+```
+
+The repository is GPG signed with fingerprint `EDFE06EBDDA5973008E01CC69D23170822EDF465`. Signed single-file `.flatpak` installers, the public key, and checksums are attached to each release. The Flatpak uses host filesystem access so projects can be opened, but agent provider CLIs still run inside the Flatpak environment; use a paired machine or a normal server installation when a provider is not available there.
+
 Docker is available for container deployments:
 
 ```sh
