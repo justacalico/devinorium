@@ -8171,6 +8171,7 @@ async fn provider_list_requires_auth_and_returns_devin_cli() {
     let body = body_str(resp.into_body()).await;
     assert!(body.contains("devin-cli"), "body: {body}");
     assert!(body.contains("Devin CLI"), "body: {body}");
+    assert!(body.contains("Antigravity CLI"), "body: {body}");
     // Every entry reports whether its CLI was found on this host.
     assert!(body.contains("\"installed\""), "body: {body}");
     assert!(body.contains("\"status\""), "body: {body}");

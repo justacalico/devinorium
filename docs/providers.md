@@ -1,6 +1,6 @@
 # Agent providers
 
-Devinorium supports Devin CLI, OpenCode, Codex, Grok Code, Gemini CLI, and custom agents that speak the Agent Client Protocol (ACP).
+Devinorium supports Devin CLI, OpenCode, Codex, Grok Code, Gemini CLI, Antigravity CLI, and custom agents that speak the Agent Client Protocol (ACP).
 
 ## Add an agent without changing code
 

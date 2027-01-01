@@ -12,7 +12,15 @@ pub(crate) fn usage_from_prompt_response(
             return Some(usage);
         }
     }
-    response.usage.as_ref().map(usage_from_acp)
+    response.usage.as_ref().map(|usage| {
+        let mut snap = usage_from_acp(usage);
+        // Antigravity advertises turn usage and the counters on a follow-up
+        // turn are that turn only, not a session total.
+        if kind == AgentKind::Antigravity {
+            snap.per_turn = true;
+        }
+        snap
+    })
 }
 
 fn usage_from_acp(usage: &agent_client_protocol::schema::v1::Usage) -> UsageSnapshot {
@@ -136,6 +144,34 @@ mod tests {
         assert_eq!(usage.output_tokens, 4);
         assert!(usage.cost_amount.is_some());
         assert!(usage_from_prompt_response(AgentKind::Devin, &response).is_none());
+    }
+
+    #[test]
+    fn antigravity_wire_usage_is_per_turn() {
+        let response: PromptResponse = serde_json::from_value(serde_json::json!({
+            "stopReason": "end_turn",
+            "usage": {
+                "inputTokens": 2290,
+                "outputTokens": 22,
+                "cachedReadTokens": 10266,
+                "cachedWriteTokens": 0,
+                "thoughtTokens": 20,
+                "totalTokens": 12578
+            }
+        }))
+        .unwrap();
+
+        let usage = usage_from_prompt_response(AgentKind::Antigravity, &response).unwrap();
+        assert!(usage.per_turn);
+        assert_eq!(usage.input_tokens, 2290);
+        assert_eq!(usage.output_tokens, 22);
+        assert_eq!(usage.cached_read_tokens, 10266);
+        assert_eq!(usage.thought_tokens, 20);
+        assert_eq!(usage.total_tokens, 12578);
+
+        let cumulative = usage_from_prompt_response(AgentKind::Devin, &response).unwrap();
+        assert!(!cumulative.per_turn);
+        assert_eq!(cumulative.input_tokens, 2290);
     }
 
     #[test]

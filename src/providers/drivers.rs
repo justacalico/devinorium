@@ -59,6 +59,7 @@ pub const DRIVER_DEVIN: &str = "devin";
 pub const DRIVER_OPENCODE: &str = "opencode";
 pub const DRIVER_GROK: &str = "grok";
 pub const DRIVER_GEMINI: &str = "gemini";
+pub const DRIVER_AGY: &str = "agy";
 pub const DRIVER_CODEX: &str = "codex";
 pub const DRIVER_ACP: &str = "acp";
 
@@ -105,6 +106,10 @@ pub fn capabilities_for_driver(driver: &str) -> Option<ProviderCapabilities> {
             caps.usage_metadata = true;
             caps.rate_limit_auto_retry = true;
         }
+        DRIVER_AGY => {
+            caps.native_slash_commands = true;
+            caps.usage_metadata = true;
+        }
         DRIVER_OPENCODE | DRIVER_GROK | DRIVER_GEMINI => {
             caps.usage_metadata = true;
         }
@@ -123,6 +128,7 @@ pub fn driver_name(driver: &str) -> Option<&'static str> {
         DRIVER_OPENCODE => Some("OpenCode"),
         DRIVER_GROK => Some("Grok Code"),
         DRIVER_GEMINI => Some("Gemini"),
+        DRIVER_AGY => Some("Antigravity"),
         DRIVER_CODEX => Some("Codex"),
         DRIVER_ACP => Some("Custom ACP"),
         _ => None,
@@ -144,6 +150,12 @@ pub fn available_drivers() -> Vec<ProviderDriverInfo> {
         ),
         (DRIVER_GROK, "Grok Code", "Grok Code ACP integration", false),
         (DRIVER_GEMINI, "Gemini", "Gemini CLI ACP integration", false),
+        (
+            DRIVER_AGY,
+            "Antigravity",
+            "Antigravity CLI ACP integration",
+            false,
+        ),
         (DRIVER_CODEX, "Codex", "Codex app-server integration", false),
         (
             DRIVER_ACP,
@@ -170,6 +182,7 @@ pub fn default_command_args(driver: &str) -> Vec<String> {
         DRIVER_OPENCODE => super::acp::AgentKind::Opencode,
         DRIVER_GROK => super::acp::AgentKind::Grok,
         DRIVER_GEMINI => super::acp::AgentKind::Gemini,
+        DRIVER_AGY => super::acp::AgentKind::Antigravity,
         _ => return Vec::new(),
     };
     kind.acp_args().iter().map(|arg| arg.to_string()).collect()
@@ -181,6 +194,7 @@ pub fn driver_for_legacy_instance(id: &str) -> Option<&'static str> {
         "opencode" => Some(DRIVER_OPENCODE),
         "grok" => Some(DRIVER_GROK),
         "gemini" => Some(DRIVER_GEMINI),
+        "agy" => Some(DRIVER_AGY),
         "codex" => Some(DRIVER_CODEX),
         _ => None,
     }
@@ -193,11 +207,11 @@ mod tests {
     #[test]
     fn all_drivers_have_unique_metadata() {
         let drivers = available_drivers();
-        assert_eq!(drivers.len(), 6);
+        assert_eq!(drivers.len(), 7);
         let mut ids: Vec<_> = drivers.iter().map(|d| d.id).collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 6);
+        assert_eq!(ids.len(), 7);
         assert!(drivers.iter().all(|d| !d.config_schema.is_empty()));
     }
 

@@ -18,6 +18,9 @@ pub enum AgentKind {
     Grok,
     /// `gemini --experimental-acp`: the Gemini CLI.
     Gemini,
+    /// `agy acp`: the Antigravity CLI, the individual-account successor
+    /// to Gemini CLI.
+    Antigravity,
     /// A user-configured local ACP command. This is one conservative
     /// implementation flavor, not a user-facing provider identity.
     Generic,
@@ -31,6 +34,7 @@ impl AgentKind {
             Self::Opencode => "opencode",
             Self::Grok => "grok",
             Self::Gemini => "gemini",
+            Self::Antigravity => "agy",
             Self::Generic => "acp",
         }
     }
@@ -42,6 +46,7 @@ impl AgentKind {
             Self::Opencode => "OpenCode",
             Self::Grok => "Grok Code",
             Self::Gemini => "Gemini CLI",
+            Self::Antigravity => "Antigravity CLI",
             Self::Generic => "Custom ACP",
         }
     }
@@ -53,6 +58,7 @@ impl AgentKind {
             Self::Opencode => "opencode",
             Self::Grok => "grok",
             Self::Gemini => "gemini",
+            Self::Antigravity => "agy",
             Self::Generic => "",
         }
     }
@@ -60,7 +66,7 @@ impl AgentKind {
     /// Arguments after the binary that start the ACP stdio server.
     pub fn acp_args(self) -> &'static [&'static str] {
         match self {
-            Self::Devin | Self::Opencode => &["acp"],
+            Self::Devin | Self::Opencode | Self::Antigravity => &["acp"],
             Self::Grok => &["agent", "stdio"],
             Self::Gemini => &["--experimental-acp"],
             Self::Generic => &[],
@@ -111,7 +117,8 @@ impl AgentKind {
             Self::Opencode => Some("https://registry.npmjs.org/opencode-ai/latest"),
             Self::Grok => None,
             Self::Gemini => Some("https://registry.npmjs.org/@google%2Fgemini-cli/latest"),
-            Self::Generic => None,
+            // The release document is per platform. `version.rs` builds the URL.
+            Self::Antigravity | Self::Generic => None,
         }
     }
 
@@ -122,12 +129,14 @@ impl AgentKind {
     /// option selects its agent (`build`/`plan`), which is the same idea.
     /// Grok advertises no such option; the prompt prefix carries the mode.
     /// Gemini's modes are its approval modes, so the interaction mode is
-    /// carried by `session/set_mode` plus the prompt prefix.
+    /// carried by `session/set_mode` plus the prompt prefix. Antigravity
+    /// does the same: `plan` is a session mode, and `ask` stays on the
+    /// prompt prefix.
     pub fn interaction_mode_option(self) -> Option<&'static str> {
         match self {
             Self::Devin => Some("interaction_mode"),
             Self::Opencode => Some("mode"),
-            Self::Grok | Self::Gemini | Self::Generic => None,
+            Self::Grok | Self::Gemini | Self::Antigravity | Self::Generic => None,
         }
     }
 
@@ -139,11 +148,12 @@ impl AgentKind {
     /// the callback/bypass handling in `permissions.rs` covers the rest.
     /// Grok exposes no permission config option either; its own permission
     /// rules and `session/request_permission` decide when approval is asked.
-    /// Gemini maps its approval modes onto `session/set_mode` instead.
+    /// Gemini and Antigravity map approval onto `session/set_mode` instead.
+    /// Antigravity also mirrors that id onto its `mode` config option.
     pub fn permission_mode_option(self) -> Option<&'static str> {
         match self {
             Self::Devin => Some("mode"),
-            Self::Opencode | Self::Grok | Self::Gemini | Self::Generic => None,
+            Self::Opencode | Self::Grok | Self::Gemini | Self::Antigravity | Self::Generic => None,
         }
     }
 
@@ -157,6 +167,10 @@ impl AgentKind {
     /// mapping; an interaction mode of `plan` selects the read-only plan
     /// mode outright. `ask` keeps the permission-derived mode; the prompt
     /// prefix is what enforces "no tools".
+    ///
+    /// Antigravity's modes are `default`, `accept-edits`, `auto`, and
+    /// `plan`. `auto` is the most permissive mode it advertises, so both
+    /// smart confirm and auto-run land there. `plan` again wins outright.
     pub fn session_mode_id(
         self,
         interaction_mode: &str,
@@ -183,8 +197,27 @@ impl AgentKind {
                 };
                 Some(SessionModeId::new(id))
             }
+            Self::Antigravity => {
+                let id = if interaction_mode.trim().eq_ignore_ascii_case("plan") {
+                    "plan"
+                } else {
+                    match permission_mode.trim() {
+                        "bypass" | "yolo" | "smart" => "auto",
+                        "accept-edits" => "accept-edits",
+                        _ => "default",
+                    }
+                };
+                Some(SessionModeId::new(id))
+            }
             Self::Opencode | Self::Grok | Self::Generic => None,
         }
+    }
+
+    /// True when `session/set_mode` must be skipped unless the agent
+    /// advertised that mode on the session. Gemini and Antigravity reject
+    /// an id they did not offer.
+    pub fn requires_advertised_session_mode(self) -> bool {
+        matches!(self, Self::Gemini | Self::Antigravity)
     }
 
     /// Map a requested interaction mode onto one of the agent's advertised
@@ -215,9 +248,11 @@ impl AgentKind {
                 .find(|v| *v == "build")
                 .cloned()
                 .or_else(|| choices.first().cloned()),
-            // Grok and Gemini advertise no interaction mode option, so this
-            // is only reachable if a future version adds one; take the default.
-            Self::Grok | Self::Gemini | Self::Generic => choices.first().cloned(),
+            // These agents advertise no interaction mode option, so this is
+            // only reachable if a future version adds one; take the default.
+            Self::Grok | Self::Gemini | Self::Antigravity | Self::Generic => {
+                choices.first().cloned()
+            }
         }
     }
 }

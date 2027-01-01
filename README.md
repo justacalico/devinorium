@@ -9,7 +9,7 @@ Run coding agents, review their changes, and ship the result from one self-hoste
 ## What you can do
 
 - Run several agent threads across multiple projects.
-- Use Devin CLI, OpenCode, Codex, Grok Code, Gemini CLI, or a custom ACP-compatible agent.
+- Use Devin CLI, OpenCode, Codex, Grok Code, Gemini CLI, Antigravity CLI, or a custom ACP-compatible agent.
 - Choose the provider, model, reasoning effort, and permission behavior for each thread.
 - Answer agent questions, approve requests, stop runs, and pick up finished work.
 - Edit files, inspect diffs, manage branches, and commit without leaving the app.
@@ -77,6 +77,7 @@ Install and authenticate the provider on the machine that will run the agent. If
 | Codex | `codex login` |
 | Grok Code | `grok login` |
 | Gemini CLI | Run `gemini` once, or set `GEMINI_API_KEY` |
+| Antigravity CLI | `agy login` |
 
 Then add a project in Devinorium and start a thread. Additional provider instances, including custom ACP-compatible agents, can be configured under **Settings → Providers**.
 

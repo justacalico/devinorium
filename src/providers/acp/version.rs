@@ -14,6 +14,24 @@ fn execution_cache_key(provider: &AcpProvider) -> String {
     hex::encode(sha2::Sha256::digest(raw.as_bytes()))
 }
 
+/// Platform release document for the Antigravity CLI. Each file's
+/// `version` field is the latest published build for that OS and arch.
+pub(crate) fn antigravity_manifest_url(os: &str, arch: &str) -> String {
+    let platform = match (os, arch) {
+        ("macos", "aarch64") => "darwin_arm64",
+        ("macos", _) => "darwin_amd64",
+        ("windows", "aarch64") => "windows_arm64",
+        ("windows", _) => "windows_amd64",
+        ("android", "aarch64") => "android_arm64",
+        ("android", _) => "android_amd64",
+        (_, "aarch64") => "linux_arm64",
+        _ => "linux_amd64",
+    };
+    format!(
+        "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{platform}.json"
+    )
+}
+
 /// `--version` results keyed by command, so revisiting Settings does not
 /// spawn a process every time.
 static INSTALLED_CACHE: Lazy<mini_moka::sync::Cache<String, String>> = Lazy::new(|| {
@@ -34,6 +52,10 @@ impl AcpProvider {
             let (installed, latest) =
                 tokio::join!(self.installed_version(), self.grok_latest_version());
             return ProviderVersion { installed, latest };
+        }
+        if self.kind == AgentKind::Antigravity {
+            let url = antigravity_manifest_url(std::env::consts::OS, std::env::consts::ARCH);
+            return self.check_version_at(Some(&url)).await;
         }
         self.check_version_at(self.kind.version_manifest_url())
             .await
@@ -172,6 +194,28 @@ mod tests {
         );
         tokio::spawn(axum::serve(listener, app).into_future());
         format!("http://127.0.0.1:{port}{path}")
+    }
+
+    #[test]
+    fn antigravity_manifest_url_follows_the_host_platform() {
+        assert!(
+            antigravity_manifest_url("linux", "x86_64").ends_with("/manifests/linux_amd64.json")
+        );
+        assert!(
+            antigravity_manifest_url("linux", "aarch64").ends_with("/manifests/linux_arm64.json")
+        );
+        assert!(
+            antigravity_manifest_url("macos", "aarch64").ends_with("/manifests/darwin_arm64.json")
+        );
+        assert!(
+            antigravity_manifest_url("macos", "x86_64").ends_with("/manifests/darwin_amd64.json")
+        );
+        assert!(antigravity_manifest_url("windows", "x86_64")
+            .ends_with("/manifests/windows_amd64.json"));
+        assert!(antigravity_manifest_url("windows", "aarch64")
+            .ends_with("/manifests/windows_arm64.json"));
+        assert!(antigravity_manifest_url("android", "aarch64")
+            .ends_with("/manifests/android_arm64.json"));
     }
 
     #[cfg(unix)]

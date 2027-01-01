@@ -85,7 +85,35 @@ pub fn static_models(kind: AgentKind) -> Vec<ModelInfo> {
             gemini_model("gemini-2.5-flash", "Gemini 2.5 Flash", false),
             gemini_model("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite", false),
         ],
+        // `agy models` prints one row per family and thinking level. Helium
+        // High is the CLI default, so it stays first.
+        AgentKind::Antigravity => vec![
+            agy_model("gemini-helium-high", "Gemini Helium (High)"),
+            agy_model("gemini-helium-xhigh", "Gemini Helium (XHigh)"),
+            agy_model("gemini-helium-medium", "Gemini Helium (Medium)"),
+            agy_model("gemini-helium-low", "Gemini Helium (Low)"),
+            agy_model("gemini-4-hydrogen-high", "Gemini Hydrogen (High)"),
+            agy_model("gemini-4-hydrogen-xhigh", "Gemini Hydrogen (XHigh)"),
+            agy_model("gemini-4-hydrogen-medium", "Gemini Hydrogen (Medium)"),
+            agy_model("gemini-4-hydrogen-low", "Gemini Hydrogen (Low)"),
+        ],
         AgentKind::Generic => Vec::new(),
+    }
+}
+
+fn agy_model(id: &str, label: &str) -> ModelInfo {
+    ModelInfo {
+        id: id.into(),
+        label: label.into(),
+        cost_tier: String::new(),
+        family: "gemini".into(),
+        cost_summary: String::new(),
+        max_context_tokens: 0,
+        max_output_tokens: 0,
+        is_new: false,
+        is_beta: false,
+        default_reasoning_effort: None,
+        supported_reasoning_efforts: vec![],
     }
 }
 
@@ -207,6 +235,62 @@ async fn run_opencode_models(
     .map_err(|_| anyhow::anyhow!("opencode models timed out"))?
     .map_err(anyhow::Error::from)?;
     Ok(output)
+}
+
+/// List the models `agy` can serve. `agy models` prints one
+/// `id<TAB>label` row per family and thinking level, after a status line.
+pub async fn fetch_agy_models(
+    bin: &str,
+    env: &[(String, String)],
+) -> anyhow::Result<Vec<ModelInfo>> {
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        crate::shell_path::provider_command(bin)
+            .arg("models")
+            .envs(env.iter().cloned())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| anyhow::anyhow!("agy models timed out"))??;
+
+    if !output.status.success() {
+        anyhow::bail!(
+            "agy models failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    let models = parse_agy_models(&String::from_utf8_lossy(&output.stdout));
+    if models.is_empty() {
+        anyhow::bail!("agy models returned no models");
+    }
+    Ok(models)
+}
+
+/// Parse `agy models` output. Status lines without a tab are ignored.
+pub fn parse_agy_models(out: &str) -> Vec<ModelInfo> {
+    let mut models = Vec::new();
+    for line in out.lines() {
+        let line = line.trim();
+        let Some((id, label)) = split_agy_model_line(line) else {
+            continue;
+        };
+        if id.is_empty() || id.chars().any(char::is_whitespace) {
+            continue;
+        }
+        let label = if label.is_empty() { id } else { label };
+        models.push(agy_model(id, label));
+    }
+    models
+}
+
+fn split_agy_model_line(line: &str) -> Option<(&str, &str)> {
+    if let Some((id, label)) = line.split_once('\t') {
+        return Some((id.trim(), label.trim()));
+    }
+    let (id, label) = line.split_once("  ")?;
+    Some((id.trim(), label.trim()))
 }
 
 /// List the models `grok` can serve. `grok models` only prints ids, so this
@@ -548,6 +632,37 @@ mod tests {
         assert_eq!(models.len(), 1);
         assert_eq!(models[0].id, "opencode/big-pickle");
         assert_eq!(models[0].cost_tier, "free");
+    }
+
+    #[test]
+    fn static_models_antigravity_lists_helium_low() {
+        let models = static_models(AgentKind::Antigravity);
+        assert_eq!(models[0].id, "gemini-helium-high");
+        assert!(models.iter().any(|m| m.id == "gemini-helium-low"));
+        assert!(models.iter().any(|m| m.id == "gemini-4-hydrogen-low"));
+        assert!(models.iter().all(|m| m.family == "gemini"));
+    }
+
+    #[test]
+    fn parse_agy_models_reads_tab_rows_and_skips_status() {
+        let out = "\
+Fetching available models...
+gemini-helium-high\tGemini Helium (High)
+gemini-helium-low\tGemini Helium (Low)
+gemini-4-hydrogen-medium  Gemini Hydrogen (Medium)
+not a model line
+";
+        let models = parse_agy_models(out);
+        assert_eq!(
+            models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            vec![
+                "gemini-helium-high",
+                "gemini-helium-low",
+                "gemini-4-hydrogen-medium"
+            ]
+        );
+        assert_eq!(models[1].label, "Gemini Helium (Low)");
+        assert_eq!(models[2].label, "Gemini Hydrogen (Medium)");
     }
 
     #[test]

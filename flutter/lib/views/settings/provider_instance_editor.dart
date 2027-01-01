@@ -286,6 +286,7 @@ class _ProviderInstanceDialogState extends State<_ProviderInstanceDialog> {
       ('codex', 'Codex'),
       ('grok', 'Grok'),
       ('gemini', 'Gemini'),
+      ('agy', 'Antigravity'),
       ('robot', l.providerIconRobot),
       ('terminal', l.providerIconTerminal),
       ('code', l.providerIconCode),

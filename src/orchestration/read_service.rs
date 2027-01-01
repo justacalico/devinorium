@@ -519,6 +519,9 @@ fn configured_models(
         crate::providers::drivers::DRIVER_GEMINI => {
             crate::providers::acp::models::static_models(crate::providers::acp::AgentKind::Gemini)
         }
+        crate::providers::drivers::DRIVER_AGY => crate::providers::acp::models::static_models(
+            crate::providers::acp::AgentKind::Antigravity,
+        ),
         crate::providers::drivers::DRIVER_CODEX => crate::providers::codex::models::static_models(),
         _ => Vec::new(),
     };

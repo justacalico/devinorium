@@ -318,6 +318,7 @@ void main() {
       'landing/assets/codex.svg',
       'landing/assets/grok.svg',
       'landing/assets/gemini.svg',
+      'landing/assets/agy.png',
       'landing/assets/platforms/linux.svg',
       'landing/assets/platforms/windows.svg',
       'landing/assets/platforms/macos.svg',

@@ -2,8 +2,8 @@
 //!
 //! Spawns the agent's ACP stdio server and communicates over JSON-RPC using
 //! the `agent-client-protocol` crate. The per-agent differences (Devin CLI,
-//! OpenCode, Grok Code, Gemini CLI) live in [`super::spec`]. Permission
-//! requests can be forwarded to
+//! OpenCode, Grok Code, Gemini CLI, Antigravity CLI) live in [`super::spec`].
+//! Permission requests can be forwarded to
 //! the API layer through the optional [`SendOptions::permission_callback`]; if
 //! no callback is configured, permission requests are rejected.
 
@@ -436,12 +436,12 @@ impl AcpProvider {
                     // Gemini advertises its approval modes per session;
                     // an id the agent did not offer (`plan` needs plan
                     // support enabled) would just error, so skip it.
-                    let send = match (self.kind, modes.as_ref()) {
-                        (AgentKind::Gemini, Some(m)) => {
-                            m.available_modes.iter().any(|m| m.id == mode_id)
-                        }
-                        (AgentKind::Gemini, None) => false,
-                        _ => true,
+                    let send = if self.kind.requires_advertised_session_mode() {
+                        modes.as_ref().is_some_and(|state| {
+                            state.available_modes.iter().any(|mode| mode.id == mode_id)
+                        })
+                    } else {
+                        true
                     };
                     if !send {
                         tracing::debug!(
@@ -646,6 +646,7 @@ impl AcpProvider {
             AgentKind::Devin => self.fetch_devin_models().await,
             AgentKind::Opencode => models::fetch_opencode_models(&self.bin, &self.env).await,
             AgentKind::Grok => models::fetch_grok_models(&self.bin, &self.env).await,
+            AgentKind::Antigravity => models::fetch_agy_models(&self.bin, &self.env).await,
             // Gemini only reports its catalog inside an authenticated
             // session response, so the static list is the catalog.
             AgentKind::Gemini => Ok(models::static_models(AgentKind::Gemini)),
@@ -1510,6 +1511,79 @@ mod tests {
         .unwrap();
 
         assert!(logged_mode_sets(&log).is_empty());
+    }
+
+    /// Fake Antigravity agent: advertises family, thought, and mode selects
+    /// plus the same session modes, and logs every request.
+    #[cfg(unix)]
+    fn fake_agy_agent() -> (tempfile::TempDir, String, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("fake-agy");
+        let log = dir.path().join("requests.log");
+        fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\n\
+                 while IFS= read -r line; do\n\
+                 \x20 id=$(printf '%s' \"$line\" | sed -n 's/.*\"id\":\\(\"[^\"]*\"\\|[0-9][0-9]*\\).*/\\1/p')\n\
+                 \x20 [ -z \"$id\" ] && continue\n\
+                 \x20 printf '%s\\n' \"$line\" >> '{}'\n\
+                 \x20 case \"$line\" in\n\
+                 \x20   *'\"initialize\"'*)\n\
+                 \x20     printf '%s\\n' '{{\"jsonrpc\":\"2.0\",\"id\":'$id',\"result\":{{\"protocolVersion\":1}}}}' ;;\n\
+                 \x20   *'\"session/new\"'*)\n\
+                 \x20     printf '%s\\n' '{{\"jsonrpc\":\"2.0\",\"id\":'$id',\"result\":{{\"sessionId\":\"agy-session\",\"modes\":{{\"currentModeId\":\"default\",\"availableModes\":[{{\"id\":\"default\",\"name\":\"Default\"}},{{\"id\":\"accept-edits\",\"name\":\"Accept edits\"}},{{\"id\":\"auto\",\"name\":\"Auto\"}},{{\"id\":\"plan\",\"name\":\"Plan\"}}]}},\"configOptions\":[{{\"id\":\"model\",\"name\":\"Model\",\"type\":\"select\",\"currentValue\":\"gemini-helium\",\"options\":[{{\"value\":\"gemini-helium\",\"name\":\"Helium\"}},{{\"value\":\"gemini-4-hydrogen\",\"name\":\"Hydrogen\"}}]}},{{\"id\":\"thought_level\",\"name\":\"Thinking\",\"type\":\"select\",\"currentValue\":\"high\",\"options\":[{{\"value\":\"low\",\"name\":\"Low\"}},{{\"value\":\"medium\",\"name\":\"Medium\"}},{{\"value\":\"high\",\"name\":\"High\"}},{{\"value\":\"xhigh\",\"name\":\"Extra\"}}]}},{{\"id\":\"mode\",\"name\":\"Mode\",\"type\":\"select\",\"currentValue\":\"default\",\"options\":[{{\"value\":\"default\",\"name\":\"Default\"}},{{\"value\":\"accept-edits\",\"name\":\"Accept edits\"}},{{\"value\":\"auto\",\"name\":\"Auto\"}},{{\"value\":\"plan\",\"name\":\"Plan\"}}]}}]}}}}' ;;\n\
+                 \x20   *'\"session/prompt\"'*)\n\
+                 \x20     printf '%s\\n' '{{\"jsonrpc\":\"2.0\",\"id\":'$id',\"result\":{{\"stopReason\":\"end_turn\",\"usage\":{{\"inputTokens\":10,\"outputTokens\":2,\"totalTokens\":12}}}}}}' ;;\n\
+                 \x20   *)\n\
+                 \x20     printf '%s\\n' '{{\"jsonrpc\":\"2.0\",\"id\":'$id',\"result\":{{}}}}' ;;\n\
+                 \x20 esac\n\
+                 done\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (dir, script.to_string_lossy().to_string(), log)
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn agy_start_sets_family_thought_and_mode() {
+        let (_dir, bin, log) = fake_agy_agent();
+        let provider = AcpProvider::new(AgentKind::Antigravity, bin);
+        let workdir = tempfile::tempdir().unwrap();
+        let mut opts = send_options(workdir.path().to_path_buf(), Some("medium"));
+        opts.model = "gemini-helium-low".into();
+        opts.permission_mode = "bypass".into();
+
+        let res = tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            provider.start(StartRequest {
+                prompt: "hi".into(),
+                options: opts,
+            }),
+        )
+        .await
+        .expect("prompt timed out")
+        .unwrap();
+
+        assert_eq!(res.session_id, "agy-session");
+        let sets = logged_config_sets(&log);
+        assert!(
+            sets.contains(&("model".into(), "gemini-helium".into())),
+            "{sets:?}"
+        );
+        assert!(
+            sets.iter()
+                .any(|(id, value)| id == "thought_level" && value == "medium"),
+            "{sets:?}"
+        );
+        assert!(sets.contains(&("mode".into(), "auto".into())), "{sets:?}");
+        assert_eq!(logged_mode_sets(&log), vec!["auto".to_string()]);
+        let usage = res.usage.expect("usage");
+        assert!(usage.per_turn);
+        assert_eq!(usage.input_tokens, 10);
     }
 
     /// Fake ACP agent for session/load tests: logs every request line,

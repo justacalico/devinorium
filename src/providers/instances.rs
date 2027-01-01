@@ -158,8 +158,8 @@ fn validate_instance(instance: &ProviderInstance) -> anyhow::Result<()> {
         }
     }
     const ICONS: &[&str] = &[
-        "", "devin", "opencode", "codex", "grok", "gemini", "robot", "terminal", "code", "bolt",
-        "cloud",
+        "", "devin", "opencode", "codex", "grok", "gemini", "agy", "robot", "terminal", "code",
+        "bolt", "cloud",
     ];
     if !ICONS.contains(&icon.as_str()) {
         anyhow::bail!("unknown provider icon");
