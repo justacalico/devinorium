@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.155.0 - 2027-01-01
+#### Features
+- 在下载页展示 Flatpak 安装方式 - (0326c9c) - HttpAnimations
+- 添加签名 Flatpak 打包 - (ffe795a) - HttpAnimations
+
+- - -
+
 ## v0.154.0 - 2027-01-01
 #### Features
 - 添加隔离工作区 - (642ca8c) - HttpAnimations
