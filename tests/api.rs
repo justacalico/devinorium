@@ -16421,6 +16421,77 @@ async fn models_list_honors_provider_param() {
     assert!(body.contains("opencode/"), "body: {body}");
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn opencode_models_pick_up_models_added_after_server_start() {
+    let (app, _db) = make_app().await;
+    let cookie = login(&app).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let models_file = dir.path().join("models");
+    let bin = dir.path().join("opencode");
+    std::fs::write(&models_file, "opencode/big-pickle\n").unwrap();
+    let script = format!(
+        r#"#!/bin/sh
+if [ "$1" = "--standalone" ] && [ "$2" = "models" ]; then
+  cat "{}"
+else
+  echo "opencode/big-pickle"
+fi
+"#,
+        models_file.display()
+    );
+    std::fs::write(&bin, script).unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let resp = app
+        .clone()
+        .oneshot(authed(
+            "PATCH",
+            "/api/auth/me",
+            &cookie,
+            &serde_json::json!({
+                "provider_commands": {"opencode": bin.to_str().unwrap()},
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let list_opencode_models = |app: Router, cookie: String| async move {
+        let resp = app
+            .clone()
+            .oneshot(authed("GET", "/api/models?provider=opencode", &cookie, ""))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = body_str(resp.into_body()).await;
+        let models: Vec<serde_json::Value> = serde_json::from_str(&body).unwrap();
+        models
+            .into_iter()
+            .map(|m| m["id"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        list_opencode_models(app.clone(), cookie.clone()).await,
+        vec!["opencode/big-pickle"]
+    );
+
+    // The user adds a custom model to their opencode config well after the
+    // server started; the next catalog request must pick it up live.
+    std::fs::write(
+        &models_file,
+        "opencode/big-pickle\npolystrata/qwen4-35b-a3b\n",
+    )
+    .unwrap();
+    assert_eq!(
+        list_opencode_models(app, cookie).await,
+        vec!["opencode/big-pickle", "polystrata/qwen4-35b-a3b"]
+    );
+}
+
 #[tokio::test]
 async fn models_list_rejects_unknown_provider() {
     let (app, _db) = make_app().await;
