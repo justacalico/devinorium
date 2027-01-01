@@ -370,4 +370,34 @@ void main() {
       expect(c.others, 1);
     });
   });
+
+  group('toolGroupFacts', () {
+    test('collects unique edited file names', () {
+      final facts = toolGroupFacts([
+        ToolCallData(
+          id: '1',
+          title: 'edit a',
+          kind: 'edit',
+          status: 'completed',
+          changedFiles: const ['/repo/a.rs', '/repo/b.rs'],
+        ),
+        ToolCallData(
+          id: '2',
+          title: 'edit a again',
+          kind: 'edit',
+          status: 'completed',
+          changedFiles: const ['/repo/a.rs'],
+        ),
+        ToolCallData(
+          id: '3',
+          title: 'ls',
+          kind: 'execute',
+          status: 'completed',
+        ),
+      ]);
+      expect(facts.edits, 2);
+      expect(facts.commands, 1);
+      expect(facts.editedNames, ['a.rs', 'b.rs']);
+    });
+  });
 }

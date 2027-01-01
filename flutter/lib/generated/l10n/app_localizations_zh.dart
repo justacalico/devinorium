@@ -947,10 +947,81 @@ class AppLocalizationsZh extends AppLocalizations {
   String get thinking => '思考中';
 
   @override
+  String get thought => '思考';
+
+  @override
   String get hideThinking => '隐藏思考';
 
   @override
   String get showThinking => '显示思考';
+
+  @override
+  String get waitingForShell => '等待命令';
+
+  @override
+  String get waitingForApproval => '等待批准';
+
+  @override
+  String get waitingForAnswer => '等待回答';
+
+  @override
+  String get activityEdited => '已编辑';
+
+  @override
+  String get activityRan => '已运行';
+
+  @override
+  String get activityRead => '已读取';
+
+  @override
+  String get activityUsed => '已使用';
+
+  @override
+  String get activityExplored => '已探索';
+
+  @override
+  String activityFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个文件',
+      one: '$count 个文件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String activitySearches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 次搜索',
+      one: '$count 次搜索',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String activityCommands(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 条命令',
+      one: '$count 条命令',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String activityTools(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个工具',
+      one: '$count 个工具',
+    );
+    return '$_temp0';
+  }
 
   @override
   String toolGroupReadFiles(num count) {

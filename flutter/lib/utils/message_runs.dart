@@ -316,13 +316,41 @@ MessageRunsProjection _groupTools(
 /// Per-kind counts for a collapsed tool group summary.
 ({int reads, int edits, int commands, int searches, int others})
 toolGroupCounts(List<ToolCallData> tools) {
+  final facts = toolGroupFacts(tools);
+  return (
+    reads: facts.reads,
+    edits: facts.edits,
+    commands: facts.commands,
+    searches: facts.searches,
+    others: facts.others,
+  );
+}
+
+/// Counts plus the file names an edit group can print, for OpenCode-style
+/// activity labels (`Edited a.rs · Ran 2 commands · Read 2 files`).
+({
+  int reads,
+  int edits,
+  int commands,
+  int searches,
+  int others,
+  List<String> editedNames,
+})
+toolGroupFacts(List<ToolCallData> tools) {
   var reads = 0, edits = 0, commands = 0, searches = 0, others = 0;
+  final names = <String>[];
+  final seen = <String>{};
   for (final tool in tools) {
     switch (tool.kind) {
       case 'read':
         reads++;
       case 'edit' || 'delete' || 'move':
         edits++;
+        for (final path in tool.changedFiles) {
+          final name = _fileName(path);
+          if (name.isEmpty || !seen.add(name)) continue;
+          names.add(name);
+        }
       case 'execute':
         commands++;
       case 'search' || 'fetch':
@@ -337,5 +365,12 @@ toolGroupCounts(List<ToolCallData> tools) {
     commands: commands,
     searches: searches,
     others: others,
+    editedNames: names,
   );
+}
+
+String _fileName(String path) {
+  final slash = path.replaceAll('\\', '/');
+  final i = slash.lastIndexOf('/');
+  return i < 0 ? slash : slash.substring(i + 1);
 }

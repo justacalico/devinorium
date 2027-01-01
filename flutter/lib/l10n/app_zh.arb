@@ -578,8 +578,49 @@
   "today": "今天",
   "yesterday": "昨天",
   "thinking": "思考中",
+  "thought": "思考",
   "hideThinking": "隐藏思考",
   "showThinking": "显示思考",
+  "waitingForShell": "等待命令",
+  "waitingForApproval": "等待批准",
+  "waitingForAnswer": "等待回答",
+  "activityEdited": "已编辑",
+  "activityRan": "已运行",
+  "activityRead": "已读取",
+  "activityUsed": "已使用",
+  "activityExplored": "已探索",
+  "activityFiles": "{count, plural, =1{{count} 个文件} other{{count} 个文件}}",
+  "@activityFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "activitySearches": "{count, plural, =1{{count} 次搜索} other{{count} 次搜索}}",
+  "@activitySearches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "activityCommands": "{count, plural, =1{{count} 条命令} other{{count} 条命令}}",
+  "@activityCommands": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "activityTools": "{count, plural, =1{{count} 个工具} other{{count} 个工具}}",
+  "@activityTools": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "toolGroupReadFiles": "读取了 {count} 个文件",
   "toolGroupChangedFiles": "修改了 {count} 个文件",
   "toolGroupRanCommands": "运行了 {count} 条命令",

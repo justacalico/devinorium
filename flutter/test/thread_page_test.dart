@@ -1450,7 +1450,8 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    expect(find.text('hmm'), findsOneWidget);
+    expect(find.text('Thought'), findsOneWidget);
+    expect(find.text('hmm', skipOffstage: false), findsOneWidget);
     expect(find.text('Run cmd'), findsOneWidget);
 
     final markdowns = find.byType(MarkdownBody);
@@ -1516,11 +1517,12 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    expect(find.text('hmm'), findsOneWidget);
-    expect(find.text('Searched 2 times'), findsOneWidget);
+    expect(find.text('Thought'), findsOneWidget);
+    expect(find.text('hmm', skipOffstage: false), findsOneWidget);
+    expect(find.text('Explored 2 searches'), findsOneWidget);
     expect(find.text('Run cmd'), findsNothing);
 
-    await tester.tap(find.text('Searched 2 times'));
+    await tester.tap(find.text('Explored 2 searches'));
     await tester.pumpAndSettle();
 
     expect(find.text('Run cmd'), findsOneWidget);
@@ -1585,8 +1587,8 @@ void main() {
     expect(find.textContaining('main.rs'), findsOneWidget);
 
     // The thinking block is collapsed (not working, no text) so it shows
-    // the "Show thinking" label instead of "Hide thinking".
-    expect(find.text('Show thinking'), findsOneWidget);
+    // the "Thought" label instead of "Hide thinking".
+    expect(find.text('Thought'), findsOneWidget);
   });
 
   testWidgets('edit tool calls render outside thinking even when collapsed', (
@@ -1647,7 +1649,7 @@ void main() {
     // Edit tool card is visible without expanding thinking.
     expect(find.textContaining('lib.rs'), findsOneWidget);
     // Thinking is collapsed.
-    expect(find.text('Show thinking'), findsOneWidget);
+    expect(find.text('Thought'), findsOneWidget);
     // Reply text is visible.
     expect(find.text('Done editing'), findsOneWidget);
   });
@@ -1706,7 +1708,7 @@ void main() {
       // Edit tool card visible without expanding either thinking block.
       expect(find.textContaining('a.rs'), findsOneWidget);
       // Both thinking blocks are collapsed (no text, not working).
-      expect(find.text('Show thinking'), findsNWidgets(2));
+      expect(find.text('Thought'), findsNWidgets(2));
     },
   );
 
@@ -1761,7 +1763,7 @@ void main() {
     // Execute tool card shows the command, visible without expanding thinking.
     expect(find.textContaining('echo hello'), findsOneWidget);
     // Thinking is collapsed.
-    expect(find.text('Show thinking'), findsOneWidget);
+    expect(find.text('Thought'), findsOneWidget);
   });
 
   testWidgets('execute tool calls render outside thinking even with text', (
@@ -1816,7 +1818,7 @@ void main() {
     // Execute tool card shows the command, visible without expanding thinking.
     expect(find.textContaining('echo hello'), findsOneWidget);
     // Thinking is collapsed.
-    expect(find.text('Show thinking'), findsOneWidget);
+    expect(find.text('Thought'), findsOneWidget);
     // Reply text is visible.
     expect(find.text('Finished'), findsOneWidget);
   });
@@ -1873,7 +1875,7 @@ void main() {
       // Execute tool card shows the command, visible without expanding either thinking block.
       expect(find.textContaining('echo hello'), findsOneWidget);
       // Both thinking blocks are collapsed.
-      expect(find.text('Show thinking'), findsNWidgets(2));
+      expect(find.text('Thought'), findsNWidgets(2));
     },
   );
 
@@ -1935,8 +1937,9 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    expect(find.text('let me search'), findsOneWidget);
-    expect(find.text('ok let me read'), findsOneWidget);
+    expect(find.text('Thought'), findsNWidgets(2));
+    expect(find.text('let me search', skipOffstage: false), findsOneWidget);
+    expect(find.text('ok let me read', skipOffstage: false), findsOneWidget);
     expect(find.text('search'), findsOneWidget);
     expect(find.text('read file'), findsOneWidget);
   });
@@ -1990,7 +1993,8 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    expect(find.text('hmm1hmm2'), findsOneWidget);
+    expect(find.text('Thought'), findsOneWidget);
+    expect(find.text('hmm1hmm2', skipOffstage: false), findsOneWidget);
     expect(find.text('search'), findsOneWidget);
   });
 
@@ -2037,26 +2041,23 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    expect(find.text('let me switch to branch this-thing'), findsOneWidget);
+    expect(find.text('Thought'), findsNWidgets(2));
     expect(find.text('switched to branch this-thing'), findsOneWidget);
-    expect(find.text('ok done let me do the change now'), findsOneWidget);
+    expect(
+      find.text('let me switch to branch this-thing', skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(
+      find.text('ok done let me do the change now', skipOffstage: false),
+      findsOneWidget,
+    );
 
     expect(find.byType(MarkdownBody), findsOneWidget);
     expect(find.byType(AnimatedCrossFade), findsNWidgets(2));
 
-    final firstThinking = tester.getCenter(
-      find.ancestor(
-        of: find.text('let me switch to branch this-thing'),
-        matching: find.byType(AnimatedCrossFade),
-      ),
-    );
+    final firstThinking = tester.getCenter(find.text('Thought').first);
     final textCenter = tester.getCenter(find.byType(MarkdownBody));
-    final secondThinking = tester.getCenter(
-      find.ancestor(
-        of: find.text('ok done let me do the change now'),
-        matching: find.byType(AnimatedCrossFade),
-      ),
-    );
+    final secondThinking = tester.getCenter(find.text('Thought').last);
 
     expect(firstThinking.dy, lessThan(textCenter.dy));
     expect(textCenter.dy, lessThan(secondThinking.dy));
@@ -2124,7 +2125,7 @@ void main() {
     expect(find.byType(AnimatedCrossFade), findsNWidgets(2));
     expect(find.byType(MarkdownBody), findsOneWidget);
 
-    final firstPill = tester.getCenter(find.text('Show thinking').first);
+    final firstPill = tester.getCenter(find.text('Thought').first);
     final runA = tester.getCenter(find.text('Run a'));
     final textCenter = tester.getCenter(find.byType(MarkdownBody));
     final runB = tester.getCenter(find.text('Run b'));
@@ -2175,25 +2176,169 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    final toggles = find.text('Show thinking');
+    final toggles = find.text('Thought');
     expect(toggles, findsNWidgets(2));
+    final fades = find.byType(AnimatedCrossFade);
+    expect(fades, findsNWidgets(2));
 
     await tester.tap(toggles.first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Hide thinking'), findsOneWidget);
-    expect(find.text('Show thinking'), findsOneWidget);
+    expect(
+      tester.widget<AnimatedCrossFade>(fades.at(0)).crossFadeState,
+      CrossFadeState.showSecond,
+    );
+    expect(
+      tester.widget<AnimatedCrossFade>(fades.at(1)).crossFadeState,
+      CrossFadeState.showFirst,
+    );
 
-    await tester.tap(find.text('Show thinking'));
+    await tester.tap(find.text('Thought').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Hide thinking'), findsNWidgets(2));
+    expect(
+      tester.widget<AnimatedCrossFade>(fades.at(0)).crossFadeState,
+      CrossFadeState.showSecond,
+    );
+    expect(
+      tester.widget<AnimatedCrossFade>(fades.at(1)).crossFadeState,
+      CrossFadeState.showSecond,
+    );
 
-    await tester.tap(find.text('Hide thinking').first);
+    await tester.tap(find.text('Thought').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Show thinking'), findsOneWidget);
-    expect(find.text('Hide thinking'), findsOneWidget);
+    expect(
+      tester.widget<AnimatedCrossFade>(fades.at(0)).crossFadeState,
+      CrossFadeState.showFirst,
+    );
+    expect(
+      tester.widget<AnimatedCrossFade>(fades.at(1)).crossFadeState,
+      CrossFadeState.showSecond,
+    );
+  });
+
+  testWidgets('collapsed thought shows the latest heading', (tester) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      activeThreadId: 't1',
+      activeThreadDetail: ThreadDetail(
+        thread: Thread(
+          id: 't1',
+          title: 'Test thread',
+          projectId: 1,
+          model: 'm1',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+        messages: [
+          Message(
+            role: 'assistant',
+            content: '',
+            parts: [
+              MessagePart.thinking(
+                content: '**Planning the edit**\nI will change the parser.',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Thought'), findsOneWidget);
+    expect(find.text('Planning the edit'), findsOneWidget);
+    final fade = find.byType(AnimatedCrossFade);
+    expect(fade, findsOneWidget);
+    expect(
+      tester.widget<AnimatedCrossFade>(fade).crossFadeState,
+      CrossFadeState.showFirst,
+    );
+
+    await tester.tap(find.text('Thought'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<AnimatedCrossFade>(fade).crossFadeState,
+      CrossFadeState.showSecond,
+    );
+    expect(find.text('Planning the edit'), findsNothing);
+  });
+
+  testWidgets('tool group names edited files and ran commands', (tester) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      activeThreadId: 't1',
+      activeThreadDetail: ThreadDetail(
+        thread: Thread(
+          id: 't1',
+          title: 'Test thread',
+          projectId: 1,
+          model: 'm1',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+        messages: [
+          Message(
+            role: 'assistant',
+            content: 'done',
+            parts: [
+              MessagePart.toolCall(
+                toolCall: ToolCallData(
+                  id: 'e1',
+                  title: 'edit a',
+                  kind: 'edit',
+                  status: 'completed',
+                  changedFiles: const ['/repo/a.rs'],
+                  diffs: [
+                    FileDiff(
+                      path: '/repo/a.rs',
+                      oldText: 'old',
+                      newText: 'new',
+                    ),
+                  ],
+                ),
+              ),
+              MessagePart.toolCall(
+                toolCall: ToolCallData(
+                  id: 'c1',
+                  title: 'ls',
+                  kind: 'execute',
+                  status: 'completed',
+                  command: 'ls',
+                ),
+              ),
+              MessagePart.text(content: 'done'),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edited a.rs · Ran 1 command'), findsOneWidget);
   });
 
   testWidgets('shows a placeholder between send and first part', (
@@ -2229,7 +2374,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pump();
 
-    expect(find.text('Thinking'), findsOneWidget);
+    expect(find.text('Working'), findsOneWidget);
   });
 
   testWidgets('active thinking stays collapsed until tapped', (tester) async {
@@ -2274,8 +2419,9 @@ void main() {
       CrossFadeState.showFirst,
     );
     expect(find.text('Thinking'), findsOneWidget);
-    expect(find.text('Show thinking'), findsNothing);
-    expect(find.byIcon(Icons.psychology_outlined), findsOneWidget);
+    expect(find.text('Thought'), findsNothing);
+    expect(find.text('Working'), findsNothing);
+    expect(find.byIcon(Icons.psychology_outlined), findsNothing);
 
     await tester.tap(find.text('Thinking'));
     await tester.pump();
@@ -2681,13 +2827,10 @@ void main() {
     final item = find.byType(ListView);
     expect(item, findsOneWidget);
 
-    final firstMessage = find.ancestor(
-      of: find.byType(CircleAvatar).first,
-      matching: find.byType(Row),
-    );
-    expect(firstMessage, findsOneWidget);
-    final size = tester.getSize(firstMessage);
-    expect(size.width, closeTo(1920 - 48, 1));
+    final list = find.byType(ListView);
+    expect(list, findsOneWidget);
+    final size = tester.getSize(list);
+    expect(size.width, closeTo(1920, 1));
 
     expect(tester.takeException(), isNull);
   });
@@ -3111,8 +3254,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(ElapsedTimeIndicator), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    // The indicator shows a duration like "0s".
+    expect(find.text('Working'), findsOneWidget);
     final indicator = tester.widget<ElapsedTimeIndicator>(
       find.byType(ElapsedTimeIndicator),
     );
@@ -3496,7 +3638,7 @@ void main() {
     expect(tester.widget<IconButton>(attach).onPressed, isNotNull);
   });
 
-  testWidgets('assistant message label uses the message model', (tester) async {
+  testWidgets('assistant message does not show a model header', (tester) async {
     final state = AppState.test(
       activeThreadId: 't1',
       activeThreadDetail: ThreadDetail(
@@ -3518,11 +3660,12 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    expect(find.text('swe-1-7'), findsOneWidget);
+    expect(find.text('hello'), findsOneWidget);
+    expect(find.text('swe-1-7'), findsNothing);
     expect(find.text('Assistant'), findsNothing);
   });
 
-  testWidgets('assistant message without model falls back to Assistant label', (
+  testWidgets('assistant message without model has no Assistant header', (
     tester,
   ) async {
     final state = AppState.test(
@@ -3544,7 +3687,8 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    expect(find.text('Assistant'), findsOneWidget);
+    expect(find.text('hello'), findsOneWidget);
+    expect(find.text('Assistant'), findsNothing);
   });
 
   testWidgets('linked MR chip renders in app bar when MR is present', (

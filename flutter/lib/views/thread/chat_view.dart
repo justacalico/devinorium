@@ -26,6 +26,8 @@ class _ChatModel {
   final bool hasServer;
   final ConnectionStatus connectionStatus;
   final String? serverName;
+  final bool waitingApproval;
+  final LiveActivity activity;
 
   const _ChatModel({
     required this.activeThreadId,
@@ -42,6 +44,8 @@ class _ChatModel {
     required this.hasServer,
     required this.connectionStatus,
     required this.serverName,
+    required this.waitingApproval,
+    required this.activity,
   });
 
   @override
@@ -61,7 +65,9 @@ class _ChatModel {
         rateLimit == other.rateLimit &&
         hasServer == other.hasServer &&
         connectionStatus == other.connectionStatus &&
-        serverName == other.serverName;
+        serverName == other.serverName &&
+        waitingApproval == other.waitingApproval &&
+        activity == other.activity;
   }
 
   @override
@@ -80,6 +86,8 @@ class _ChatModel {
     hasServer,
     connectionStatus,
     serverName,
+    waitingApproval,
+    activity,
   );
 }
 
@@ -273,6 +281,23 @@ class _ChatViewState extends State<ChatView> {
           hasServer: state.activeServerId != null,
           connectionStatus: state.connectionStatus,
           serverName: _serverDisplayName(state),
+          waitingApproval:
+              (store?.pendingPermissionRequest ??
+                  state.pendingPermissionRequest) !=
+              null,
+          activity: resolveLiveActivity(
+            thinkingActive:
+                store?.streamingThinkingActive ??
+                state.streamingThinkingActive,
+            parts: store?.streamingParts ?? state.streamingParts,
+            waitingApproval:
+                (store?.pendingPermissionRequest ??
+                    state.pendingPermissionRequest) !=
+                null,
+            waitingAnswer:
+                (store?.pendingAskRequest ?? state.pendingAskRequest) !=
+                null,
+          ),
         );
       },
       shouldRebuild: (prev, next) => prev != next,
@@ -324,17 +349,6 @@ class _ChatViewState extends State<ChatView> {
                     connectionStatus: model.connectionStatus,
                     serverName: model.serverName,
                   ),
-                  // Between send and the first streamed part there is no
-                  // streaming row to pin the indicator to; float it at the
-                  // bottom so the list extent does not churn while the user
-                  // is scrolled up.
-                  if ((model.sending || model.sendPending) &&
-                      !model.streamingHasParts)
-                    Positioned(
-                      bottom: 8,
-                      left: 24,
-                      child: _ThinkingIndicator(),
-                    ),
                   Positioned(
                     top: 16,
                     left: 16,
@@ -347,7 +361,8 @@ class _ChatViewState extends State<ChatView> {
             if (model.pendingAskRequestId != null)
               AskRequestPanel(key: ValueKey(model.pendingAskRequestId))
             else ...[
-              if (model.sending)
+              if ((model.sending || model.sendPending) &&
+                  (!model.streamingHasParts || model.rateLimit != null))
                 Padding(
                   padding: const EdgeInsets.fromLTRB(32, 0, 24, 4),
                   child: Align(
@@ -355,19 +370,22 @@ class _ChatViewState extends State<ChatView> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        ElapsedTimeIndicator(
-                          key: ValueKey(model.startedAt),
-                          startedAt: model.startedAt,
-                          active: model.sending,
-                          thinking: model.thinkingActive,
-                        ),
-                        if (model.rateLimit != null) ...[
+                        if (!model.streamingHasParts)
+                          ElapsedTimeIndicator(
+                            key: ValueKey(model.startedAt),
+                            startedAt: model.startedAt,
+                            active: true,
+                            thinking: model.thinkingActive,
+                            activity: model.activity,
+                          ),
+                        if (!model.streamingHasParts &&
+                            model.rateLimit != null)
                           const SizedBox(width: 8),
+                        if (model.rateLimit != null)
                           RateLimitCountdown(
                             key: ValueKey(model.rateLimit!.retryAt),
                             wait: model.rateLimit!,
                           ),
-                        ],
                       ],
                     ),
                   ),
@@ -412,33 +430,4 @@ String? _serverDisplayName(AppState state) {
   return profile.label.isNotEmpty ? profile.label : profile.baseUrl;
 }
 
-class _ThinkingIndicator extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.psychology_outlined,
-            size: 14,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 8),
-          Text(
-            l10n(context).thinking,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+

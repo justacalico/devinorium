@@ -127,11 +127,7 @@ class _MessagesPanel extends StatelessWidget {
     // the provider is switched on a thread that has no session yet; the
     // persisted thread.providerId would go stale until the next reload.
     final threadStore = context.read<ThreadStore>();
-    final providerId = threadStore.selectedProvider;
     final model = threadStore.selectedModel;
-    final username = context.select<AppState, String>(
-      (s) => s.user?.username ?? '',
-    );
 
     if (messages.isEmpty && !hasStreaming && !sendPending) {
       return Center(
@@ -179,8 +175,6 @@ class _MessagesPanel extends StatelessWidget {
             return _StreamingMessageTile(
               key: ValueKey('streaming-${detail!.thread.id}'),
               threadId: detail!.thread.id,
-              providerId: providerId,
-              username: username,
               model: model,
             );
           }
@@ -198,8 +192,6 @@ class _MessagesPanel extends StatelessWidget {
             ),
             message: message,
             threadId: detail!.thread.id,
-            providerId: providerId,
-            username: username,
             isLastMessage: identical(message, lastMessage),
             sending: sending,
           );
@@ -214,22 +206,38 @@ class _StreamingMessageModel {
   final List<MessagePart> parts;
   final int digest;
   final bool thinkingActive;
+  final String? startedAt;
+  final bool waitingApproval;
+  final bool waitingAnswer;
 
   const _StreamingMessageModel({
     required this.parts,
     required this.digest,
     required this.thinkingActive,
+    required this.startedAt,
+    required this.waitingApproval,
+    required this.waitingAnswer,
   });
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! _StreamingMessageModel) return false;
-    return digest == other.digest && thinkingActive == other.thinkingActive;
+    return digest == other.digest &&
+        thinkingActive == other.thinkingActive &&
+        startedAt == other.startedAt &&
+        waitingApproval == other.waitingApproval &&
+        waitingAnswer == other.waitingAnswer;
   }
 
   @override
-  int get hashCode => Object.hash(digest, thinkingActive);
+  int get hashCode => Object.hash(
+    digest,
+    thinkingActive,
+    startedAt,
+    waitingApproval,
+    waitingAnswer,
+  );
 }
 
 /// The live assistant row subscribes to stream parts on its own. Keeping that
@@ -237,15 +245,11 @@ class _StreamingMessageModel {
 /// persisted timeline or rescan its date separators.
 class _StreamingMessageTile extends StatelessWidget {
   final String threadId;
-  final String providerId;
-  final String username;
   final String model;
 
   const _StreamingMessageTile({
     super.key,
     required this.threadId,
-    required this.providerId,
-    required this.username,
     required this.model,
   });
 
@@ -259,6 +263,14 @@ class _StreamingMessageTile extends StatelessWidget {
         thinkingActive:
             threadStore?.streamingThinkingActive ??
             state.streamingThinkingActive,
+        startedAt: threadStore?.startedAt ?? state.startedAt,
+        waitingApproval:
+            (threadStore?.pendingPermissionRequest ??
+                state.pendingPermissionRequest) !=
+            null,
+        waitingAnswer:
+            (threadStore?.pendingAskRequest ?? state.pendingAskRequest) !=
+            null,
       ),
       shouldRebuild: (prev, next) => prev != next,
       builder: (context, streaming, _) {
@@ -274,12 +286,13 @@ class _StreamingMessageTile extends StatelessWidget {
             model: model,
           ),
           threadId: threadId,
-          providerId: providerId,
-          username: username,
           thinkingActive: streaming.thinkingActive,
           sending: true,
           streaming: true,
           highlightCode: false,
+          startedAt: streaming.startedAt,
+          waitingApproval: streaming.waitingApproval,
+          waitingAnswer: streaming.waitingAnswer,
         );
       },
     );

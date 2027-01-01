@@ -599,8 +599,49 @@
   "today": "Today",
   "yesterday": "Yesterday",
   "thinking": "Thinking",
+  "thought": "Thought",
   "hideThinking": "Hide thinking",
   "showThinking": "Show thinking",
+  "waitingForShell": "Waiting for shell",
+  "waitingForApproval": "Waiting for approval",
+  "waitingForAnswer": "Waiting for answer",
+  "activityEdited": "Edited",
+  "activityRan": "Ran",
+  "activityRead": "Read",
+  "activityUsed": "Used",
+  "activityExplored": "Explored",
+  "activityFiles": "{count, plural, =1{{count} file} other{{count} files}}",
+  "@activityFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "activitySearches": "{count, plural, =1{{count} search} other{{count} searches}}",
+  "@activitySearches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "activityCommands": "{count, plural, =1{{count} command} other{{count} commands}}",
+  "@activityCommands": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "activityTools": "{count, plural, =1{{count} tool} other{{count} tools}}",
+  "@activityTools": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "toolGroupReadFiles": "{count, plural, =1{Read {count} file} other{Read {count} files}}",
   "toolGroupChangedFiles": "{count, plural, =1{Changed {count} file} other{Changed {count} files}}",
   "toolGroupRanCommands": "{count, plural, =1{Ran {count} command} other{Ran {count} commands}}",

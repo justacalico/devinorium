@@ -4,21 +4,27 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
+import '../utils/live_activity.dart';
+import '../widgets/text_shimmer.dart';
 
-/// A small badge that shows how long the current run has been going, like
-/// t3code's "Working for 12s" indicator. Ticks every second via a [Timer]
-/// while visible, and stops when the parent stops rebuilding it.
+/// Status line under a running turn: shimmering Working / Thinking / waiting
+/// words and how long the run has been going, matching OpenCode desktop.
 class ElapsedTimeIndicator extends StatefulWidget {
   final String? startedAt;
   final bool active;
   final bool thinking;
+  final LiveActivity activity;
 
   const ElapsedTimeIndicator({
     super.key,
     required this.startedAt,
     required this.active,
     this.thinking = false,
+    this.activity = LiveActivity.working,
   });
+
+  LiveActivity get resolvedActivity =>
+      thinking ? LiveActivity.thinking : activity;
 
   @override
   State<ElapsedTimeIndicator> createState() => _ElapsedTimeIndicatorState();
@@ -67,43 +73,36 @@ class _ElapsedTimeIndicatorState extends State<ElapsedTimeIndicator> {
     final theme = Theme.of(context);
     final startedAt = widget.startedAt;
 
-    if (!widget.active || startedAt == null) return const SizedBox.shrink();
+    if (!widget.active) return const SizedBox.shrink();
 
-    final start = DateTime.tryParse(startedAt);
-    if (start == null) return const SizedBox.shrink();
-
-    final elapsed = clock.now().toUtc().difference(start);
     final l = l10n(context);
-    final status = widget.thinking ? l.thinking : l.threadStatusWorking;
-    final label = '$status · ${_formatDuration(elapsed)}';
+    final status = liveActivityLabel(widget.resolvedActivity, l);
+    final style = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurface,
+      fontWeight: FontWeight.w500,
+    );
+    final faint = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 10,
-            height: 10,
-            child: CircularProgressIndicator(
-              strokeWidth: 1.5,
-              valueColor: AlwaysStoppedAnimation(theme.colorScheme.primary),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
+    String? duration;
+    if (startedAt != null) {
+      final start = DateTime.tryParse(startedAt);
+      if (start != null) {
+        duration = _formatDuration(clock.now().toUtc().difference(start));
+      }
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextShimmer(text: status, style: style, active: true),
+        if (duration != null) ...[
+          Text(' · ', style: faint),
+          Text(duration, style: faint),
         ],
-      ),
+      ],
     );
   }
 
@@ -117,4 +116,14 @@ class _ElapsedTimeIndicatorState extends State<ElapsedTimeIndicator> {
     final remM = m % 60;
     return remM == 0 ? '${h}h' : '${h}h ${remM}m';
   }
+}
+
+String liveActivityLabel(LiveActivity activity, AppLocalizations l) {
+  return switch (activity) {
+    LiveActivity.thinking => l.thinking,
+    LiveActivity.waitingShell => l.waitingForShell,
+    LiveActivity.waitingApproval => l.waitingForApproval,
+    LiveActivity.waitingAnswer => l.waitingForAnswer,
+    LiveActivity.working => l.threadStatusWorking,
+  };
 }
