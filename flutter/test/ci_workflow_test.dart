@@ -91,7 +91,7 @@ void main() {
     final contents = ciContents();
     expect(contents, contains('needs: [setup]'));
     expect(
-      'needs: [setup, build, verify-backend, verify-backend-windows, verify-frontend]'
+      'needs: [setup, build, verify-backend, verify-backend-windows, verify-frontend, validate-packaging]'
           .allMatches(contents)
           .length,
       1,
@@ -103,6 +103,52 @@ void main() {
     );
     expect(contents, contains("needs['verify-frontend'].result == 'success'"));
   });
+
+  test(
+    'Signed Flatpak builds and repository cover both Linux architectures',
+    () {
+      final workflow = File(
+        '../.github/workflows/build.yml',
+      ).readAsStringSync();
+      for (final required in [
+        'flatpak-builder',
+        'org.gnome.Platform//51',
+        'FLATPAK_GPG_PRIVATE_KEY',
+        'scripts/build-flatpak.sh',
+        'devinorium-linux-x86_64.flatpak',
+        'devinorium-linux-arm64.flatpak',
+        'scripts/build-flatpak-repo.sh',
+        'devinorium-flatpak-repo.tar.gz',
+      ]) {
+        expect(workflow, contains(required), reason: 'missing $required');
+      }
+
+      final manifest = File(
+        '../packaging/flatpak/gitlab.openlyst.devinorium.yml',
+      ).readAsStringSync();
+      for (final required in [
+        'app-id: gitlab.openlyst.devinorium',
+        'runtime: org.gnome.Platform',
+        "runtime-version: '51'",
+        'branch: stable',
+        '--filesystem=host',
+      ]) {
+        expect(manifest, contains(required), reason: 'missing $required');
+      }
+
+      final gitlab = File('../.gitlab-ci.yml').readAsStringSync();
+      expect(gitlab, contains('devinorium-flatpak-repo.tar.gz'));
+      expect(gitlab, contains('public/flatpak/repo/summary'));
+
+      final readme = File('../README.md').readAsStringSync();
+      expect(readme, contains('flatpak remote-add'));
+      expect(readme, contains('EDFE06EBDDA5973008E01CC69D23170822EDF465'));
+
+      final landing = File('../landing/index.html').readAsStringSync();
+      expect(landing, contains('devinorium.flatpakrepo'));
+      expect(landing, contains('flatpak install --user devinorium'));
+    },
+  );
 
   test('Backend CI checks Windows compilation', () {
     final contents = ciContents();

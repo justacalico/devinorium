@@ -178,7 +178,7 @@ fn builds_start_immediately_but_releases_still_require_verification() {
     assert_eq!(
         workflow
             .matches(
-                "needs: [setup, build, verify-backend, verify-backend-windows, verify-frontend]"
+                "needs: [setup, build, verify-backend, verify-backend-windows, verify-frontend, validate-packaging]"
             )
             .count(),
         1
@@ -186,6 +186,58 @@ fn builds_start_immediately_but_releases_still_require_verification() {
     assert!(workflow.contains("needs['verify-backend'].result == 'success'"));
     assert!(workflow.contains("needs['verify-backend-windows'].result == 'success'"));
     assert!(workflow.contains("needs['verify-frontend'].result == 'success'"));
+}
+
+#[test]
+fn signed_flatpak_builds_and_repository_cover_both_linux_architectures() {
+    let workflow =
+        fs::read_to_string(".github/workflows/build.yml").expect("failed to read workflow");
+    for required in [
+        "flatpak-builder",
+        "org.gnome.Platform//51",
+        "FLATPAK_GPG_PRIVATE_KEY",
+        "scripts/build-flatpak.sh",
+        "devinorium-linux-x86_64.flatpak",
+        "devinorium-linux-arm64.flatpak",
+        "scripts/build-flatpak-repo.sh",
+        "devinorium-flatpak-repo.tar.gz",
+    ] {
+        assert!(workflow.contains(required), "missing {required}");
+    }
+
+    let manifest = fs::read_to_string("packaging/flatpak/gitlab.openlyst.devinorium.yml")
+        .expect("failed to read Flatpak manifest");
+    for required in [
+        "app-id: gitlab.openlyst.devinorium",
+        "runtime: org.gnome.Platform",
+        "runtime-version: '51'",
+        "branch: stable",
+        "path: app",
+        "dest: app",
+        "--filesystem=host",
+    ] {
+        assert!(manifest.contains(required), "missing {required}");
+    }
+
+    let builder = fs::read_to_string("scripts/build-flatpak.sh")
+        .expect("failed to read Flatpak build script");
+    let repo_builder = fs::read_to_string("scripts/build-flatpak-repo.sh")
+        .expect("failed to read Flatpak repository script");
+    for script in [builder, repo_builder] {
+        assert!(script.contains("--collection-id=\"com.gitlab.httpanimations.devinorium\""));
+    }
+
+    let gitlab = fs::read_to_string(".gitlab-ci.yml").expect("failed to read GitLab CI");
+    assert!(gitlab.contains("devinorium-flatpak-repo.tar.gz"));
+    assert!(gitlab.contains("public/flatpak/repo/summary"));
+
+    let readme = fs::read_to_string("README.md").expect("failed to read README");
+    assert!(readme.contains("flatpak remote-add"));
+    assert!(readme.contains("EDFE06EBDDA5973008E01CC69D23170822EDF465"));
+
+    let landing = fs::read_to_string("landing/index.html").expect("failed to read landing page");
+    assert!(landing.contains("devinorium.flatpakrepo"));
+    assert!(landing.contains("flatpak install --user devinorium"));
 }
 
 #[test]
