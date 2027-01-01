@@ -1,6 +1,7 @@
 part of 'package:devinorium_frontend/state/app_state.dart';
 
 const _selectedProviderKey = 'devinorium_selected_provider';
+const _unavailableProviderRefresh = Duration(seconds: 3);
 const _selectedModelKey = 'devinorium_selected_model';
 const _selectedReasoningKey = 'devinorium_selected_reasoning';
 const _selectedPermissionKey = 'devinorium_selected_permission';
@@ -45,6 +46,7 @@ mixin ModelStore on AppStateBase {
   final Map<String, List<ModelInfo>> _modelsByProvider = {};
   @override
   final Map<String, List<ProviderInfo>> _providersByMachine = {};
+  final Map<String, DateTime> _providersFetchedAt = {};
   String _providersMachine = '';
   int _providersRequestSeq = 0;
   @override
@@ -134,10 +136,31 @@ mixin ModelStore on AppStateBase {
     return const [];
   }
 
-  Future<void> _ensureProvidersForMachine(String? nodeId) async {
+  @override
+  void _rememberProviders(String machine, List<ProviderInfo> providers) {
+    _providersByMachine[machine] = providers;
+    _providersFetchedAt[machine] = clock.now();
+    _providers = providers;
+    _providersMachine = machine;
+    notifyListeners();
+  }
+
+  @override
+  void _clearCachedProviders() {
+    _providersByMachine.clear();
+    _providersFetchedAt.clear();
+    _providers = [];
+    _providersMachine = '';
+  }
+
+  @override
+  Future<void> _ensureProvidersForMachine(
+    String? nodeId, {
+    bool force = false,
+  }) async {
     final machine = nodeId ?? '';
     final cached = _providersByMachine[machine];
-    if (cached != null) {
+    if (cached != null && !force && !_unavailableListIsStale(machine, cached)) {
       if (_providersMachine == machine) return;
       _providers = List.of(cached);
       _providersMachine = machine;
@@ -151,12 +174,31 @@ mixin ModelStore on AppStateBase {
       );
       if (seq != _providersRequestSeq || _isDisposed) return;
       _providersByMachine[machine] = providers;
+      _providersFetchedAt[machine] = clock.now();
       if ((_activeProjectNodeId ?? '') == machine) {
         _providers = providers;
         _providersMachine = machine;
         notifyListeners();
       }
     } catch (_) {}
+  }
+
+  bool _unavailableListIsStale(String machine, List<ProviderInfo> providers) {
+    if (!providers.any(
+      (provider) => provider.enabled && !provider.isAvailable,
+    )) {
+      return false;
+    }
+    final fetched = _providersFetchedAt[machine];
+    if (fetched == null) return true;
+    return clock.now().difference(fetched) >= _unavailableProviderRefresh;
+  }
+
+  bool _providerIsBlocked(String id) {
+    for (final provider in _providers) {
+      if (provider.id == id && !provider.isAvailable) return true;
+    }
+    return false;
   }
 
   @override
@@ -308,9 +350,11 @@ mixin ModelStore on AppStateBase {
   }) async {
     // A provider known to be missing its CLI cannot be selected. Ids not in
     // the fetched list are allowed so the selection still works before the
-    // provider list has loaded.
-    for (final p in _providers) {
-      if (p.id == id && !p.isAvailable) return;
+    // provider list has loaded. Recheck first: the CLI may have been
+    // installed since the last probe.
+    if (_providerIsBlocked(id)) {
+      await _ensureProvidersForMachine(_activeProjectNodeId);
+      if (_providerIsBlocked(id)) return;
     }
     final store = threadStore ?? _activeStore;
     if (store != null) {

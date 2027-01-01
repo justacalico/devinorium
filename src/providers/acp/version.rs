@@ -2,7 +2,6 @@
 
 use once_cell::sync::Lazy;
 use serde::Deserialize;
-use tokio::process::Command;
 
 use super::provider::AcpProvider;
 use super::spec::AgentKind;
@@ -43,7 +42,7 @@ impl AcpProvider {
     async fn grok_latest_version(&self) -> Option<String> {
         let output = tokio::time::timeout(
             std::time::Duration::from_secs(10),
-            Command::new(&self.bin)
+            crate::shell_path::provider_command(&self.bin)
                 .args(["update", "--check", "--json"])
                 .envs(self.env.iter().cloned())
                 .kill_on_drop(true)
@@ -92,7 +91,7 @@ impl AcpProvider {
         for attempt in 0..5 {
             match tokio::time::timeout(
                 std::time::Duration::from_secs(10),
-                Command::new(&self.bin)
+                crate::shell_path::provider_command(&self.bin)
                     .arg("--version")
                     .envs(self.env.iter().cloned())
                     .kill_on_drop(true)
