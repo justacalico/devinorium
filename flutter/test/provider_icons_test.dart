@@ -22,6 +22,7 @@ void main() {
       'assets/providers/codex.svg',
       'assets/providers/grok.svg',
       'assets/providers/gemini.svg',
+      'assets/providers/agy.png',
     ]) {
       test('$path is bundled and non-empty', () async {
         final data = await rootBundle.load(path);
@@ -76,6 +77,17 @@ void main() {
     );
     final svg = tester.widget<SvgPicture>(find.byType(SvgPicture));
     expect(svg.colorFilter, isNotNull);
+  });
+
+  testWidgets('agy renders its full-color mark', (tester) async {
+    await tester.pumpWidget(
+      _wrap(const ProviderIcon(providerId: 'agy', color: Colors.red)),
+    );
+    final image = tester.widget<Image>(find.byType(Image));
+    expect(
+      (image.image as AssetImage).assetName,
+      'assets/providers/agy.png',
+    );
   });
 
   testWidgets('gemini renders its full-color SVG', (tester) async {
@@ -139,6 +151,7 @@ void main() {
     expect(providerName('codex'), 'Codex CLI');
     expect(providerName('grok'), 'Grok Code');
     expect(providerName('gemini'), 'Gemini CLI');
+    expect(providerName('agy'), 'Antigravity CLI');
     expect(providerName('unknown'), 'unknown');
   });
 }

@@ -75,6 +75,11 @@ class ProviderIcon extends StatelessWidget {
         width: size,
         height: size,
       ),
+      'agy' => Image.asset(
+        'assets/providers/agy.png',
+        width: size,
+        height: size,
+      ),
       'robot' => Icon(
         Icons.smart_toy_outlined,
         size: size,
@@ -102,6 +107,7 @@ String providerName(String providerId) =>
       'codex' => 'Codex CLI',
       'grok' => 'Grok Code',
       'gemini' => 'Gemini CLI',
+      'agy' => 'Antigravity CLI',
       _ => providerId,
     };
 

@@ -273,13 +273,20 @@ mod tests {
     async fn migration_seeds_builtin_instances() {
         let db = db().await;
         let rows = db.list_provider_instances().await.unwrap();
-        assert_eq!(rows.len(), 5);
+        assert_eq!(rows.len(), 6);
         assert!(rows
             .iter()
             .any(|r| r.id == "devin-cli" && r.driver == "devin"));
         assert!(rows
             .iter()
             .any(|r| r.id == "grok" && r.command_path == "grok"));
+        assert!(rows.iter().any(|r| {
+            r.id == "agy"
+                && r.driver == "agy"
+                && r.command_path == "agy"
+                && r.command_args == "[\"acp\"]"
+                && r.builtin
+        }));
     }
 
     #[tokio::test]

@@ -60,6 +60,16 @@ pub(crate) async fn apply_session_config(
         } else {
             None
         };
+        let agy_pick = if kind == AgentKind::Antigravity && !requested.is_empty() {
+            let thought_choices = config_options
+                .iter()
+                .find(|o| o.id.0.as_ref() == "thought_level")
+                .map(select_values)
+                .unwrap_or_default();
+            resolve_antigravity_model(requested, &choices, &thought_choices)
+        } else {
+            None
+        };
 
         if let Some(pick) = devin_pick {
             set_select_option(connection, &session_id, "model", &pick.model).await;
@@ -69,11 +79,18 @@ pub(crate) async fn apply_session_config(
             if let Some(speed) = pick.speed {
                 set_select_option(connection, &session_id, "speed", &speed).await;
             }
-        } else if kind == AgentKind::Devin && !requested.is_empty() {
+        } else if let Some((model, thought)) = agy_pick {
+            set_select_option(connection, &session_id, "model", &model).await;
+            if let Some(thought) = thought {
+                set_select_option(connection, &session_id, "thought_level", &thought).await;
+            }
+        } else if (kind == AgentKind::Devin || kind == AgentKind::Antigravity)
+            && !requested.is_empty()
+        {
             tracing::warn!(
                 session_id = %session_id,
                 requested = %requested,
-                "requested devin model did not match an ACP model, leaving the current one"
+                "requested model did not match an ACP model, leaving the current one"
             );
         } else if !requested.is_empty() && choices.iter().any(|v| v == requested) {
             set_select_option(connection, &session_id, "model", requested).await;
@@ -86,23 +103,52 @@ pub(crate) async fn apply_session_config(
         }
     }
 
+    // Antigravity's `mode` select is the same set as its session modes.
+    // Set it here so a resumed session does not keep a stale config value
+    // after `session/set_mode`.
+    if kind == AgentKind::Antigravity {
+        if let Some(mode_id) =
+            kind.session_mode_id(&options.interaction_mode, &options.permission_mode)
+        {
+            let mode = mode_id.0.to_string();
+            if let Some(mode_opt) = config_options.iter().find(|o| o.id.0.as_ref() == "mode") {
+                let choices = select_values(mode_opt);
+                if choices.iter().any(|v| v == &mode) {
+                    set_select_option(connection, &session_id, "mode", &mode).await;
+                }
+            }
+        }
+    }
+
     // Agents that expose a `reasoning_effort` select option (Grok) get the
-    // composer's effort choice applied here. An effort the agent does not
-    // advertise is dropped rather than silently remapped, so the session
-    // keeps the agent's own default.
+    // composer's effort choice applied here. Antigravity names the same
+    // knob `thought_level`. An effort the agent does not advertise is
+    // dropped rather than silently remapped, so the session keeps the
+    // agent's own default. When the model id already carried a level, an
+    // explicit composer choice replaces it.
     if let Some(requested) = options.reasoning_effort.as_deref() {
         let requested = requested.trim();
-        if let Some(effort_opt) = config_options
+        let effort_opt = config_options
             .iter()
             .find(|o| o.id.0.as_ref() == "reasoning_effort")
-        {
+            .or_else(|| {
+                if kind == AgentKind::Antigravity {
+                    config_options
+                        .iter()
+                        .find(|o| o.id.0.as_ref() == "thought_level")
+                } else {
+                    None
+                }
+            });
+        if let Some(effort_opt) = effort_opt {
             let choices = select_values(effort_opt);
+            let option_id = effort_opt.id.0.to_string();
             if !requested.is_empty() && choices.iter().any(|v| v == requested) {
                 tracing::info!(session_id = %session_id, effort = %requested, "setting acp reasoning effort");
                 if let Err(e) = connection
                     .send_request(SetSessionConfigOptionRequest::new(
                         session_id.clone(),
-                        SessionConfigId::new("reasoning_effort"),
+                        SessionConfigId::new(option_id),
                         SessionConfigOptionValue::value_id(requested.to_string()),
                     ))
                     .block_task()
@@ -365,6 +411,41 @@ fn resolve_devin_model(
     })
 }
 
+/// Map an `agy models` id onto the ACP family select plus thought level.
+/// `gemini-helium-low` becomes model `gemini-helium` and thought `low`.
+/// An id that is already a family choice only sets the model.
+fn resolve_antigravity_model(
+    requested: &str,
+    model_choices: &[String],
+    thought_choices: &[String],
+) -> Option<(String, Option<String>)> {
+    let requested = requested.trim();
+    if requested.is_empty() {
+        return None;
+    }
+    if let Some(exact) = model_choices.iter().find(|v| v.as_str() == requested) {
+        return Some((exact.clone(), None));
+    }
+    // `xhigh` has to be tried before `high`, but a non-matching family is
+    // skipped, so a shorter suffix cannot steal `gemini-helium-xhigh`.
+    for effort in ["xhigh", "medium", "high", "low"] {
+        let Some(family) = requested.strip_suffix(&format!("-{effort}")) else {
+            continue;
+        };
+        if family.is_empty() {
+            continue;
+        }
+        if let Some(model) = model_choices.iter().find(|v| v.as_str() == family) {
+            let thought = thought_choices
+                .iter()
+                .find(|choice| choice.as_str() == effort)
+                .cloned();
+            return Some((model.clone(), thought));
+        }
+    }
+    None
+}
+
 fn normalize_model_id(id: &str) -> String {
     id.trim().to_ascii_lowercase().replace('.', "-")
 }
@@ -545,6 +626,90 @@ mod tests {
         assert_eq!(mode("code", "yolo"), "yolo");
         assert_eq!(mode("ask", "normal"), "default");
         assert_eq!(mode("code", "bogus"), "default");
+    }
+
+    #[test]
+    fn antigravity_splits_model_id_into_family_and_thought() {
+        let models = vec!["gemini-helium".to_string(), "gemini-4-hydrogen".to_string()];
+        let thoughts = vec![
+            "low".to_string(),
+            "medium".to_string(),
+            "high".to_string(),
+            "xhigh".to_string(),
+        ];
+        assert_eq!(
+            resolve_antigravity_model("gemini-helium-low", &models, &thoughts),
+            Some(("gemini-helium".into(), Some("low".into())))
+        );
+        assert_eq!(
+            resolve_antigravity_model("gemini-4-hydrogen-xhigh", &models, &thoughts),
+            Some(("gemini-4-hydrogen".into(), Some("xhigh".into())))
+        );
+        assert_eq!(
+            resolve_antigravity_model("gemini-helium", &models, &thoughts),
+            Some(("gemini-helium".into(), None))
+        );
+        assert!(resolve_antigravity_model("gemini-3-flash", &models, &thoughts).is_none());
+        assert!(resolve_antigravity_model("", &models, &thoughts).is_none());
+    }
+
+    #[test]
+    fn antigravity_maps_permission_and_plan_modes() {
+        assert_eq!(AgentKind::Antigravity.id(), "agy");
+        assert_eq!(AgentKind::Antigravity.name(), "Antigravity CLI");
+        assert_eq!(AgentKind::Antigravity.default_command(), "agy");
+        assert_eq!(AgentKind::Antigravity.acp_args(), &["acp"]);
+        assert!(AgentKind::Antigravity.interaction_mode_option().is_none());
+        assert!(AgentKind::Antigravity.permission_mode_option().is_none());
+        assert!(AgentKind::Antigravity.requires_advertised_session_mode());
+        assert_eq!(
+            AgentKind::Antigravity
+                .session_mode_id("code", "normal")
+                .unwrap()
+                .0
+                .as_ref(),
+            "default"
+        );
+        assert_eq!(
+            AgentKind::Antigravity
+                .session_mode_id("code", "accept-edits")
+                .unwrap()
+                .0
+                .as_ref(),
+            "accept-edits"
+        );
+        assert_eq!(
+            AgentKind::Antigravity
+                .session_mode_id("code", "smart")
+                .unwrap()
+                .0
+                .as_ref(),
+            "auto"
+        );
+        assert_eq!(
+            AgentKind::Antigravity
+                .session_mode_id("code", "bypass")
+                .unwrap()
+                .0
+                .as_ref(),
+            "auto"
+        );
+        assert_eq!(
+            AgentKind::Antigravity
+                .session_mode_id("plan", "bypass")
+                .unwrap()
+                .0
+                .as_ref(),
+            "plan"
+        );
+        assert_eq!(
+            AgentKind::Antigravity
+                .session_mode_id("ask", "accept-edits")
+                .unwrap()
+                .0
+                .as_ref(),
+            "accept-edits"
+        );
     }
 
     #[test]

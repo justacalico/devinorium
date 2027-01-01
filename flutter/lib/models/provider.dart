@@ -104,7 +104,7 @@ class ProviderInfo {
 String legacyProviderDriver(String providerId) => switch (providerId) {
   'devin' => 'devin',
   'devin-cli' => 'devin',
-  'opencode' || 'codex' || 'grok' || 'gemini' => providerId,
+  'opencode' || 'codex' || 'grok' || 'gemini' || 'agy' => providerId,
   _ => 'acp',
 };
 

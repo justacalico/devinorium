@@ -509,6 +509,10 @@ pub fn available_providers() -> Vec<ProviderInfo> {
             id: acp::AgentKind::Gemini.id(),
             name: "Gemini CLI",
         },
+        ProviderInfo {
+            id: acp::AgentKind::Antigravity.id(),
+            name: "Antigravity CLI",
+        },
     ]
 }
 
@@ -519,6 +523,7 @@ pub fn default_command(provider_id: &str) -> &'static str {
         codex::PROVIDER_ID => "codex",
         "grok" => acp::AgentKind::Grok.default_command(),
         "gemini" => acp::AgentKind::Gemini.default_command(),
+        "agy" => acp::AgentKind::Antigravity.default_command(),
         _ => acp::AgentKind::Devin.default_command(),
     }
 }
@@ -557,6 +562,7 @@ pub fn build_launch_provider(launch: ProviderLaunch) -> anyhow::Result<Box<dyn P
         drivers::DRIVER_OPENCODE => acp::AgentKind::Opencode,
         drivers::DRIVER_GROK => acp::AgentKind::Grok,
         drivers::DRIVER_GEMINI => acp::AgentKind::Gemini,
+        drivers::DRIVER_AGY => acp::AgentKind::Antigravity,
         drivers::DRIVER_ACP => acp::AgentKind::Generic,
         other => anyhow::bail!("unknown provider driver: {other}"),
     };

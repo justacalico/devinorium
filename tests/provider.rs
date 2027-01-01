@@ -186,6 +186,7 @@ fn provider_name_looks_up_display_name() {
     assert_eq!(providers::provider_name("devin-cli"), Some("Devin CLI"));
     assert_eq!(providers::provider_name("grok"), Some("Grok Code"));
     assert_eq!(providers::provider_name("gemini"), Some("Gemini CLI"));
+    assert_eq!(providers::provider_name("agy"), Some("Antigravity CLI"));
     assert_eq!(providers::provider_name("nope"), None);
 }
 
@@ -200,6 +201,19 @@ fn registry_knows_gemini() {
         command: "gemini".to_string(),
     })
     .expect("build gemini provider");
+}
+
+#[test]
+fn registry_knows_agy() {
+    let providers = providers::available_providers();
+    let agy = providers.iter().find(|p| p.id == "agy").unwrap();
+    assert_eq!(agy.name, "Antigravity CLI");
+    assert_eq!(providers::default_command("agy"), "agy");
+    providers::build_provider(providers::ProviderConfig {
+        id: "agy".to_string(),
+        command: "agy".to_string(),
+    })
+    .expect("build agy provider");
 }
 
 #[test]
@@ -273,6 +287,58 @@ async fn provider_grok_start() {
         .await
         .expect("grok send");
     let usage = follow_up.usage.expect("grok follow-up usage");
+    assert!(usage.per_turn);
+    assert!(usage.input_tokens > 0);
+    assert!(usage.output_tokens > 0);
+}
+
+/// Live check that `agy acp` answers a prompt through the ACP provider.
+/// Ignored by default; run with `cargo test -- --ignored` on a host where
+/// `agy` is logged in. Uses Helium Low, the cheapest advertised model.
+#[tokio::test]
+#[ignore = "requires agy CLI + auth"]
+async fn provider_agy_start() {
+    if std::process::Command::new("agy")
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_err()
+    {
+        eprintln!("skipping: agy not on PATH");
+        return;
+    }
+    let p = providers::acp::AcpProvider::new(AgentKind::Antigravity, "agy".to_string());
+    let start = p
+        .start(StartRequest {
+            prompt: "Reply with exactly: AGY_OK".to_string(),
+            options: SendOptions {
+                model: "gemini-helium-low".to_string(),
+                reasoning_effort: None,
+                permissions: None,
+                permission_callback: None,
+                ask_callback: None,
+                part_callback: None,
+                session_callback: None,
+                working_dir: tmp_workdir(),
+                permission_mode: "normal".to_string(),
+                interaction_mode: "code".into(),
+                cancel_signal: None,
+                max_output_tokens: None,
+                mcp_servers: Vec::new(),
+                attachments: vec![],
+                isolated: None,
+            },
+        })
+        .await
+        .expect("agy start");
+    assert!(!start.session_id.is_empty());
+    assert!(
+        start.reply.to_ascii_lowercase().contains("agy_ok"),
+        "reply: {}",
+        start.reply
+    );
+    let usage = start.usage.expect("agy usage");
     assert!(usage.per_turn);
     assert!(usage.input_tokens > 0);
     assert!(usage.output_tokens > 0);
