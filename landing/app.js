@@ -63,6 +63,9 @@ const translations = {
     "download.latest": "Latest release",
     "download.loading": "Loading...",
     "download.fallback": "Open releases on GitLab",
+    "download.flatpakTitle": "Install the Linux Flatpak",
+    "download.flatpakText": "Signed x86_64 and aarch64 builds are available from the Devinorium Flatpak repository.",
+    "download.flatpakHelp": "The repository is GPG signed. Verify fingerprint EDFE06EBDDA5973008E01CC69D23170822EDF465 before installing.",
     "open.kicker": "Open by default",
     "open.title": "If you do not like something, fork it.",
     "open.text": "Every line is AGPL licensed. Self-host it, reshape it, wire in your own providers, or build the interface your team wishes existed.",
@@ -136,6 +139,9 @@ const translations = {
     "download.latest": "最新版本",
     "download.loading": "加载中...",
     "download.fallback": "在 GitLab 打开发布页",
+    "download.flatpakTitle": "安装 Linux Flatpak",
+    "download.flatpakText": "Devinorium Flatpak 仓库提供经过签名的 x86_64 和 aarch64 构建。",
+    "download.flatpakHelp": "仓库使用 GPG 签名。安装前请核对指纹 EDFE06EBDDA5973008E01CC69D23170822EDF465。",
     "open.kicker": "默认开放",
     "open.title": "如果哪里不合意，就 fork 它。",
     "open.text": "每一行都采用 AGPL 许可。自托管、重塑、接入自己的提供商，或者构建你的团队真正想要的界面。",
@@ -209,6 +215,9 @@ const translations = {
     "download.latest": "Последний релиз",
     "download.loading": "Загрузка...",
     "download.fallback": "Открыть релизы в GitLab",
+    "download.flatpakTitle": "Установить Flatpak для Linux",
+    "download.flatpakText": "Подписанные сборки x86_64 и aarch64 доступны в репозитории Flatpak Devinorium.",
+    "download.flatpakHelp": "Репозиторий подписан GPG. Перед установкой проверьте отпечаток EDFE06EBDDA5973008E01CC69D23170822EDF465.",
     "open.kicker": "Открыто по умолчанию",
     "open.title": "Если что-то не нравится, сделайте fork.",
     "open.text": "Каждая строка распространяется по AGPL. Разверните у себя, измените, подключите своих провайдеров или создайте интерфейс, который нужен вашей команде.",
@@ -282,6 +291,9 @@ const translations = {
     "download.latest": "An scaoileadh is déanaí",
     "download.loading": "Ag lódáil...",
     "download.fallback": "Oscail scaoilte ar GitLab",
+    "download.flatpakTitle": "Suiteáil an Flatpak Linux",
+    "download.flatpakText": "Tá builds sínithe x86_64 agus aarch64 ar fáil ó stór Flatpak Devinorium.",
+    "download.flatpakHelp": "Tá an stór sínithe le GPG. Deimhnigh méarlorg EDFE06EBDDA5973008E01CC69D23170822EDF465 roimh shuiteáil.",
     "open.kicker": "Oscailte de réir réamhshocraithe",
     "open.title": "Mura maith leat rud éigin, déan fork air.",
     "open.text": "Tá gach líne faoi AGPL. Féin-óstáil é, athmhúnlaigh é, ceangail do sholáthraithe féin isteach nó tóg an comhéadan atá ag teastáil ó d'fhoireann.",
@@ -486,7 +498,7 @@ function assetInfo(name) {
   if (match) return { group: "client", platform: "android", arch: "universal", type: match[1] };
   match = name.match(/^devinorium-ios-arm64-unsigned\.ipa$/);
   if (match) return { group: "client", platform: "ios", arch: "arm64", type: "unsigned ipa" };
-  match = name.match(/^devinorium-(linux|windows|macos)-(x86_64|arm64)(-setup)?\.(deb|rpm|tar\.gz|zip|dmg|exe)$/);
+  match = name.match(/^devinorium-(linux|windows|macos)-(x86_64|arm64)(-setup)?\.(deb|rpm|tar\.gz|zip|dmg|exe|flatpak)$/);
   if (match) {
     return {
       group: "client",
@@ -502,7 +514,7 @@ function assetInfo(name) {
 
 function typePriority(platform, type) {
   const priorities = {
-    linux: ["deb", "rpm", "tar.gz", "zip", "binary"],
+    linux: ["flatpak", "deb", "rpm", "tar.gz", "zip", "binary"],
     windows: ["setup.exe", "exe", "zip", "binary"],
     macos: ["dmg", "zip", "binary"],
     android: ["apk", "aab"],

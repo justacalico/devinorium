@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Devinorium Flatpak repository</title>
+  <style>
+    body { margin: 0; padding: 48px 20px; background: #071312; color: #edf7f4; font-family: system-ui, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; }
+    h1 { margin: 0 0 12px; font-size: clamp(30px, 6vw, 52px); letter-spacing: -.04em; }
+    p { color: #a8c6bf; line-height: 1.6; }
+    pre { padding: 16px; overflow-x: auto; border: 1px solid #23443f; border-radius: 12px; background: #0c1d1b; color: #dffcf3; }
+    a { color: #67e8f9; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Devinorium Flatpak repository</h1>
+    <p>Signed stable builds for Linux x86_64 and aarch64.</p>
+    <pre><code>flatpak remote-add --user --if-not-exists devinorium https://devinorium-5e99e4.gitlab.io/flatpak/devinorium.flatpakrepo
+flatpak install --user devinorium gitlab.openlyst.devinorium
+flatpak run gitlab.openlyst.devinorium</code></pre>
+    <p>Signing fingerprint: <code>EDFE06EBDDA5973008E01CC69D23170822EDF465</code></p>
+    <p><a href="../">Back to Devinorium</a></p>
+  </main>
+</body>
+</html>

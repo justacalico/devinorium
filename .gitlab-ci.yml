@@ -186,11 +186,31 @@ pages:
   stage: deploy
   tags: [linux-truenas]
   image: alpine:3.19
+  needs:
+    - job: github-release-sync
+      optional: true
   rules:
+    - if: ($CI_PIPELINE_SOURCE == "trigger" || $CI_PIPELINE_SOURCE == "api") && $RELEASE_TAG
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  before_script:
+    - apk add --no-cache curl tar
   script:
     - mkdir -p public
     - cp -a landing/. public/
+    - mkdir -p public/flatpak
+    - |
+      repo_archive_url="https://gitlab.com/${CI_PROJECT_PATH}/-/releases/permalink/latest/downloads/devinorium-flatpak-repo.tar.gz"
+      if curl -fsSL --retry 3 --retry-delay 5 -o /tmp/devinorium-flatpak-repo.tar.gz "$repo_archive_url"; then
+        tar -xzf /tmp/devinorium-flatpak-repo.tar.gz -C public/flatpak
+        test -f public/flatpak/repo/summary
+        test -f public/flatpak/devinorium.flatpakrepo
+        echo "Published signed Flatpak repository from latest release"
+      elif [ -n "${RELEASE_TAG:-}" ]; then
+        echo "Flatpak repository archive is missing from release $RELEASE_TAG" >&2
+        exit 1
+      else
+        echo "No released Flatpak repository archive exists yet; publishing instructions without repository data"
+      fi
   artifacts:
     paths:
       - public
