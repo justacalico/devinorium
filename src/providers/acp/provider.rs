@@ -44,7 +44,6 @@ use crate::providers::{
 pub struct AcpProvider {
     pub(crate) kind: AgentKind,
     pub(crate) bin: String,
-    default_model: String,
     pub(crate) launch_args: Vec<String>,
     pub(crate) env: Vec<(String, String)>,
     instance_id: String,
@@ -53,7 +52,7 @@ pub struct AcpProvider {
 }
 
 impl AcpProvider {
-    pub fn new(kind: AgentKind, bin: String, default_model: String) -> Self {
+    pub fn new(kind: AgentKind, bin: String) -> Self {
         Self::with_launch(
             kind,
             bin,
@@ -62,7 +61,6 @@ impl AcpProvider {
             Vec::new(),
             kind.id().to_string(),
             kind.name().to_string(),
-            default_model,
         )
     }
 
@@ -77,12 +75,10 @@ impl AcpProvider {
         custom_models: Vec<ModelInfo>,
         instance_id: String,
         display_name: String,
-        default_model: String,
     ) -> Self {
         Self {
             kind,
             bin,
-            default_model,
             launch_args,
             env,
             instance_id,
@@ -98,7 +94,6 @@ impl AcpProvider {
         custom_models: Vec<ModelInfo>,
         instance_id: String,
         display_name: String,
-        default_model: String,
     ) -> Self {
         Self::with_launch(
             AgentKind::Generic,
@@ -108,7 +103,6 @@ impl AcpProvider {
             custom_models,
             instance_id,
             display_name,
-            default_model,
         )
     }
 
@@ -409,7 +403,6 @@ impl AcpProvider {
                     &connection,
                     &session_id,
                     self.kind,
-                    &self.default_model,
                     options,
                     config_options.as_deref(),
                 )
@@ -1063,7 +1056,7 @@ mod tests {
     use std::pin::Pin;
 
     fn provider() -> AcpProvider {
-        AcpProvider::new(AgentKind::Devin, "devin".into(), "swe-1-7".into())
+        AcpProvider::new(AgentKind::Devin, "devin".into())
     }
 
     /// A minimal ACP agent on stdin/stdout: answers `initialize`,
@@ -1149,7 +1142,7 @@ mod tests {
     #[cfg(unix)]
     async fn grok_start_sets_model_and_reasoning_effort() {
         let (_dir, bin, log) = fake_acp_agent();
-        let provider = AcpProvider::new(AgentKind::Grok, bin, "grok-4.6".into());
+        let provider = AcpProvider::new(AgentKind::Grok, bin);
         let workdir = tempfile::tempdir().unwrap();
 
         let res = tokio::time::timeout(
@@ -1203,7 +1196,6 @@ mod tests {
             Vec::new(),
             "my-agent".into(),
             "My Agent".into(),
-            "grok-4.6".into(),
         );
         let workdir = tempfile::tempdir().unwrap();
 
@@ -1234,7 +1226,7 @@ mod tests {
     async fn start_retries_while_agent_script_is_open_for_writing() {
         let (_dir, bin, _log) = fake_acp_agent();
         let writer = fs::OpenOptions::new().append(true).open(&bin).unwrap();
-        let provider = AcpProvider::new(AgentKind::Grok, bin, "grok-4.6".into());
+        let provider = AcpProvider::new(AgentKind::Grok, bin);
         let workdir = tempfile::tempdir().unwrap();
         let closer = std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(75));
@@ -1267,7 +1259,6 @@ mod tests {
             Vec::new(),
             "my-agent".into(),
             "My Agent".into(),
-            String::new(),
         );
         let models = provider.list_models().await.unwrap();
         assert_eq!(models.len(), 1);
@@ -1287,7 +1278,6 @@ mod tests {
             }],
             "my-agent".into(),
             "My Agent".into(),
-            String::new(),
         );
         let models = provider.list_models().await.unwrap();
         assert_eq!(models.len(), 1);
@@ -1296,9 +1286,33 @@ mod tests {
 
     #[tokio::test]
     #[cfg(unix)]
+    async fn empty_model_leaves_the_agents_own_selection() {
+        let (_dir, bin, log) = fake_acp_agent();
+        let provider = AcpProvider::new(AgentKind::Grok, bin);
+        let workdir = tempfile::tempdir().unwrap();
+        let mut options = send_options(workdir.path().to_path_buf(), None);
+        options.model.clear();
+
+        tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            provider.start(StartRequest {
+                prompt: "hi".into(),
+                options,
+            }),
+        )
+        .await
+        .expect("prompt timed out")
+        .unwrap();
+
+        let sets = logged_config_sets(&log);
+        assert!(!sets.iter().any(|(id, _)| id == "model"), "{sets:?}");
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
     async fn unknown_reasoning_effort_keeps_agent_default() {
         let (_dir, bin, log) = fake_acp_agent();
-        let provider = AcpProvider::new(AgentKind::Grok, bin, "grok-4.6".into());
+        let provider = AcpProvider::new(AgentKind::Grok, bin);
         let workdir = tempfile::tempdir().unwrap();
 
         tokio::time::timeout(
@@ -1387,7 +1401,7 @@ mod tests {
     #[cfg(unix)]
     async fn gemini_start_passes_model_flag_and_sets_advertised_mode() {
         let (_dir, bin, log, argv) = fake_gemini_agent(true);
-        let provider = AcpProvider::new(AgentKind::Gemini, bin, "auto".into());
+        let provider = AcpProvider::new(AgentKind::Gemini, bin);
         let workdir = tempfile::tempdir().unwrap();
         let mut opts = send_options(workdir.path().to_path_buf(), None);
         opts.model = "gemini-2.5-flash".into();
@@ -1417,7 +1431,7 @@ mod tests {
     #[cfg(unix)]
     async fn gemini_plan_mode_is_sent_when_advertised() {
         let (_dir, bin, log, _argv) = fake_gemini_agent(true);
-        let provider = AcpProvider::new(AgentKind::Gemini, bin, "auto".into());
+        let provider = AcpProvider::new(AgentKind::Gemini, bin);
         let workdir = tempfile::tempdir().unwrap();
         let mut opts = send_options(workdir.path().to_path_buf(), None);
         opts.interaction_mode = "plan".into();
@@ -1440,7 +1454,7 @@ mod tests {
     #[cfg(unix)]
     async fn gemini_skips_mode_the_agent_did_not_advertise() {
         let (_dir, bin, log, _argv) = fake_gemini_agent(false);
-        let provider = AcpProvider::new(AgentKind::Gemini, bin, "auto".into());
+        let provider = AcpProvider::new(AgentKind::Gemini, bin);
         let workdir = tempfile::tempdir().unwrap();
         let mut opts = send_options(workdir.path().to_path_buf(), None);
         opts.interaction_mode = "plan".into();
@@ -1513,7 +1527,7 @@ mod tests {
 
     #[cfg(unix)]
     async fn send_with_stored_session(bin: &str) -> (SendResponse, Arc<Mutex<Vec<String>>>) {
-        let provider = AcpProvider::new(AgentKind::Devin, bin.to_string(), "swe-1-7".into());
+        let provider = AcpProvider::new(AgentKind::Devin, bin.to_string());
         let workdir = tempfile::tempdir().unwrap();
         let sessions = Arc::new(Mutex::new(Vec::<String>::new()));
         let mut opts = send_options(workdir.path().to_path_buf(), None);
@@ -1606,7 +1620,7 @@ mod tests {
     #[cfg(unix)]
     async fn mcp_servers_reach_session_new() {
         let (_dir, bin, log) = fake_acp_agent_load(false, true);
-        let provider = AcpProvider::new(AgentKind::Grok, bin, "grok-4.6".into());
+        let provider = AcpProvider::new(AgentKind::Grok, bin);
         let workdir = tempfile::tempdir().unwrap();
         let mut opts = send_options(workdir.path().to_path_buf(), None);
         let mut disabled = stdio_mcp_server("off");
@@ -1636,7 +1650,7 @@ mod tests {
     #[cfg(unix)]
     async fn devin_skips_acp_mcp_servers() {
         let (_dir, bin, log) = fake_acp_agent_load(false, true);
-        let provider = AcpProvider::new(AgentKind::Devin, bin, "m".into());
+        let provider = AcpProvider::new(AgentKind::Devin, bin);
         let workdir = tempfile::tempdir().unwrap();
         let mut opts = send_options(workdir.path().to_path_buf(), None);
         opts.mcp_servers = vec![stdio_mcp_server("tools")];
@@ -1816,8 +1830,8 @@ mod tests {
     #[cfg(unix)]
     async fn agent_config_env_only_for_devin_with_rules() {
         let mut opts = send_options(std::env::temp_dir(), None);
-        let devin = AcpProvider::new(AgentKind::Devin, "devin".into(), "m".into());
-        let grok = AcpProvider::new(AgentKind::Grok, "grok".into(), "m".into());
+        let devin = AcpProvider::new(AgentKind::Devin, "devin".into());
+        let grok = AcpProvider::new(AgentKind::Grok, "grok".into());
 
         opts.permissions = None;
         let (env, cfg) = devin.agent_config_env(&opts).await.unwrap();

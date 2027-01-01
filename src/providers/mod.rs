@@ -457,11 +457,10 @@ pub struct ProviderLaunch {
     pub command_args: Vec<String>,
     pub env: Vec<(String, String)>,
     pub custom_models: Vec<ModelInfo>,
-    pub default_model: String,
 }
 
 impl ProviderLaunch {
-    pub fn from_instance(instance: &instances::ProviderInstance, default_model: String) -> Self {
+    pub fn from_instance(instance: &instances::ProviderInstance) -> Self {
         Self {
             instance_id: instance.id.clone(),
             driver: instance.driver.clone(),
@@ -470,7 +469,6 @@ impl ProviderLaunch {
             command_args: instance.command_args.clone(),
             env: instance.process_env(),
             custom_models: instance.custom_models.clone(),
-            default_model,
         }
     }
 }
@@ -480,7 +478,6 @@ impl ProviderLaunch {
 pub struct ProviderConfig {
     pub id: String,
     pub command: String,
-    pub default_model: String,
 }
 
 /// The list of providers known to the registry.
@@ -534,7 +531,7 @@ pub fn provider_name(id: &str) -> Option<&'static str> {
 ///
 /// **When adding a provider, add one match arm here.**
 pub fn build_provider(cfg: ProviderConfig) -> anyhow::Result<Box<dyn Provider>> {
-    let launch = instances::legacy_instance(cfg.id.as_str(), cfg.command, cfg.default_model)
+    let launch = instances::legacy_instance(cfg.id.as_str(), cfg.command)
         .ok_or_else(|| anyhow::anyhow!("unknown provider: {}", cfg.id))?;
     build_launch_provider(launch)
 }
@@ -544,7 +541,6 @@ pub fn build_launch_provider(launch: ProviderLaunch) -> anyhow::Result<Box<dyn P
     if launch.driver == drivers::DRIVER_CODEX {
         return Ok(Box::new(codex::CodexProvider::with_environment(
             launch.command_path,
-            launch.default_model,
             launch.command_args,
             launch.env,
             launch.custom_models,
@@ -568,14 +564,12 @@ pub fn build_launch_provider(launch: ProviderLaunch) -> anyhow::Result<Box<dyn P
         launch.custom_models,
         launch.instance_id,
         launch.display_name,
-        launch.default_model,
     )))
 }
 
 pub async fn build_instance_provider(
     db: &crate::db::Db,
     instance_id: &str,
-    default_model: String,
 ) -> anyhow::Result<Option<Box<dyn Provider>>> {
     let Some(instance) = instances::resolve(db, instance_id).await? else {
         return Ok(None);
@@ -583,7 +577,6 @@ pub async fn build_instance_provider(
     instance.validate()?;
     Ok(Some(build_launch_provider(ProviderLaunch::from_instance(
         &instance,
-        default_model,
     ))?))
 }
 

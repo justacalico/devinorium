@@ -357,7 +357,6 @@ dev_dependencies:
     return const ServerConfig(
       host: '127.0.0.1',
       port: 7878,
-      defaultModel: 'glm-5-2',
       maxBodyBytes: 16777216,
       dataDir: '/home/owner/.local/share/devinorium',
       pushContact: 'mailto:owner@example.com',

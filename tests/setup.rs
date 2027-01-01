@@ -29,7 +29,6 @@ async fn make_app() -> (axum::Router, db::Db, tempfile::TempDir, AppState) {
         bootstrap_username: String::new(),
         bootstrap_password: String::new(),
         home_dir: dir.path().join("home"),
-        default_model: "glm-5-2".into(),
         trust_proxy: false,
         max_body_bytes: 16 * 1024 * 1024,
         secure_cookie: false,
@@ -46,7 +45,6 @@ async fn make_app() -> (axum::Router, db::Db, tempfile::TempDir, AppState) {
     let provider = providers::build_provider(providers::ProviderConfig {
         id: "devin-cli".into(),
         command: "devin".into(),
-        default_model: "glm-5-2".into(),
     })
     .expect("provider");
 
@@ -291,6 +289,7 @@ async fn owner_can_save_config_and_complete_setup() {
     assert_eq!(config["host"], "127.0.0.1");
     assert_eq!(config["port"], 7878);
     assert_eq!(config["setup_completed"], false);
+    assert!(config.get("default_model").is_none());
 
     let (status, saved) = json_request(
         &app,
@@ -302,7 +301,8 @@ async fn owner_can_save_config_and_complete_setup() {
             "port": 9000,
             "secure_cookie": true,
             "trust_proxy": true,
-            "allowed_origin": "https://devinorium.example"
+            "allowed_origin": "https://devinorium.example",
+            "default_model": "glm-5-2"
         }),
     )
     .await;
@@ -313,6 +313,7 @@ async fn owner_can_save_config_and_complete_setup() {
     assert!(config_text.contains("host = \"0.0.0.0\""));
     assert!(config_text.contains("port = 9000"));
     assert!(config_text.contains("secure_cookie = true"));
+    assert!(!config_text.contains("default_model"));
 
     let (status, completed) = json_request(
         &app,

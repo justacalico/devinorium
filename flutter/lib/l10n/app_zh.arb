@@ -2202,8 +2202,6 @@
   "@setupHost": {},
   "setupPort": "端口",
   "@setupPort": {},
-  "setupDefaultModel": "默认模型",
-  "@setupDefaultModel": {},
   "setupSecureCookie": "使用安全 Cookie",
   "@setupSecureCookie": {},
   "setupTrustProxy": "信任反向代理请求头",

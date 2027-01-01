@@ -2717,9 +2717,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get setupPort => '端口';
 
   @override
-  String get setupDefaultModel => '默认模型';
-
-  @override
   String get setupSecureCookie => '使用安全 Cookie';
 
   @override

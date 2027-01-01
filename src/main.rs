@@ -92,7 +92,6 @@ async fn main() -> Result<()> {
     let provider = providers::build_provider(providers::ProviderConfig {
         id: "devin-cli".to_string(),
         command: "devin".to_string(),
-        default_model: cfg.default_model.clone(),
     })?;
 
     // Probe each registered provider's CLI in the background so the first

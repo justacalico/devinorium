@@ -21,7 +21,6 @@ http.Response _json(int status, Object body) => http.Response(
 Map<String, dynamic> _serverConfigBody() => {
   'host': '127.0.0.1',
   'port': 7878,
-  'default_model': 'glm-5-2',
   'trust_proxy': false,
   'max_body_bytes': 16777216,
   'secure_cookie': false,
@@ -108,7 +107,6 @@ void main() {
   test('setup models use the production port and parse legacy metadata', () {
     const fallback = ServerConfig();
     expect(fallback.port, 7878);
-    expect(fallback.defaultModel, 'glm-5-2');
 
     final status = SetupStatus.fromJson({
       'setup_required': true,
@@ -225,6 +223,7 @@ void main() {
     final config = completedBodies.single['config'] as Map<String, dynamic>;
     expect(config['host'], '127.0.0.1');
     expect(config['port'], 7878);
+    expect(config.containsKey('default_model'), isFalse);
     expect(state.dialog, DialogKind.none);
   });
 

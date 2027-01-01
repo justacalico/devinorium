@@ -5042,12 +5042,6 @@ abstract class AppLocalizations {
   /// **'Port'**
   String get setupPort;
 
-  /// No description provided for @setupDefaultModel.
-  ///
-  /// In en, this message translates to:
-  /// **'Default model'**
-  String get setupDefaultModel;
-
   /// No description provided for @setupSecureCookie.
   ///
   /// In en, this message translates to:

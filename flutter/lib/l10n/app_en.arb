@@ -2271,8 +2271,6 @@
   "@setupHost": {},
   "setupPort": "Port",
   "@setupPort": {},
-  "setupDefaultModel": "Default model",
-  "@setupDefaultModel": {},
   "setupSecureCookie": "Use secure cookies",
   "@setupSecureCookie": {},
   "setupTrustProxy": "Trust reverse proxy headers",

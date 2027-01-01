@@ -206,8 +206,7 @@ async fn health(
         }
         Err(e) => return crate::api::map_err_internal(e).into_response(),
     };
-    let mut launch =
-        providers::ProviderLaunch::from_instance(&instance, state.config.default_model.clone());
+    let mut launch = providers::ProviderLaunch::from_instance(&instance);
     launch.command_path = command.to_string();
     let provider = match providers::build_launch_provider(launch) {
         Ok(p) => p,

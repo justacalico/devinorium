@@ -233,7 +233,7 @@ impl ProviderStatusCache {
         }
         let mut status = probe_command_with_env(command, &instance.process_env()).await;
         if status.installed && status.status == "error" {
-            let launch = super::ProviderLaunch::from_instance(instance, String::new());
+            let launch = super::ProviderLaunch::from_instance(instance);
             if let Ok(provider) = super::build_launch_provider(launch) {
                 let healthy = tokio::time::timeout(PROBE_TIMEOUT, provider.health_check())
                     .await
