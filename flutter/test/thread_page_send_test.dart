@@ -18,6 +18,7 @@ class _SendApiService extends ApiService {
   _SendApiService() : super(client: _ThrowingClient());
 
   var getThreadCalls = 0;
+  var lastAttachmentCount = 0;
 
   @override
   Future<void> updateThreadSettings(
@@ -90,19 +91,22 @@ class _SendApiService extends ApiService {
     List<String> referencedThreadIds = const [],
     List<GitReference> gitReferences = const [],
     List<int> machineIds = const [],
-  }) => Stream.fromIterable([
-    SseEvent(
-      'user_message',
-      '{"id": 2, "role": "user", "content": "hello"}',
-      id: '1',
-    ),
-    SseEvent('part', '{"type": "text", "content": "Hi"}', id: '2'),
-    SseEvent(
-      'done',
-      '{"id": 3, "role": "assistant", "content": "Final"}',
-      id: '3',
-    ),
-  ]);
+  }) {
+    lastAttachmentCount = attachments.length;
+    return Stream.fromIterable([
+      SseEvent(
+        'user_message',
+        '{"id": 2, "role": "user", "content": "hello"}',
+        id: '1',
+      ),
+      SseEvent('part', '{"type": "text", "content": "Hi"}', id: '2'),
+      SseEvent(
+        'done',
+        '{"id": 3, "role": "assistant", "content": "Final"}',
+        id: '3',
+      ),
+    ]);
+  }
 }
 
 void main() {
@@ -147,5 +151,49 @@ void main() {
     expect(find.text('existing'), findsOneWidget);
     expect(find.text('hello'), findsOneWidget);
     expect(find.text('Final'), findsOneWidget);
+  });
+  testWidgets('send button accepts an attachment without prompt text', (
+    tester,
+  ) async {
+    final api = _SendApiService();
+    final state = AppState.test(
+      api: api,
+      activeThreadId: 't1',
+      activeThreadDetail: ThreadDetail(
+        thread: Thread(
+          id: 't1',
+          title: 'Test',
+          projectId: 1,
+          model: 'm1',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+        messages: const [],
+      ),
+      attachments: [
+        (
+          filename: 'notes.txt',
+          mime: 'text/plain',
+          bytes: Uint8List.fromList(const [104, 105]),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangeNotifierProvider<AppState>.value(
+          value: state,
+          child: const ThreadPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithIcon(IconButton, Icons.send));
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+
+    expect(api.lastAttachmentCount, 1);
+    expect(state.attachments, isEmpty);
   });
 }

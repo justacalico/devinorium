@@ -1367,6 +1367,25 @@ async fn thread_send_uses_stub_provider_and_persists_messages() {
 }
 
 #[tokio::test]
+async fn send_accepts_an_attachment_without_prompt_text() {
+    let (app, db) = make_app().await;
+    let cookie = login(&app).await;
+    let pid = create_project(&app, &cookie).await;
+    let tid = make_thread(&app, &cookie, pid, "image only").await;
+
+    let png = [137, 80, 78, 71, 13, 10, 26, 10];
+    let resp = send_with_file(&app, &cookie, &tid, "", "shot.png", "image/png", &png).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    body_str(resp.into_body()).await;
+
+    let msgs = db.list_messages(&tid).await.unwrap();
+    assert_eq!(msgs[0].content, "");
+    let atts: serde_json::Value = serde_json::from_str(&msgs[0].attachments).unwrap();
+    assert_eq!(atts[0]["filename"], "shot.png");
+    assert_eq!(atts[0]["mime"], "image/png");
+}
+
+#[tokio::test]
 async fn message_attachments_are_stored_and_served() {
     use base64::Engine;
 
