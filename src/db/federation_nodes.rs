@@ -18,6 +18,14 @@ pub struct FederationNodeRow {
     pub identity_key: String,
     pub last_seen_at: String,
     pub created_at: String,
+    #[sqlx(default)]
+    pub os: String,
+    #[sqlx(default)]
+    pub arch: String,
+    #[sqlx(default)]
+    pub incus: bool,
+    #[sqlx(default)]
+    pub incus_version: Option<String>,
 }
 
 impl super::Db {
@@ -43,7 +51,7 @@ impl super::Db {
                  token = excluded.token,
                  identity_key = excluded.identity_key,
                  last_seen_at = excluded.last_seen_at
-             RETURNING id, name, base_url, version, token, identity_key, last_seen_at, created_at",
+             RETURNING id, name, base_url, version, token, identity_key, last_seen_at, created_at, os, arch, incus, incus_version",
         )
         .bind(id)
         .bind(name)
@@ -81,7 +89,7 @@ impl super::Db {
 
     pub async fn list_federation_nodes(&self) -> anyhow::Result<Vec<FederationNodeRow>> {
         let rows = sqlx::query_as::<_, FederationNodeRow>(
-            "SELECT id, name, base_url, version, token, identity_key, last_seen_at, created_at
+            "SELECT id, name, base_url, version, token, identity_key, last_seen_at, created_at, os, arch, incus, incus_version
              FROM federation_nodes ORDER BY name COLLATE NOCASE, id",
         )
         .fetch_all(self.pool())
@@ -91,7 +99,7 @@ impl super::Db {
 
     pub async fn get_federation_node(&self, id: &str) -> anyhow::Result<Option<FederationNodeRow>> {
         let row = sqlx::query_as::<_, FederationNodeRow>(
-            "SELECT id, name, base_url, version, token, identity_key, last_seen_at, created_at
+            "SELECT id, name, base_url, version, token, identity_key, last_seen_at, created_at, os, arch, incus, incus_version
              FROM federation_nodes WHERE id = ?",
         )
         .bind(id)
@@ -101,6 +109,27 @@ impl super::Db {
     }
 
     /// Replace the hub-side address after a cryptographic identity check.
+    pub async fn set_federation_node_platform(
+        &self,
+        id: &str,
+        os: &str,
+        arch: &str,
+        incus: bool,
+        incus_version: Option<&str>,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE federation_nodes SET os = ?, arch = ?, incus = ?, incus_version = ? WHERE id = ?",
+        )
+        .bind(os)
+        .bind(arch)
+        .bind(incus)
+        .bind(incus_version)
+        .bind(id)
+        .execute(self.pool())
+        .await?;
+        Ok(())
+    }
+
     pub async fn update_federation_node_base_url(
         &self,
         id: &str,

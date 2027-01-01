@@ -199,6 +199,8 @@ class _FavoriteModelsApiService extends ApiService {
     Map<String, String>? providerCommands,
     String? defaultThreadEnvMode,
     List<String>? favoriteModels,
+    bool? isolatedWorkspacesEnabled,
+    String? defaultThreadIsolation,
   }) {
     favoriteModelWrites.add(List.of(favoriteModels ?? const []));
     final gate = Completer<void>();

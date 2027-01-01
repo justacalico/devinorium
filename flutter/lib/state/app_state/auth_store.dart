@@ -27,6 +27,17 @@ mixin AuthStore on AppStateBase {
   List<User> get users => _users;
   @override
   bool get isOwner => _user?.isOwner ?? false;
+
+  @override
+  bool get isolatedWorkspacesEnabled =>
+      _user?.isolatedWorkspacesEnabled ?? false;
+
+  @override
+  String get defaultThreadIsolation {
+    final mode = _user?.defaultThreadIsolation;
+    if (mode == 'host' || mode == 'isolated') return mode!;
+    return 'isolated';
+  }
   @override
   String get totpSecret => _totpSecret;
 
@@ -852,6 +863,50 @@ mixin AuthStore on AppStateBase {
     final gen = _serverSeq;
     try {
       final updated = await api.updateMe(defaultThreadEnvMode: mode);
+      if (gen != _serverSeq) return;
+      _user = updated;
+      _globalError = '';
+    } catch (e) {
+      if (gen != _serverSeq) return;
+      _globalError = '$e';
+    }
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setIsolatedWorkspacesEnabled(bool enabled) async {
+    final user = _user;
+    if (user == null ||
+        !user.supportsIsolatedWorkspaces ||
+        user.isolatedWorkspacesEnabled == enabled) {
+      return;
+    }
+    final gen = _serverSeq;
+    try {
+      final updated = await api.updateMe(isolatedWorkspacesEnabled: enabled);
+      if (gen != _serverSeq) return;
+      _user = updated;
+      _globalError = '';
+    } catch (e) {
+      if (gen != _serverSeq) return;
+      _globalError = '$e';
+    }
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setDefaultThreadIsolation(String isolation) async {
+    if (isolation != 'host' && isolation != 'isolated') return;
+    final user = _user;
+    if (user == null ||
+        !user.supportsIsolatedWorkspaces ||
+        !user.isolatedWorkspacesEnabled ||
+        user.defaultThreadIsolation == isolation) {
+      return;
+    }
+    final gen = _serverSeq;
+    try {
+      final updated = await api.updateMe(defaultThreadIsolation: isolation);
       if (gen != _serverSeq) return;
       _user = updated;
       _globalError = '';

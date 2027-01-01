@@ -231,6 +231,8 @@ pub struct UserRow {
     /// `{"devin-cli": "devin", "opencode": "opencode"}`.
     pub provider_commands: String,
     pub favorite_models: String,
+    pub isolated_workspaces_enabled: bool,
+    pub default_thread_isolation: String,
 }
 
 impl UserRow {
@@ -320,6 +322,8 @@ pub struct ThreadRow {
     /// Newest user-visible activity relevant to idle cleanup.
     pub last_activity_at: String,
     pub env_mode: String,
+    pub isolation: String,
+    pub workspace_state: String,
     pub pinned: bool,
     pub title_user_set: bool,
     pub linked_mr: Option<String>,

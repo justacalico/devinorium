@@ -1,0 +1,28 @@
+version: 1
+base: ubuntu:24.04
+fingerprint: ""
+packages:
+  - git
+  - curl
+  - ca-certificates
+  - openssh-client
+  - build-essential
+  - pkg-config
+  - python3
+  - python3-pip
+  - python3-venv
+  - nodejs
+  - npm
+  - bash
+  - sudo
+  - chromium-browser
+  - cage
+  - sway
+  - wayvnc
+  - xvfb
+  - x11vnc
+  - dbus-x11
+tmp_on_disk: true
+inotify_max_user_watches: 524288
+agent_uid: 1000
+dns: 1.1.1.1

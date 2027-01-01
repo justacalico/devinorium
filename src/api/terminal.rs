@@ -67,6 +67,38 @@ fn remote_node_for(
         .map(|(_, v)| v.clone())
 }
 
+async fn ensure_terminal_workspace(
+    state: &AppState,
+    thread: &crate::db::ThreadRow,
+    host_path: &std::path::Path,
+    remote: bool,
+) -> anyhow::Result<()> {
+    let instance = crate::providers::instances::resolve(&state.db, &thread.provider_id)
+        .await?
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "provider instance `{}` no longer exists",
+                thread.provider_id
+            )
+        })?;
+    let base = state.agent_base_url();
+    crate::isolated_workspace::lifecycle::ensure_thread(
+        state,
+        thread,
+        host_path,
+        &thread.provider_id,
+        &crate::api::isolated::provider_bin(&instance.command_path),
+        crate::api::isolated::orch_listen(&base),
+        if remote {
+            "/api/node/orchestration/call"
+        } else {
+            "/api/internal/orchestration/call"
+        },
+    )
+    .await?;
+    Ok(())
+}
+
 fn drop_remote_node(state: &AppState, node_id: &str, session_id: &str) {
     state
         .remote_terminals
@@ -84,27 +116,10 @@ async fn create(
         return forbidden();
     }
 
-    let (thread_id, cwd, remote) = match req.thread_id.as_deref().filter(|t| !t.is_empty()) {
+    let requested = req.thread_id.as_deref().filter(|id| !id.is_empty());
+    let loaded = match requested {
         Some(thread_id) => match state.db.get_thread(thread_id, user.id).await {
-            Ok(Some(t)) => {
-                // Open the shell where the thread's files are: its managed
-                // worktree when it runs in one, else the project checkout.
-                // A node-bound thread keeps the PTY on the satellite.
-                let target = match super::threads::plan::thread_target(&state, &t).await {
-                    Ok(target) => target,
-                    Err(e) => return crate::api::map_err_internal(e).into_response(),
-                };
-                let remote = match &target.node {
-                    Some(node) => match crate::node_client::NodeClient::for_node(&state, node) {
-                        Some(client) => {
-                            Some((client.with_proxy_user(&user.username), node.clone()))
-                        }
-                        None => return crate::node_client::node_bad_gateway("node unreachable"),
-                    },
-                    None => None,
-                };
-                (t.id, target.dir, remote)
-            }
+            Ok(Some(thread)) => Some(thread),
             Ok(None) => {
                 return (
                     StatusCode::BAD_REQUEST,
@@ -114,14 +129,56 @@ async fn create(
             }
             Err(e) => return crate::api::map_err_internal(e).into_response(),
         },
-        None => (String::new(), state.config.home_dir.clone(), None),
+        None => None,
+    };
+
+    let (thread_id, cwd, remote, isolated) = if let Some(thread) = &loaded {
+        // Open the shell where the thread's files are: its managed
+        // worktree when it runs in one, else the project checkout.
+        // A node-bound thread keeps the PTY on the satellite.
+        let target = match super::threads::plan::thread_target(&state, thread).await {
+            Ok(target) => target,
+            Err(e) => return crate::api::map_err_internal(e).into_response(),
+        };
+        let remote = match &target.node {
+            Some(node) => match crate::node_client::NodeClient::for_node(&state, node) {
+                Some(client) => Some((client.with_proxy_user(&user.username), node.clone())),
+                None => return crate::node_client::node_bad_gateway("node unreachable"),
+            },
+            None => None,
+        };
+        let isolated = thread.isolation == crate::isolated_workspace::ISOLATED;
+        if isolated {
+            if let Err(err) =
+                ensure_terminal_workspace(&state, thread, &target.dir, target.node.is_some()).await
+            {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(crate::api::ApiError::new(err.to_string())),
+                )
+                    .into_response();
+            }
+        }
+        let cwd = if isolated {
+            std::path::PathBuf::from("/work")
+        } else {
+            target.dir
+        };
+        (thread.id.clone(), cwd, remote, isolated)
+    } else {
+        (String::new(), state.config.home_dir.clone(), None, false)
     };
 
     if let Some((client, node)) = remote {
         // The PTY lives on the node; the hub remembers which node owns the
         // session so the WS route below can tunnel into it. The key is
         // node-scoped so ids from different satellites cannot collide.
-        return match client.create_terminal(&cwd, &thread_id).await {
+        let isolation = if isolated {
+            crate::isolated_workspace::ISOLATED
+        } else {
+            crate::isolated_workspace::HOST
+        };
+        return match client.create_terminal(&cwd, &thread_id, isolation).await {
             Ok(id) => {
                 state
                     .remote_terminals
@@ -134,11 +191,26 @@ async fn create(
         };
     }
 
-    match state
-        .terminal_manager
-        .spawn(user.id, thread_id.clone(), None, Some(cwd))
-        .await
-    {
+    let spawned = if isolated {
+        let (program, args) = crate::isolated_workspace::shell_command(&thread_id).await;
+        state
+            .terminal_manager
+            .spawn_argv(
+                user.id,
+                thread_id.clone(),
+                &program,
+                &args,
+                None,
+                &["DISPLAY", "WAYLAND_DISPLAY"],
+            )
+            .await
+    } else {
+        state
+            .terminal_manager
+            .spawn(user.id, thread_id.clone(), None, Some(cwd))
+            .await
+    };
+    match spawned {
         Ok(session) => {
             let _ = state
                 .db

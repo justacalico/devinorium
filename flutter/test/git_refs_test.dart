@@ -55,6 +55,7 @@ class _GitRefsApi extends ApiService {
     String? reasoningEffort,
     String? permissions,
     String? envMode,
+    String? isolation,
   }) => Future.value();
 
   @override

@@ -57,6 +57,7 @@ class _ProviderApi extends ApiService {
     String? branch,
     String? worktreePath,
     String? envMode,
+    String? isolation,
   }) {
     lastCreateProvider = provider;
     lastCreateModel = model;
@@ -129,6 +130,7 @@ class _ProviderApi extends ApiService {
     String? reasoningEffort,
     String? permissions,
     String? envMode,
+    String? isolation,
   }) {
     lastSettingsProvider = provider;
     lastSettingsReasoning = reasoningEffort;

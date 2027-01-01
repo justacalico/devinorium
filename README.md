@@ -104,6 +104,8 @@ The browser panel opens on the right side of a thread and uses the native webvie
 
 Voice input uses a speech model on the server. Download or select a model under **Settings → Speech**.
 
+Isolated workspaces are off until you turn them on under **Settings → Personalization**. New threads can then run in a private Linux container. See [docs/isolated-workspaces.md](docs/isolated-workspaces.md).
+
 ## Plugins and MCP
 
 Plugins add skills, slash commands, MCP servers, and lifecycle hooks. Install them under **Settings → Plugins** from a git URL or local directory. Project repositories can also ship prompt-only plugins in `.devinorium/plugins`.
@@ -135,6 +137,7 @@ For a throwaway development instance without login, run the backend with `--dev 
 ## Documentation
 
 - [Deployment](docs/deployment.md)
+- [Isolated workspaces](docs/isolated-workspaces.md)
 - [Running agents on other machines](docs/federation.md)
 - [Plugins](docs/plugins.md)
 - [Adding an agent provider](docs/providers.md)

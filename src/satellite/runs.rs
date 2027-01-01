@@ -94,8 +94,11 @@ async fn run(
                 events: tx.clone(),
                 hub_token_hash,
                 orchestration_token_hash,
-                computer_use_enabled: req.options.computer_use_enabled && req.options.owner_plugins,
-                computer_use_allowed: req.options.owner_plugins,
+                computer_use_enabled: req.options.computer_use_enabled
+                    && req.options.owner_plugins
+                    && req.options.isolation != crate::isolated_workspace::ISOLATED,
+                computer_use_allowed: req.options.owner_plugins
+                    && req.options.isolation != crate::isolated_workspace::ISOLATED,
             },
         );
     }
@@ -285,7 +288,37 @@ fn send_options(
         cancel_signal: Some(cancel),
         max_output_tokens: wire.max_output_tokens,
         mcp_servers: wire.mcp_servers,
+
+        isolated: None,
     })
+}
+
+async fn ensure_isolated(
+    state: &SatelliteState,
+    provider: &crate::node::WireProvider,
+    thread_id: &str,
+    host_path: &std::path::Path,
+) -> Result<crate::isolated_workspace::IsolatedLaunch, String> {
+    let mut provider_bin = std::path::PathBuf::from(&provider.command);
+    if !provider_bin.is_file() {
+        if let Ok(found) = which::which(&provider_bin) {
+            provider_bin = found;
+        }
+    }
+    let req = crate::isolated_workspace::incus::EnsureRequest {
+        thread_id: thread_id.to_string(),
+        host_path: host_path.to_path_buf(),
+        provider_id: provider.id.clone(),
+        provider_bin,
+        orch_connect_port: state.local_tcp_addr().port(),
+        orchestration_path: "/api/node/orchestration/call".into(),
+    };
+    let ensured =
+        crate::isolated_workspace::incus::ensure(&crate::isolated_workspace::local_client(), &req)
+            .await
+            .map_err(|err| err.message)?;
+    crate::isolated_workspace::register_thread_cwd(thread_id, host_path);
+    Ok(ensured.launch)
 }
 
 fn decode_attachment(a: &WireAttachment) -> anyhow::Result<Vec<u8>> {
@@ -312,6 +345,10 @@ async fn drive(
     // Hooks and plugin MCP merge are owner-trust features; the hub sends
     // the flag so the satellite applies the same gate it cannot see.
     let owner_plugins = wire.owner_plugins;
+    let isolated = wire.isolation == crate::isolated_workspace::ISOLATED;
+    if isolated {
+        crate::isolated_workspace::filter_mcp(&mut wire.mcp_servers);
+    }
     let mut prompt = req.prompt;
     // Non-Devin providers expand every skill inline; Devin resolves its
     // own skills natively, so only plugin-provided commands expand for it.
@@ -323,7 +360,7 @@ async fn drive(
 
     // The satellite's plugins live on its filesystem, so its hooks fire
     // here - mirroring what the hub does for local owner runs.
-    if owner_plugins {
+    if owner_plugins && !isolated {
         let outcome = crate::plugins::run_hooks(
             &state.home_dir,
             crate::plugins::EVENT_PROMPT_SUBMIT,
@@ -354,10 +391,41 @@ async fn drive(
         }
         crate::plugins::merge_plugin_mcp(&state.home_dir, &mut wire.mcp_servers).await;
     }
+    let launch = if isolated {
+        if wire.thread_id.is_empty() {
+            let _ = tx.send(NodeEvent::Error {
+                message: "isolated workspace is missing its thread".into(),
+            });
+            return;
+        }
+        match ensure_isolated(&state, &req.provider, &wire.thread_id, &working_dir).await {
+            Ok(launch) => {
+                if let Some(url) = launch
+                    .env
+                    .iter()
+                    .find(|(key, _)| key == "DEVINORIUM_ORCHESTRATION_URL")
+                    .map(|(_, url)| url.clone())
+                {
+                    crate::isolated_workspace::retarget_builtin(&mut wire.mcp_servers, &url);
+                }
+                Some(launch)
+            }
+            Err(message) => {
+                let _ = tx.send(NodeEvent::Error { message });
+                return;
+            }
+        }
+    } else {
+        None
+    };
+    if isolated && req.session_id.is_none() {
+        prompt.push_str("\n\n");
+        prompt.push_str(crate::isolated_workspace::SESSION_HINT);
+    }
     let session_id = req.session_id.clone();
     let result_prompt_dir = working_dir.clone();
     let result_run_id = req.run_id.clone();
-    let options = match send_options(
+    let mut options = match send_options(
         &state,
         &tx,
         &req.run_id,
@@ -374,6 +442,7 @@ async fn drive(
             return;
         }
     };
+    options.isolated = launch;
 
     let result = match &session_id {
         Some(session_id) => provider
@@ -412,7 +481,7 @@ async fn drive(
         }
     };
 
-    if owner_plugins {
+    if owner_plugins && !isolated {
         let stop_session = result
             .as_ref()
             .ok()

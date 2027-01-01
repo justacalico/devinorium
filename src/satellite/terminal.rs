@@ -30,6 +30,28 @@ async fn create(
     State(state): State<Arc<SatelliteState>>,
     Json(req): Json<CreateNodeTerminal>,
 ) -> Response {
+    if req.isolation == crate::isolated_workspace::ISOLATED {
+        let (program, args) = crate::isolated_workspace::shell_command(&req.thread_id).await;
+        return match state
+            .terminal_manager
+            .spawn_argv(
+                0,
+                req.thread_id,
+                &program,
+                &args,
+                None,
+                &["DISPLAY", "WAYLAND_DISPLAY"],
+            )
+            .await
+        {
+            Ok(session) => (
+                StatusCode::CREATED,
+                Json(serde_json::json!({"id": session.id})),
+            )
+                .into_response(),
+            Err(e) => internal(e).into_response(),
+        };
+    }
     match state
         .terminal_manager
         .spawn(0, req.thread_id, None, Some(req.cwd))

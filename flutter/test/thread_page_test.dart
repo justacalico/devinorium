@@ -117,6 +117,7 @@ class _FakeApiService extends ApiService {
     String? reasoningEffort,
     String? permissions,
     String? envMode,
+    String? isolation,
   }) => Future.value();
 
   @override
@@ -177,6 +178,8 @@ class _CatalogApi extends _FakeApiService {
     Map<String, String>? providerCommands,
     String? defaultThreadEnvMode,
     List<String>? favoriteModels,
+    bool? isolatedWorkspacesEnabled,
+    String? defaultThreadIsolation,
   }) {
     if (favoriteModels != null) favoriteModelSaves.add(List.of(favoriteModels));
     return Future.value(

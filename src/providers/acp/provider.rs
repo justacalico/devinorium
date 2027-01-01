@@ -240,7 +240,10 @@ impl AcpProvider {
         // notifications during this prompt turn.
         let turn_cost = Arc::new(Mutex::new(None::<(f64, String)>));
 
-        let cwd = options.working_dir.clone();
+        let isolated_launch = options.isolated.as_ref().filter(|launch| !launch.pending);
+        let cwd = isolated_launch
+            .map(|launch| launch.container_cwd.clone())
+            .unwrap_or_else(|| options.working_dir.clone());
         let maybe_session = maybe_session.map(|s| s.to_string());
         let permission_callback = options.permission_callback.clone();
         let ask_callback = options.ask_callback.clone();
@@ -253,7 +256,22 @@ impl AcpProvider {
                 .into_iter()
                 .map(|(name, value)| format!("{name}={value}")),
         );
-        let agent = self.acp_agent(&env_args, self.kind.extra_spawn_args(&options.model));
+        let agent = if let Some(launch) = isolated_launch {
+            if let Some(root) = &config_root {
+                let _ = crate::isolated_workspace::publish_config(
+                    &launch.thread_id,
+                    root._temp.path(),
+                    "/home/agent/.config",
+                )
+                .await;
+            }
+            let mut provider_args = self.launch_args.clone();
+            provider_args.extend(self.kind.extra_spawn_args(&options.model));
+            let (program, args) = launch.argv(&provider_args);
+            AcpAgent::new(AcpAgentConfig::new(program).args(args))
+        } else {
+            self.acp_agent(&env_args, self.kind.extra_spawn_args(&options.model))
+        };
 
         let result = Client
             .builder()
@@ -455,7 +473,11 @@ impl AcpProvider {
 
                 let mut prompt_blocks = vec![ContentBlock::Text(TextContent::new(prompt))];
                 let (attachment_blocks, _staged) = self
-                    .attachment_blocks(&options.attachments, &options.working_dir)
+                    .attachment_blocks(
+                        &options.attachments,
+                        &options.working_dir,
+                        isolated_launch.is_some(),
+                    )
                     .await?;
                 prompt_blocks.extend(attachment_blocks);
 
@@ -487,6 +509,9 @@ impl AcpProvider {
                         .unwrap_or(false)
                     {
                         return Err(e.clone());
+                    }
+                    if let Some(launch) = isolated_launch {
+                        crate::isolated_workspace::kill_agent(&launch.thread_id).await;
                     }
                     tracing::debug!(error = %e, "prompt cancelled by user");
                 }
@@ -529,16 +554,18 @@ impl AcpProvider {
         // The mirror holds devin's rewritten config files; anything else
         // the child created under it (MCP OAuth state, caches) syncs back
         // to the real dir before the temp root is dropped.
-        if let Some(root) = &config_root {
-            let fake = root._temp.path().join("devin");
-            if let Err(e) = crate::providers::sync_back_mirrored_dir(
-                &fake,
-                &root.real_devin,
-                &["config.json", "mcp_config.json"],
-            )
-            .await
-            {
-                tracing::warn!(error = %e, "could not sync the devin config mirror back");
+        if isolated_launch.is_none() {
+            if let Some(root) = &config_root {
+                let fake = root._temp.path().join("devin");
+                if let Err(e) = crate::providers::sync_back_mirrored_dir(
+                    &fake,
+                    &root.real_devin,
+                    &["config.json", "mcp_config.json"],
+                )
+                .await
+                {
+                    tracing::warn!(error = %e, "could not sync the devin config mirror back");
+                }
             }
         }
 
@@ -573,6 +600,7 @@ impl AcpProvider {
         &self,
         attachments: &[Attachment],
         working_dir: &Path,
+        isolated: bool,
     ) -> anyhow::Result<(Vec<ContentBlock>, StagedAttachments)> {
         if attachments.is_empty() {
             return Ok((Vec::new(), StagedAttachments::none()));
@@ -593,12 +621,19 @@ impl AcpProvider {
                 let name = format!("{}_{}", i, sanitize(&att.filename));
                 let path = att_dir.join(&name);
                 tokio::fs::write(&path, &att.data).await?;
+                let shown = if isolated {
+                    crate::isolated_workspace::display_path(working_dir, &path).ok_or_else(
+                        || anyhow::anyhow!("could not stage the attachment inside the workspace"),
+                    )?
+                } else {
+                    path
+                };
                 blocks.push(ContentBlock::Text(TextContent::new(format!(
                     "\n\n[Attachment {}: {} ({} bytes)]\n@{}\n",
                     i,
                     att.filename,
                     att.data.len(),
-                    path.display()
+                    shown.display()
                 ))));
             }
         }
@@ -1114,6 +1149,7 @@ mod tests {
             cancel_signal: None,
             max_output_tokens: None,
             mcp_servers: Vec::new(),
+            isolated: None,
         }
     }
 
@@ -1875,7 +1911,7 @@ mod tests {
         }];
 
         let (blocks, _staged) = provider()
-            .attachment_blocks(&attachments, root.path())
+            .attachment_blocks(&attachments, root.path(), false)
             .await
             .unwrap();
 
@@ -1900,7 +1936,7 @@ mod tests {
         }];
 
         let (blocks, _staged) = provider()
-            .attachment_blocks(&attachments, root.path())
+            .attachment_blocks(&attachments, root.path(), false)
             .await
             .unwrap();
 
@@ -1932,7 +1968,7 @@ mod tests {
             data: b"x".to_vec(),
         }];
         let (_, staged) = provider()
-            .attachment_blocks(&attachments, root.path())
+            .attachment_blocks(&attachments, root.path(), false)
             .await
             .unwrap();
         let parent = root.path().join(".devinorium-attachments");
@@ -1945,7 +1981,7 @@ mod tests {
     #[tokio::test]
     async fn empty_attachments_returns_empty_blocks() {
         let (blocks, _) = provider()
-            .attachment_blocks(&[], std::env::temp_dir().as_path())
+            .attachment_blocks(&[], std::env::temp_dir().as_path(), false)
             .await
             .unwrap();
         assert!(blocks.is_empty());
@@ -1962,7 +1998,7 @@ mod tests {
         }];
 
         let (blocks, _staged) = provider()
-            .attachment_blocks(&attachments, root.path())
+            .attachment_blocks(&attachments, root.path(), false)
             .await
             .unwrap();
 
@@ -1991,7 +2027,7 @@ mod tests {
         ];
 
         let (blocks, _staged) = provider()
-            .attachment_blocks(&attachments, root.path())
+            .attachment_blocks(&attachments, root.path(), false)
             .await
             .unwrap();
 

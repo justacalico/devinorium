@@ -1,0 +1,84 @@
+#!/bin/sh
+set -eu
+
+status_file=/run/devinorium-display.json
+mkdir -p /run
+chmod 755 /run
+
+write_status() {
+  kind=$1
+  wayland=$2
+  display=$3
+  printf '{"kind":"%s","wayland":"%s","display":"%s","vnc":"127.0.0.1:5900"}\n' \
+    "$kind" "$wayland" "$display" > "$status_file"
+}
+
+running() {
+  if [ -f "$status_file" ] && pgrep -f 'wayvnc|x11vnc' >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
+start_wayland() {
+  if ! command -v cage >/dev/null 2>&1 || ! command -v wayvnc >/dev/null 2>&1; then
+    return 1
+  fi
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+  mkdir -p "$XDG_RUNTIME_DIR"
+  chmod 700 "$XDG_RUNTIME_DIR"
+  if ! pgrep -x cage >/dev/null 2>&1; then
+    cage -- bash -c 'sleep infinity' >/var/log/devinorium-cage.log 2>&1 &
+    sleep 0.4
+  fi
+  if ! pgrep -x wayvnc >/dev/null 2>&1; then
+    wayvnc --render-cursor 127.0.0.1 5900 >/var/log/devinorium-wayvnc.log 2>&1 &
+  fi
+  write_status wayland wayland-1 ""
+}
+
+start_x11() {
+  if ! command -v Xvfb >/dev/null 2>&1 || ! command -v x11vnc >/dev/null 2>&1; then
+    return 1
+  fi
+  if ! pgrep -f 'Xvfb :1' >/dev/null 2>&1; then
+    Xvfb :1 -screen 0 1280x800x24 >/var/log/devinorium-xvfb.log 2>&1 &
+    sleep 0.3
+  fi
+  if ! pgrep -x x11vnc >/dev/null 2>&1; then
+    x11vnc -display :1 -localhost -rfbport 5900 -nopw -shared -forever \
+      >/var/log/devinorium-x11vnc.log 2>&1 &
+  fi
+  write_status x11 "" :1
+}
+
+cmd=${1:-ensure}
+case "$cmd" in
+  status)
+    if [ -f "$status_file" ]; then
+      cat "$status_file"
+      exit 0
+    fi
+    echo '{"kind":"","wayland":"","display":"","vnc":""}'
+    exit 1
+    ;;
+  ensure)
+    mode=${2:-}
+    if running; then
+      cat "$status_file"
+      exit 0
+    fi
+    if [ "$mode" = "--x11" ]; then
+      start_x11
+    elif [ "$mode" = "--wayland" ]; then
+      start_wayland || start_x11
+    else
+      start_wayland || start_x11
+    fi
+    cat "$status_file"
+    ;;
+  *)
+    echo "usage: devinorium-display ensure [--wayland|--x11] | status" >&2
+    exit 2
+    ;;
+esac

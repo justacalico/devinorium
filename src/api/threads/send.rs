@@ -159,6 +159,17 @@ async fn prepare_send(
     resolve_context_refs(state, user, thread, &mut input).await;
     resolve_thread_refs(state, user.id, thread, &mut input).await;
     resolve_git_refs(state, user, thread, &mut input).await;
+    if thread.isolation == crate::isolated_workspace::ISOLATED && !input.machine_ids.is_empty() {
+        return Err(Box::new(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(ApiError::new(
+                    "machine references are not supported in an isolated workspace",
+                )),
+            )
+                .into_response(),
+        ));
+    }
     resolve_machine_refs(state, user, &mut input).await?;
     if input.prompt.trim().is_empty()
         && input.attachments.is_empty()
@@ -595,7 +606,9 @@ pub(crate) async fn call_provider(
                     user.is_owner,
                 )
                 .with_computer_use(
-                    user.is_owner && state.db.get_computer_use_enabled().await.unwrap_or(false),
+                    user.is_owner
+                        && thread.isolation != crate::isolated_workspace::ISOLATED
+                        && state.db.get_computer_use_enabled().await.unwrap_or(false),
                 );
                 Arc::new(remote.with_orchestration_invoker(
                     crate::orchestration::service::remote_invoker(state),
@@ -669,9 +682,43 @@ pub(crate) async fn call_provider(
     // User-scope plugin `.mcp.json` servers merge under the same owner
     // gate: a stdio entry is code execution as the server user. Plugins on
     // a satellite merge theirs node-side, gated by the wire flag.
-    if user.is_owner {
+    if user.is_owner && thread.isolation != crate::isolated_workspace::ISOLATED {
         crate::plugins::merge_plugin_mcp(&state.config.home_dir, &mut mcp_servers).await;
     }
+    let isolated = if thread.isolation == crate::isolated_workspace::ISOLATED {
+        if !input.machine_refs.is_empty() {
+            anyhow::bail!("machine references are not supported in an isolated workspace");
+        }
+        crate::isolated_workspace::filter_mcp(&mut mcp_servers);
+        let base = state.agent_base_url();
+        let launch = crate::isolated_workspace::lifecycle::ensure_thread(
+            state,
+            thread,
+            &working_dir,
+            &thread.provider_id,
+            &crate::api::isolated::provider_bin(&instance.command_path),
+            crate::api::isolated::orch_listen(&base),
+            if node.is_some() {
+                "/api/node/orchestration/call"
+            } else {
+                "/api/internal/orchestration/call"
+            },
+        )
+        .await?;
+        if !launch.pending {
+            if let Some(url) = launch
+                .env
+                .iter()
+                .find(|(key, _)| key == "DEVINORIUM_ORCHESTRATION_URL")
+                .map(|(_, url)| url.clone())
+            {
+                crate::isolated_workspace::retarget_builtin(&mut mcp_servers, &url);
+            }
+        }
+        Some(launch)
+    } else {
+        None
+    };
 
     let options = SendOptions {
         model: thread.model.clone(),
@@ -695,6 +742,7 @@ pub(crate) async fn call_provider(
             .and_then(|v| u64::try_from(v).ok())
             .filter(|v| *v > 0),
         mcp_servers,
+        isolated,
     };
 
     // A leading `/skill args` reaches the Devin CLI verbatim - its ACP
@@ -729,7 +777,7 @@ pub(crate) async fn call_provider(
     // satellite's hooks instead (its plugins live on its filesystem).
     // Like plugin MCP servers, hooks are shell commands as the server
     // user, so they only fire for owner-initiated runs.
-    if node.is_none() && user.is_owner {
+    if node.is_none() && user.is_owner && thread.isolation != crate::isolated_workspace::ISOLATED {
         let outcome = crate::plugins::run_hooks(
             &state.config.home_dir,
             crate::plugins::EVENT_PROMPT_SUBMIT,
@@ -769,6 +817,14 @@ pub(crate) async fn call_provider(
         input.machine_token.as_deref(),
         &state.agent_base_url(),
     );
+    let mut prompt = prompt;
+    if thread.isolation == crate::isolated_workspace::ISOLATED
+        && thread.devin_session_id.is_none()
+        && node.is_none()
+    {
+        prompt.push_str("\n\n");
+        prompt.push_str(crate::isolated_workspace::SESSION_HINT);
+    }
     // `options` moves into the request; the Stop hook below still needs
     // the working dir afterwards.
     let hook_dir = options.working_dir.clone();
@@ -797,7 +853,7 @@ pub(crate) async fn call_provider(
                 usage: r.usage,
             })
     };
-    if node.is_none() && user.is_owner {
+    if node.is_none() && user.is_owner && thread.isolation != crate::isolated_workspace::ISOLATED {
         // A Stop hook cannot block the turn that already finished; its
         // outcome is a side channel only (notifications, bookkeeping).
         let stop_session = result

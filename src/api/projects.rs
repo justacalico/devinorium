@@ -677,6 +677,12 @@ async fn delete_one(
             .thread_runner
             .wait_finished(&thread.id, std::time::Duration::from_secs(15))
             .await;
+        crate::isolated_workspace::lifecycle::destroy_thread_workspace(
+            &state,
+            thread,
+            crate::isolated_workspace::DestroyReason::ProjectDelete,
+        )
+        .await;
         crate::api::threads::worktree::cleanup_thread_worktree(
             &state,
             thread,

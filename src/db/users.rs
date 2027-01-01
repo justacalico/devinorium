@@ -71,6 +71,29 @@ impl super::Db {
         Ok(())
     }
 
+    pub async fn set_isolated_workspaces(
+        &self,
+        user_id: i64,
+        enabled: Option<bool>,
+        default_isolation: Option<&str>,
+    ) -> anyhow::Result<()> {
+        if let Some(enabled) = enabled {
+            sqlx::query("UPDATE users SET isolated_workspaces_enabled = ? WHERE id = ?")
+                .bind(enabled)
+                .bind(user_id)
+                .execute(self.pool())
+                .await?;
+        }
+        if let Some(default_isolation) = default_isolation {
+            sqlx::query("UPDATE users SET default_thread_isolation = ? WHERE id = ?")
+                .bind(default_isolation)
+                .bind(user_id)
+                .execute(self.pool())
+                .await?;
+        }
+        Ok(())
+    }
+
     /// The user's MCP server list, parsed from the JSON column. A corrupt
     /// stored value reads as empty rather than failing the call.
     pub async fn get_mcp_servers(

@@ -136,6 +136,16 @@ impl RemoteProvider {
             expand_skills,
             owner_plugins: self.owner_plugins,
             computer_use_enabled: self.computer_use_enabled,
+            isolation: if options.isolated.is_some() {
+                "isolated".into()
+            } else {
+                "host".into()
+            },
+            thread_id: options
+                .isolated
+                .as_ref()
+                .map(|launch| launch.thread_id.clone())
+                .unwrap_or_default(),
         }
     }
 
@@ -454,6 +464,7 @@ mod tests {
             cancel_signal: None,
             max_output_tokens: None,
             mcp_servers: Vec::new(),
+            isolated: None,
         }
     }
 

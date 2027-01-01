@@ -506,12 +506,14 @@ impl NodeClient {
         &self,
         cwd: &Path,
         thread_id: &str,
+        isolation: &str,
     ) -> Result<String, NodeCallError> {
         let resp =
             self.authed(self.client.post(self.url("terminal/sessions")).json(
                 &CreateNodeTerminal {
                     cwd: cwd.to_path_buf(),
                     thread_id: thread_id.to_string(),
+                    isolation: isolation.to_string(),
                 },
             ))
             .send()
@@ -522,6 +524,119 @@ impl NodeClient {
         }
         let v: serde_json::Value = json_capped(resp).await?;
         Ok(v["id"].as_str().unwrap_or_default().to_string())
+    }
+
+    pub async fn ensure_workspace(
+        &self,
+        req: &crate::node::EnsureWorkspaceRequest,
+    ) -> Result<(), NodeCallError> {
+        let resp = self
+            .authed(self.client.post(self.url("workspace/ensure")).json(req))
+            .send()
+            .await
+            .map_err(NodeCallError::transport)?;
+        if !resp.status().is_success() {
+            return Err(NodeCallError::from_response(resp).await);
+        }
+        Ok(())
+    }
+
+    pub async fn destroy_workspace(&self, thread_id: &str) -> Result<(), NodeCallError> {
+        self.workspace_post("workspace/destroy", thread_id).await
+    }
+
+    pub async fn workspace_stop(&self, thread_id: &str) -> Result<(), NodeCallError> {
+        self.workspace_post("workspace/stop", thread_id).await
+    }
+
+    pub async fn workspace_limits(
+        &self,
+        thread_id: &str,
+        cpu: u64,
+        memory: u64,
+    ) -> Result<(), NodeCallError> {
+        let resp = self
+            .authed(self.client.post(self.url("workspace/limits")).json(
+                &crate::node::WorkspaceLimitsRequest {
+                    thread_id: thread_id.to_string(),
+                    cpu,
+                    memory,
+                },
+            ))
+            .send()
+            .await
+            .map_err(NodeCallError::transport)?;
+        if !resp.status().is_success() {
+            return Err(NodeCallError::from_response(resp).await);
+        }
+        Ok(())
+    }
+
+    pub async fn workspace_activity(&self, thread_id: &str) -> Result<usize, NodeCallError> {
+        let resp = self
+            .authed(
+                self.client
+                    .get(self.url(&format!("workspace/{}/activity", enc_seg(thread_id)))),
+            )
+            .send()
+            .await
+            .map_err(NodeCallError::transport)?;
+        if !resp.status().is_success() {
+            return Err(NodeCallError::from_response(resp).await);
+        }
+        let v: serde_json::Value = json_capped(resp).await?;
+        Ok(v["terminals"].as_u64().unwrap_or(0) as usize)
+    }
+
+    pub async fn workspace_display(&self, thread_id: &str) -> Result<Vec<u8>, NodeCallError> {
+        let resp = self
+            .authed(
+                self.client
+                    .get(self.url(&format!("workspace/{}/display", enc_seg(thread_id)))),
+            )
+            .send()
+            .await
+            .map_err(NodeCallError::transport)?;
+        if !resp.status().is_success() {
+            return Err(NodeCallError::from_response(resp).await);
+        }
+        let mut resp = resp;
+        read_body_capped(&mut resp, MAX_NODE_JSON_BODY)
+            .await
+            .map_err(|e| NodeCallError::Remote {
+                kind: "display".into(),
+                message: e.to_string(),
+            })
+    }
+
+    pub async fn prepare_workspace(
+        &self,
+    ) -> Result<crate::node::WorkspacePrepareResponse, NodeCallError> {
+        let resp = self
+            .authed(self.client.post(self.url("workspace/prepare")))
+            .send()
+            .await
+            .map_err(NodeCallError::transport)?;
+        if !resp.status().is_success() {
+            return Err(NodeCallError::from_response(resp).await);
+        }
+        json_capped(resp).await
+    }
+
+    async fn workspace_post(&self, path: &str, thread_id: &str) -> Result<(), NodeCallError> {
+        let resp = self
+            .authed(
+                self.client
+                    .post(self.url(path))
+                    .json(&serde_json::json!({ "thread_id": thread_id })),
+            )
+            .send()
+            .await
+            .map_err(NodeCallError::transport)?;
+        if !resp.status().is_success() {
+            return Err(NodeCallError::from_response(resp).await);
+        }
+        Ok(())
     }
 
     /// `DELETE /api/node/terminal/sessions/:id`.

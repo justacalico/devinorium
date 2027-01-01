@@ -14,7 +14,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 
-use super::approvals::{handle_server_request, thread_config, ServerRequestResponse};
+use super::approvals::{handle_server_request, thread_config_for, ServerRequestResponse};
 use super::events::TurnTranslator;
 use super::rpc::{AppServer, ServerEvent};
 use super::wire::{ThreadResponse, Turn, TurnResponse};
@@ -189,8 +189,16 @@ impl CodexProvider {
         session: Option<&str>,
         model: Option<&str>,
     ) -> anyhow::Result<String> {
-        let config = thread_config(&options.permission_mode);
-        let cwd = options.working_dir.to_string_lossy();
+        let isolated = options
+            .isolated
+            .as_ref()
+            .is_some_and(|launch| !launch.pending);
+        let config = thread_config_for(&options.permission_mode, isolated);
+        let cwd = if isolated {
+            std::borrow::Cow::Owned("/work".to_string())
+        } else {
+            options.working_dir.to_string_lossy()
+        };
         let mut params = json!({
             "cwd": cwd,
             "approvalPolicy": config.approval_policy,
@@ -240,18 +248,29 @@ impl CodexProvider {
         }
         let att_dir = ensure_writable_attachment_dir(&options.working_dir).await?;
         let staged = StagedAttachments::new(att_dir.clone());
+        let isolated = options
+            .isolated
+            .as_ref()
+            .is_some_and(|launch| !launch.pending);
         for (i, att) in options.attachments.iter().enumerate() {
             let name = format!("{}_{}", i, sanitize_filename(&att.filename));
             let path = att_dir.join(&name);
             tokio::fs::write(&path, &att.data).await?;
+            let shown = if isolated {
+                crate::isolated_workspace::display_path(&options.working_dir, &path).ok_or_else(
+                    || anyhow::anyhow!("could not stage the attachment inside the workspace"),
+                )?
+            } else {
+                path.clone()
+            };
             if att.mime.starts_with("image/") && !att.mime.ends_with("svg+xml") {
-                input.push(json!({ "type": "localImage", "path": path.to_string_lossy() }));
+                input.push(json!({ "type": "localImage", "path": shown.to_string_lossy() }));
             } else {
                 input.push(json!({
                     "type": "text",
                     "text": format!(
                         "\n\n[Attachment {}: {} ({} bytes)]\n@{}\n",
-                        i, att.filename, att.data.len(), path.display()
+                        i, att.filename, att.data.len(), shown.display()
                     ),
                 }));
             }
@@ -265,17 +284,34 @@ impl CodexProvider {
         session: Option<&str>,
         prompt: String,
     ) -> anyhow::Result<PromptResult> {
+        let isolated = options
+            .isolated
+            .as_ref()
+            .filter(|launch| !launch.pending)
+            .cloned();
         let (mcp_env, mcp_home) = super::mcp::codex_home_env(&options.mcp_servers).await?;
+        if let (Some(launch), Some(home)) = (&isolated, &mcp_home) {
+            let _ = crate::isolated_workspace::publish_config(
+                &launch.thread_id,
+                home.path(),
+                "/home/agent/.codex",
+            )
+            .await;
+        }
         let mut process_env = self.env.clone();
         process_env.extend(crate::mcp::orchestration_process_env(&options.mcp_servers));
-        process_env.extend(mcp_env);
+        if isolated.is_none() {
+            process_env.extend(mcp_env);
+        }
         let result = self.run_turn(options, session, prompt, process_env).await;
         // The temp CODEX_HOME only exists for the run; entries the child
         // created under it (a new sessions dir, a rewritten auth.json)
         // move back to the real home before the mirror is dropped. On error
         // paths too: a failed turn must not lose a refreshed auth.
-        if let Some(ref home) = mcp_home {
-            home.sync_back().await;
+        if isolated.is_none() {
+            if let Some(ref home) = mcp_home {
+                home.sync_back().await;
+            }
         }
         result
     }
@@ -287,11 +323,12 @@ impl CodexProvider {
         prompt: String,
         mcp_env: Vec<(String, String)>,
     ) -> anyhow::Result<PromptResult> {
-        let server = AppServer::spawn_with_args(
+        let server = AppServer::spawn_launch(
             &self.bin,
             &options.working_dir,
             &mcp_env,
             &self.launch_args,
+            options.isolated.as_ref().filter(|launch| !launch.pending),
         )
         .await?;
         handshake(&server).await?;
@@ -309,7 +346,13 @@ impl CodexProvider {
         }
 
         let (input, _staged) = self.build_input(options, &prompt).await?;
-        let config = thread_config(&options.permission_mode);
+        let config = thread_config_for(
+            &options.permission_mode,
+            options
+                .isolated
+                .as_ref()
+                .is_some_and(|launch| !launch.pending),
+        );
         let mut turn_params = json!({
             "threadId": thread_id,
             "input": input,
@@ -340,9 +383,17 @@ impl CodexProvider {
             let server = server.clone();
             let live = live_thread_id.clone();
             let turn_id = turn_id.clone();
+            let isolated_thread = options
+                .isolated
+                .as_ref()
+                .filter(|launch| !launch.pending)
+                .map(|launch| launch.thread_id.clone());
             tokio::spawn(async move {
                 while !flag.load(Ordering::SeqCst) {
                     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+                if let Some(thread_id) = isolated_thread {
+                    crate::isolated_workspace::kill_agent(&thread_id).await;
                 }
                 let tid = live.lock().map(|t| t.clone()).unwrap_or_default();
                 if tid.is_empty() {
@@ -720,6 +771,7 @@ done
             cancel_signal: None,
             max_output_tokens: None,
             mcp_servers: Vec::new(),
+            isolated: None,
         }
     }
 

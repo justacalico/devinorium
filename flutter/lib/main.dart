@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'l10n/localized_core_strings.dart';
 import 'l10n/l10n.dart';
 import 'utils/debug_log.dart';
+import 'utils/isolation.dart';
 import 'services/pwa_chrome.dart';
 import 'services/quit_handler.dart';
 import 'services/window_service.dart';
@@ -283,7 +284,8 @@ class _GlobalErrorBanner extends StatelessWidget {
           right: 16,
           bottom: 16,
           child: ErrorPrompt(
-            message: globalError,
+            message:
+                isolationFailureText(l10n(context), globalError) ?? globalError,
             onDismiss: state.clearGlobalError,
           ),
         );

@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin};
+use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{mpsc, oneshot, Mutex};
 
 use super::wire::{parse_message, Incoming};
@@ -108,21 +108,46 @@ impl AppServer {
         env: &[(String, String)],
         extra_args: &[String],
     ) -> anyhow::Result<Arc<Self>> {
+        Self::spawn_launch(bin, cwd, env, extra_args, None).await
+    }
+
+    pub async fn spawn_launch(
+        bin: &str,
+        cwd: &Path,
+        env: &[(String, String)],
+        extra_args: &[String],
+        launch: Option<&crate::isolated_workspace::IsolatedLaunch>,
+    ) -> anyhow::Result<Arc<Self>> {
+        let isolated_argv = launch.filter(|launch| !launch.pending).map(|launch| {
+            let mut provider_args = extra_args.to_vec();
+            provider_args.push("app-server".into());
+            provider_args.push("--stdio".into());
+            launch.argv(&provider_args)
+        });
+        let inside = isolated_argv.is_some();
         let mut child = {
             let mut last_err = None;
             let mut spawned = None;
             // ETXTBSY can fire when exec'ing a binary that was written moments
             // ago (installer mid-copy, tests); retry briefly.
             for _ in 0..5 {
-                let mut cmd = crate::shell_path::provider_command(bin);
-                cmd.args(extra_args)
-                    .args(["app-server", "--stdio"])
-                    .envs(env.iter().cloned())
-                    .current_dir(cwd)
+                let mut cmd = if let Some((program, args)) = &isolated_argv {
+                    let mut cmd = Command::new(program);
+                    cmd.args(args);
+                    cmd
+                } else {
+                    let mut cmd = crate::shell_path::provider_command(bin);
+                    cmd.args(extra_args).args(["app-server", "--stdio"]);
+                    cmd
+                };
+                cmd.envs(env.iter().cloned())
                     .stdin(Stdio::piped())
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())
                     .kill_on_drop(true);
+                if !inside {
+                    cmd.current_dir(cwd);
+                }
                 // A fresh process group lets teardown signal grandchildren
                 // too; kill_on_drop alone only reaches the direct child.
                 #[cfg(unix)]

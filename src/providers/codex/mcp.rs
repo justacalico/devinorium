@@ -62,6 +62,10 @@ pub(crate) struct CodexHomeGuard {
 }
 
 impl CodexHomeGuard {
+    pub(crate) fn path(&self) -> &std::path::Path {
+        self._temp.path()
+    }
+
     /// Copy child-created entries back into the real codex home. Merged
     /// config.toml stays temp-only.
     pub(crate) async fn sync_back(&self) {

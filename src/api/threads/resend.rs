@@ -138,6 +138,15 @@ pub(super) async fn resend(
     resolve_context_refs(&state, &user, &thread, &mut input).await;
     resolve_thread_refs(&state, user.id, &thread, &mut input).await;
     resolve_git_refs(&state, &user, &thread, &mut input).await;
+    if thread.isolation == crate::isolated_workspace::ISOLATED && !input.machine_ids.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new(
+                "machine references are not supported in an isolated workspace",
+            )),
+        )
+            .into_response();
+    }
     if let Err(resp) = resolve_machine_refs(&state, &user, &mut input).await {
         return *resp;
     }

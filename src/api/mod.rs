@@ -9,6 +9,7 @@ pub mod federation;
 pub mod files;
 pub mod git;
 pub mod git_connections;
+pub mod isolated;
 pub mod link_metadata;
 pub mod local_webui;
 pub mod machine_control;

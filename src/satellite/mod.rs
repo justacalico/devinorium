@@ -19,6 +19,7 @@ mod orchestration;
 pub(crate) mod outbound;
 mod runs;
 mod terminal;
+mod workspace;
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -599,6 +600,7 @@ pub fn build_app(state: Arc<SatelliteState>) -> Router {
         .merge(files::router())
         .merge(git::router())
         .merge(terminal::router())
+        .merge(workspace::router())
         .merge(clone::router())
         .route("/api/node/revoke", post(revoke))
         .route("/api/node/update/apply", post(update_apply))
@@ -639,6 +641,7 @@ async fn info(
         )
         .unwrap_or_default()
     };
+    let probe = crate::isolated_workspace::local_probe().await;
     Json(NodeInfo {
         satellite: true,
         node_id: state.node_id.clone(),
@@ -646,6 +649,10 @@ async fn info(
         version: env!("CARGO_PKG_VERSION").to_string(),
         identity_key: state.identity_public.clone(),
         signature,
+        os: probe.os,
+        arch: probe.arch,
+        incus: probe.incus,
+        incus_version: (!probe.version.is_empty()).then_some(probe.version),
     })
 }
 

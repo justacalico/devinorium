@@ -17,6 +17,10 @@ typedef _ComposerModel = ({
   String selectedModel,
   String selectedReasoning,
   String selectedPermission,
+  String selectedIsolation,
+  String threadIsolation,
+  String? lastRunStatus,
+  bool isolatedWorkspacesOn,
   String selectedProvider,
   bool providerLocked,
   List<ModelInfo> models,
@@ -393,6 +397,17 @@ class _ComposerState extends State<_Composer> {
   void _updateMachinePicker(String text, AppState state) {
     // Machine references mint control grants — owner-only.
     if (!state.isOwner) return;
+    final isolation =
+        _threadStore?.selectedIsolation ?? state.selectedIsolation;
+    final threadIsolation =
+        _threadStore?.displayDetail?.thread.isolation ??
+        state.activeThreadDetail?.thread.isolation;
+    if (isolation == 'isolated' || threadIsolation == 'isolated') {
+      if (_machineQuery != null) {
+        setState(() => _machineQuery = null);
+      }
+      return;
+    }
     final sel = widget.controller.selection;
     final caret = sel.isValid ? sel.baseOffset : text.length;
     final at = _machineTriggerAt(text, caret);
@@ -856,6 +871,16 @@ class _ComposerState extends State<_Composer> {
           selectedModel: store?.selectedModel ?? s.selectedModel,
           selectedReasoning: store?.selectedReasoning ?? s.selectedReasoning,
           selectedPermission: store?.selectedPermission ?? s.selectedPermission,
+          selectedIsolation: store?.selectedIsolation ?? s.selectedIsolation,
+          threadIsolation:
+              (store == null ? s.activeThreadDetail : store.displayDetail)
+                  ?.thread
+                  .isolation ??
+              'host',
+          lastRunStatus: store?.lastRunStatus ?? s.lastRunStatus,
+          isolatedWorkspacesOn:
+              s.user?.supportsIsolatedWorkspaces == true &&
+              s.isolatedWorkspacesEnabled,
           selectedProvider: store?.selectedProvider ?? s.selectedProvider,
           providerLocked:
               (store == null ? s.activeThreadDetail : store.displayDetail)
@@ -1207,6 +1232,12 @@ class _ComposerState extends State<_Composer> {
                                 ),
                               ),
                             ),
+                          if ((model.threadIsolation == 'isolated' ||
+                                  model.selectedIsolation == 'isolated') &&
+                              model.activeThreadId != null)
+                            _IsolatedWorkspaceDisplay(
+                              threadId: model.activeThreadId!,
+                            ),
                           _ComposerVoiceFeedback(
                             voice: _voice(state),
                             failureMessage: (current) =>
@@ -1408,6 +1439,26 @@ class _ComposerState extends State<_Composer> {
                                           );
                                         },
                                       ),
+                                      if (model.isolatedWorkspacesOn ||
+                                          model.selectedIsolation ==
+                                              'isolated' ||
+                                          model.threadIsolation == 'isolated')
+                                        _IsolationDropdown(
+                                          value: model.selectedIsolation,
+                                          compact: compact,
+                                          enabled:
+                                              interactive &&
+                                              model.lastRunStatus != 'running',
+                                          onChanged: (mode) {
+                                            state.setSelectedIsolation(
+                                              mode,
+                                              threadStore: _threadStore,
+                                            );
+                                            state.saveThreadSettings(
+                                              threadStore: _threadStore,
+                                            );
+                                          },
+                                        ),
                                       _ModeDropdown(
                                         value: model.composerMode,
                                         compact: compact,

@@ -135,6 +135,7 @@ class _DraftApi extends ApiService {
     String? reasoningEffort,
     String? permissions,
     String? envMode,
+    String? isolation,
   }) => Future.value();
 
   @override
@@ -150,6 +151,7 @@ class _DraftApi extends ApiService {
     String? branch,
     String? worktreePath,
     String? envMode,
+    String? isolation,
   }) {
     final t = _thread('t-new-${_nextId++}');
     threads[t.id] = t;

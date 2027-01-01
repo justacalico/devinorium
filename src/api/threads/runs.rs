@@ -911,6 +911,8 @@ mod tests {
             worktree_cleanup_warning: None,
             last_activity_at: "2024-01-01T00:00:00Z".into(),
             env_mode: "local".into(),
+            isolation: "host".into(),
+            workspace_state: "absent".into(),
             pinned: false,
             title_user_set: false,
             linked_mr: None,

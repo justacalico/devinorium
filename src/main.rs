@@ -271,6 +271,7 @@ async fn main() -> Result<()> {
     // Turn run lifecycle transitions into pushes for closed clients.
     devinorium::push::spawn_dispatch(&state);
     devinorium::worktree_cleanup::spawn_janitor(state.clone());
+    devinorium::isolated_workspace::lifecycle::spawn_janitor(state.clone());
     devinorium::auto_update::spawn(state.clone());
 
     let app = devinorium::build_app(state.clone());

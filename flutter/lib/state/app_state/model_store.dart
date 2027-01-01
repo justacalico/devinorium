@@ -283,6 +283,20 @@ mixin ModelStore on AppStateBase {
   @override
   String get selectedPermission =>
       _activeStore?.selectedPermission ?? _selectedPermission;
+
+  @override
+  String get selectedIsolation {
+    final store = _activeStore;
+    if (store != null) return store.selectedIsolation;
+    final user = _user;
+    if (user != null &&
+        user.supportsIsolatedWorkspaces &&
+        user.isolatedWorkspacesEnabled) {
+      final mode = user.defaultThreadIsolation;
+      if (mode == 'host' || mode == 'isolated') return mode;
+    }
+    return 'host';
+  }
   @override
   String get defaultPermission => _selectedPermission;
   @override
@@ -327,6 +341,15 @@ mixin ModelStore on AppStateBase {
     }
     _selectedPermission = p;
     unawaited(_saveSelectedPermission(p));
+    notifyListeners();
+  }
+
+  @override
+  void setSelectedIsolation(String isolation, {ThreadStore? threadStore}) {
+    if (isolation != 'host' && isolation != 'isolated') return;
+    final store = threadStore ?? _activeStore;
+    if (store == null || store.selectedIsolation == isolation) return;
+    store.selectedIsolation = isolation;
     notifyListeners();
   }
 

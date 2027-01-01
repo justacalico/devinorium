@@ -511,6 +511,7 @@ abstract class AppStateBase extends ChangeNotifier {
   String get selectedModel;
   String get selectedReasoning;
   String get selectedPermission;
+  String get selectedIsolation;
   String get defaultPermission;
   String get selectedProvider;
   ComposerMode get composerMode;
@@ -579,6 +580,7 @@ abstract class AppStateBase extends ChangeNotifier {
     String? selectedReasoning,
     String? selectedPermission,
     String? selectedProvider,
+    String? selectedIsolation,
   });
   String? _threadTitle(String id);
   GitRepoInfo? gitRepoInfo(int projectId, {String? threadId});
@@ -615,6 +617,7 @@ abstract class AppStateBase extends ChangeNotifier {
   void setSelectedModel(String m, {ThreadStore? threadStore});
   void setSelectedReasoning(String effort, {ThreadStore? threadStore});
   void setSelectedPermission(String p, {ThreadStore? threadStore});
+  void setSelectedIsolation(String isolation, {ThreadStore? threadStore});
   void setDefaultPermission(String p);
   Future<void> setSelectedProvider(String id, {ThreadStore? threadStore});
   Future<void> ensureModelsFor(String providerId, {ThreadStore? threadStore});
@@ -824,6 +827,10 @@ abstract class AppStateBase extends ChangeNotifier {
   Future<bool> deleteProviderInstance(String id);
   Future<void> testProviderInstance(String id);
   Future<ProviderInstanceProbe?> probeProviderInstance(String id);
+  bool get isolatedWorkspacesEnabled;
+  String get defaultThreadIsolation;
+  Future<void> setIsolatedWorkspacesEnabled(bool enabled);
+  Future<void> setDefaultThreadIsolation(String isolation);
   Future<void> setDefaultThreadEnvMode(String mode);
   Future<void> testProvider({
     required String providerId,

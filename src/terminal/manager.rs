@@ -84,6 +84,22 @@ impl TerminalManager {
         shell: Option<&str>,
         cwd: Option<PathBuf>,
     ) -> Result<Arc<TerminalSession>> {
+        let program = shell
+            .map(String::from)
+            .unwrap_or_else(default_shell_program);
+        self.spawn_argv(user_id, thread_id, &program, &[], cwd, &[])
+            .await
+    }
+
+    pub async fn spawn_argv(
+        &self,
+        user_id: i64,
+        thread_id: String,
+        program: &str,
+        args: &[String],
+        cwd: Option<PathBuf>,
+        env_remove: &[&str],
+    ) -> Result<Arc<TerminalSession>> {
         // Check before opening the PTY and keep the guard across spawn so
         // the count cannot be raced and a rejected spawn leaks no child.
         let mut guard = self.inner.lock().await;
@@ -106,13 +122,13 @@ impl TerminalManager {
             })
             .context("open pty")?;
 
-        let program = shell
-            .map(String::from)
-            .unwrap_or_else(default_shell_program);
-
-        let mut cmd = CommandBuilder::new(&program);
+        let mut cmd = CommandBuilder::new(program);
+        cmd.args(args);
         if let Some(dir) = cwd {
             cmd.cwd(dir);
+        }
+        for key in env_remove {
+            cmd.env_remove(*key);
         }
         let child = pair.slave.spawn_command(cmd).context("spawn shell")?;
 

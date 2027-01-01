@@ -251,6 +251,33 @@ pub(crate) async fn create_thread_for_user_with_id(
         None => None,
     };
     let env_mode = env_mode_for_project(state, &project).await;
+    let node_incus = if user.isolated_workspaces_enabled {
+        crate::api::isolated::execution_has_incus(
+            state,
+            project.node_id.as_deref(),
+            node_id.as_deref(),
+        )
+        .await
+    } else {
+        false
+    };
+    let isolation = match crate::isolated_workspace::resolve_create_isolation(
+        user.isolated_workspaces_enabled,
+        &user.default_thread_isolation,
+        req.isolation.as_deref(),
+        node_incus,
+    ) {
+        Ok(isolation) => isolation,
+        Err(message) => {
+            return Err(Box::new(
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(crate::api::ApiError::new(message)),
+                )
+                    .into_response(),
+            ));
+        }
+    };
     let title = req.title.unwrap_or_else(|| "New thread".into());
     let title_user_set = title != "New thread";
     let new = NewThread {
@@ -271,11 +298,29 @@ pub(crate) async fn create_thread_for_user_with_id(
         linked_mr: None,
         node_id,
     };
-    state
+    let thread = state
         .db
         .create_thread(new)
         .await
-        .map_err(|e| Box::new(map_err_internal(e).into_response()))
+        .map_err(|e| Box::new(map_err_internal(e).into_response()))?;
+    if isolation == crate::isolated_workspace::ISOLATED {
+        state
+            .db
+            .set_thread_isolation(&thread.id, user.id, isolation)
+            .await
+            .map_err(|e| Box::new(map_err_internal(e).into_response()))?;
+        let thread = state
+            .db
+            .get_thread(&thread.id, user.id)
+            .await
+            .map_err(|e| Box::new(map_err_internal(e).into_response()))?
+            .unwrap_or(thread);
+        if let Some(path) = thread.worktree_path.clone() {
+            crate::isolated_workspace::register_isolated_cwd(std::path::Path::new(&path));
+        }
+        return Ok(thread);
+    }
+    Ok(thread)
 }
 
 pub(super) async fn get_one(
@@ -503,6 +548,110 @@ async fn resolve_linked_mr(
     Ok(Some(serde_json::to_string(&linked).unwrap()))
 }
 
+async fn apply_isolation(
+    state: &AppState,
+    user: &crate::db::UserRow,
+    thread: &crate::db::ThreadRow,
+    isolation: &str,
+) -> Result<(), Box<Response>> {
+    use crate::isolated_workspace::{
+        register_isolated_cwd, unregister_isolated_cwd, CANNOT_RUN, DISABLED, HOST, ISOLATED,
+        START_NEW_THREAD,
+    };
+    if isolation != HOST && isolation != ISOLATED {
+        return Err(Box::new(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(crate::api::ApiError::new("invalid isolation")),
+            )
+                .into_response(),
+        ));
+    }
+    if isolation == thread.isolation {
+        return Ok(());
+    }
+    if state.thread_runner.is_running(&thread.id).await {
+        return Err(Box::new(
+            (
+                StatusCode::CONFLICT,
+                Json(crate::api::ApiError::new("thread is already running")),
+            )
+                .into_response(),
+        ));
+    }
+    if isolation == ISOLATED && !user.isolated_workspaces_enabled {
+        return Err(Box::new(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(crate::api::ApiError::new(DISABLED)),
+            )
+                .into_response(),
+        ));
+    }
+    if isolation == ISOLATED {
+        let project_node = match thread.project_id {
+            Some(project_id) => state
+                .db
+                .get_project(project_id, user.id)
+                .await
+                .ok()
+                .flatten()
+                .and_then(|project| project.node_id),
+            None => None,
+        };
+        let can_run = crate::api::isolated::execution_has_incus(
+            state,
+            project_node.as_deref(),
+            thread.node_id.as_deref(),
+        )
+        .await;
+        let started = thread.devin_session_id.is_some()
+            || state.db.count_messages(&thread.id).await.unwrap_or(0) > 0;
+        if !can_run {
+            let (status, message) = if started {
+                (StatusCode::CONFLICT, START_NEW_THREAD)
+            } else {
+                (StatusCode::BAD_REQUEST, CANNOT_RUN)
+            };
+            return Err(Box::new(
+                (status, Json(crate::api::ApiError::new(message))).into_response(),
+            ));
+        }
+        if let Err(err) = state
+            .db
+            .set_thread_isolation(&thread.id, user.id, ISOLATED)
+            .await
+        {
+            return Err(Box::new(map_err_internal(err).into_response()));
+        }
+        if started {
+            let _ = state.db.reset_thread_context(&thread.id, user.id).await;
+        }
+        if let Some(path) = thread.worktree_path.as_deref() {
+            register_isolated_cwd(std::path::Path::new(path));
+        }
+        return Ok(());
+    }
+    crate::isolated_workspace::lifecycle::destroy_thread_workspace(
+        state,
+        thread,
+        crate::isolated_workspace::DestroyReason::SwitchHost,
+    )
+    .await;
+    if let Err(err) = state
+        .db
+        .set_thread_isolation(&thread.id, user.id, HOST)
+        .await
+    {
+        return Err(Box::new(map_err_internal(err).into_response()));
+    }
+    let _ = state.db.reset_thread_context(&thread.id, user.id).await;
+    if let Some(path) = thread.worktree_path.as_deref() {
+        unregister_isolated_cwd(std::path::Path::new(path));
+    }
+    Ok(())
+}
+
 pub(super) async fn rename(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
@@ -524,6 +673,16 @@ pub(super) async fn rename(
     };
 
     // Validate all inputs before touching the database.
+    if let Some(isolation) = req
+        .isolation
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if let Err(resp) = apply_isolation(&state, &user, &thread, isolation).await {
+            return *resp;
+        }
+    }
     if let Some(provider) = &req.provider {
         let provider = provider.trim();
         match crate::providers::instances::enabled_instance_exists(&state.db, provider).await {
@@ -856,6 +1015,12 @@ pub(super) async fn delete(
                 .thread_runner
                 .wait_finished(&id, std::time::Duration::from_secs(15))
                 .await;
+            crate::isolated_workspace::lifecycle::destroy_thread_workspace(
+                &state,
+                &thread,
+                crate::isolated_workspace::DestroyReason::ThreadDelete,
+            )
+            .await;
             cleanup_thread_worktree(&state, &thread, None, None).await;
             state.browser_sessions.remove(&id);
             state.orchestration_grants.revoke_thread(&id);

@@ -95,6 +95,7 @@ pub async fn thread_launch(
         worktree_path: args.worktree_path.clone(),
         env_mode: None,
         node_id: None,
+        isolation: None,
     };
     let defaults = routes::ThreadDefaults {
         provider_id: ctx.parent_thread.provider_id.clone(),
