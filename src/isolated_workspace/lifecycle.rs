@@ -33,7 +33,7 @@ pub async fn ensure_thread(
     let node = crate::api::threads::plan::thread_target(state, thread)
         .await?
         .node;
-    let launch = if let Some(node) = node {
+    let (launch, orch_listen, vnc_listen) = if let Some(node) = node {
         if !node.incus {
             let _ = state
                 .db
@@ -59,10 +59,14 @@ pub async fn ensure_thread(
                 .await;
             anyhow::bail!(err.to_string());
         }
-        IsolatedLaunch::pending(thread.id.clone())
+        (IsolatedLaunch::pending(thread.id.clone()), None, None)
     } else {
         match incus::ensure(&local_client(), &req).await {
-            Ok(ensured) => ensured.launch,
+            Ok(ensured) => (
+                ensured.launch,
+                Some(ensured.orch_listen_port),
+                Some(ensured.vnc_port),
+            ),
             Err(err) => {
                 let _ = state
                     .db
@@ -80,6 +84,8 @@ pub async fn ensure_thread(
     tracing::info!(
         target: "isolated_workspace.ensure",
         thread_id = %thread.id,
+        ?orch_listen,
+        ?vnc_listen,
         elapsed_ms = started.elapsed().as_millis() as u64,
         "isolated workspace ready"
     );

@@ -556,15 +556,13 @@ impl NodeClient {
         memory: u64,
     ) -> Result<(), NodeCallError> {
         let resp = self
-            .authed(
-                self.client.post(self.url("workspace/limits")).json(
-                    &crate::node::WorkspaceLimitsRequest {
-                        thread_id: thread_id.to_string(),
-                        cpu,
-                        memory,
-                    },
-                ),
-            )
+            .authed(self.client.post(self.url("workspace/limits")).json(
+                &crate::node::WorkspaceLimitsRequest {
+                    thread_id: thread_id.to_string(),
+                    cpu,
+                    memory,
+                },
+            ))
             .send()
             .await
             .map_err(NodeCallError::transport)?;
@@ -576,10 +574,10 @@ impl NodeClient {
 
     pub async fn workspace_activity(&self, thread_id: &str) -> Result<usize, NodeCallError> {
         let resp = self
-            .authed(self.client.get(self.url(&format!(
-                "workspace/{}/activity",
-                enc_seg(thread_id)
-            ))))
+            .authed(
+                self.client
+                    .get(self.url(&format!("workspace/{}/activity", enc_seg(thread_id)))),
+            )
             .send()
             .await
             .map_err(NodeCallError::transport)?;
@@ -592,10 +590,10 @@ impl NodeClient {
 
     pub async fn workspace_display(&self, thread_id: &str) -> Result<Vec<u8>, NodeCallError> {
         let resp = self
-            .authed(self.client.get(self.url(&format!(
-                "workspace/{}/display",
-                enc_seg(thread_id)
-            ))))
+            .authed(
+                self.client
+                    .get(self.url(&format!("workspace/{}/display", enc_seg(thread_id)))),
+            )
             .send()
             .await
             .map_err(NodeCallError::transport)?;

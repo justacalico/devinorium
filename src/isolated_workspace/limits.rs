@@ -18,7 +18,7 @@ pub fn admit_cpu(running_floors: u64, nproc: u64) -> bool {
     if nproc <= 1 {
         return false;
     }
-    running_floors.saturating_add(CPU_FLOOR) <= nproc - 1
+    running_floors.saturating_add(CPU_FLOOR) < nproc
 }
 
 pub fn admit_disk(existing_quotas: u64, new_quota: u64, pool_free: u64, pool_total: u64) -> bool {
@@ -31,7 +31,7 @@ pub fn admit_disk(existing_quotas: u64, new_quota: u64, pool_free: u64, pool_tot
 
 pub fn memory_limit_label(bytes: u64) -> String {
     let gib = bytes / (1024 * 1024 * 1024);
-    if gib > 0 && bytes % (1024 * 1024 * 1024) == 0 {
+    if gib > 0 && bytes.is_multiple_of(1024 * 1024 * 1024) {
         format!("{gib}GiB")
     } else {
         format!("{}MiB", bytes / (1024 * 1024))

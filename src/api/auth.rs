@@ -453,11 +453,7 @@ pub async fn update_me(
 
     if req.isolated_workspaces_enabled == Some(true) {
         if let Err(message) = crate::api::isolated::prepare_enable(&state, &user).await {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(auth_json_err(&message)),
-            )
-                .into_response();
+            return (StatusCode::BAD_REQUEST, Json(auth_json_err(&message))).into_response();
         }
     }
     let default_thread_isolation = match req.default_thread_isolation.as_deref() {
@@ -470,7 +466,9 @@ pub async fn update_me(
                 )
                     .into_response();
             }
-            let enabling = req.isolated_workspaces_enabled.unwrap_or(user.isolated_workspaces_enabled);
+            let enabling = req
+                .isolated_workspaces_enabled
+                .unwrap_or(user.isolated_workspaces_enabled);
             if mode == "isolated" && !enabling {
                 return (
                     StatusCode::BAD_REQUEST,
