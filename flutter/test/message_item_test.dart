@@ -7,7 +7,6 @@ import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/views/thread_page.dart';
 import 'package:devinorium_frontend/widgets/attachment_thumbnail.dart';
-import 'package:devinorium_frontend/widgets/provider_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
