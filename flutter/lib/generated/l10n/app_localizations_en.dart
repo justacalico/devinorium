@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1881,6 +1882,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String removeNodeConfirm(String name) {
     return 'Remove \"$name\"? Projects on this machine will stop working until it is paired again.';
   }
+
+  @override
+  String get renameNode => 'Rename machine';
+
+  @override
+  String get renameNodeHint =>
+      'Shown in the machine list so you can tell computers apart.';
 
   @override
   String get tailscaleDescription =>

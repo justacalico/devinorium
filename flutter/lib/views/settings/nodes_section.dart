@@ -7,6 +7,22 @@ part of '../settings_page.dart';
 class _NodesSection extends StatelessWidget {
   const _NodesSection();
 
+  Future<void> _rename(
+    BuildContext context,
+    AppState state,
+    FederationNode node,
+  ) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => _RenameNodeDialog(initial: node.name),
+    );
+    if (name == null || !context.mounted) return;
+    final error = await state.renameFederationNode(node.id, name);
+    if (error != null && context.mounted) {
+      state.setGlobalError(error);
+    }
+  }
+
   Future<void> _remove(
     BuildContext context,
     AppState state,
@@ -109,9 +125,8 @@ class _NodesSection extends StatelessWidget {
                     entries.reversed
                         .map((e) => '${e.at}  ${e.message}')
                         .join('\n'),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(fontFamily: 'monospace'),
                   ),
                 ),
         ),
@@ -193,6 +208,14 @@ class _NodesSection extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
+                            ),
+                            IconButton(
+                              key: Key('node_rename_${node.id}'),
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              tooltip: l.renameNode,
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () =>
+                                  unawaited(_rename(context, state, node)),
                             ),
                             const SizedBox(width: 6),
                             Text(
@@ -299,6 +322,76 @@ class _NodesSection extends StatelessWidget {
     final t = DateTime.tryParse(rfc3339);
     if (t == null) return '';
     return timeAgo(t.toLocal(), l);
+  }
+}
+
+class _RenameNodeDialog extends StatefulWidget {
+  const _RenameNodeDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_RenameNodeDialog> createState() => _RenameNodeDialogState();
+}
+
+class _RenameNodeDialogState extends State<_RenameNodeDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = l10n(context);
+    final theme = Theme.of(context);
+    final name = _controller.text.trim();
+    return AlertDialog(
+      title: Text(l.renameNode),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l.renameNodeHint,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('node_rename_field'),
+            controller: _controller,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: l.name,
+              border: const OutlineInputBorder(),
+            ),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: name.isEmpty
+                ? null
+                : (_) => Navigator.of(context).pop(name),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l.cancel),
+        ),
+        FilledButton(
+          key: const Key('node_rename_save'),
+          onPressed: name.isEmpty
+              ? null
+              : () => Navigator.of(context).pop(name),
+          child: Text(l.save),
+        ),
+      ],
+    );
   }
 }
 

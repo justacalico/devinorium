@@ -30,6 +30,8 @@ This is useful for a cloud host or a machine in another network. For a machine y
 
 When creating a project, choose the machine that should run it. Agents, files, Git, worktrees, terminals, model listings, and browser sessions for that project run there.
 
+A paired machine is listed under the name of the computer it runs on. Rename it from the machine entry when two computers would otherwise look the same. A name you set stays as you wrote it.
+
 Isolated workspaces use that same pin. A thread set to Isolated runs its container on the Linux worker the project or thread is pinned to. The worker needs Incus. Turning the feature on from the main server asks each paired machine to prepare it. See [Isolated workspaces](isolated-workspaces.md).
 
 A machine that stops answering is shown as offline. Check that the computer is awake and machine sharing is still enabled. Use **Repair** on the machine entry to probe it again. Use **Update machine** while the machine is online to install the latest Devinorium release and restart machine sharing. Machines running versions before remote update support need one manual update first.
@@ -44,7 +46,7 @@ Manual mode is useful when you already manage the machine yourself. Run the serv
 devinorium-server --satellite --host 0.0.0.0 --port 7878 --node-name workstation
 ```
 
-`--node-name` is optional. Use a reachable address and port, then pair that address from **Settings → Servers → Machines**. The worker prints a pairing code and rotates it while the machine remains unpaired.
+`--node-name` is optional. When you leave it out, the worker uses this computer's name. Use a reachable address and port, then pair that address from **Settings → Servers → Machines**. The worker prints a pairing code and rotates it while the machine remains unpaired. You can rename the machine after pairing.
 
 A source build names the binary `devinorium` instead of `devinorium-server`.
 

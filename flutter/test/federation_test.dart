@@ -91,6 +91,15 @@ class _HubMock {
       }
       return _json(pairStatus, pairResponse ?? _node('paired'));
     }
+    if (req.method == 'PATCH' && path.startsWith('/api/federation/nodes/')) {
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      final id = path.split('/').last;
+      final name = body['name'] as String? ?? '';
+      for (final node in nodes) {
+        if (node['id'] == id) node['name'] = name;
+      }
+      return _json(200, {..._node(id), 'name': name});
+    }
     if (path.startsWith('/api/federation/nodes/') &&
         path.endsWith('/update') &&
         req.method == 'POST') {
@@ -399,6 +408,12 @@ void main() {
       });
     });
 
+    test('renameFederationNode patches the machine name', () async {
+      await api.renameFederationNode('n1', 'AMD Desktop');
+      expect(client.calls.single, '/api/federation/nodes/n1');
+      expect(client.bodies.single, {'name': 'AMD Desktop'});
+    });
+
     test('discoveredMachines parses the scan response', () async {
       client.listResponses['/api/federation/discovered'] = [
         {
@@ -460,6 +475,46 @@ void main() {
       expect(find.text('online'), findsWidgets);
       expect(find.text('offline'), findsWidgets);
       expect(find.text('Pair machine'), findsWidgets);
+    });
+
+    testWidgets('nodes settings card renames a machine', (tester) async {
+      final mock = _HubMock()..nodes = [_node('a')];
+      await pumpSection(tester, mock);
+
+      await tester.ensureVisible(find.byKey(const Key('node_rename_a')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('node_rename_a')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rename machine'), findsOneWidget);
+      final save = tester.widget<FilledButton>(
+        find.byKey(const Key('node_rename_save')),
+      );
+      expect(save.onPressed, isNotNull);
+
+      await tester.enterText(find.byKey(const Key('node_rename_field')), '   ');
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('node_rename_save')))
+            .onPressed,
+        isNull,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('node_rename_field')),
+        'AMD Desktop',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('node_rename_save')));
+      await tester.pumpAndSettle();
+
+      final rename = mock.requests.where(
+        (r) => r.$1 == 'PATCH' && r.$2 == '/api/federation/nodes/a',
+      );
+      expect(rename, hasLength(1));
+      expect(find.text('AMD Desktop'), findsOneWidget);
+      expect(find.text('node-a'), findsNothing);
     });
 
     testWidgets('nodes settings card updates a machine after confirmation', (

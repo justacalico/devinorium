@@ -22,6 +22,7 @@ pub mod live_emit;
 pub mod local_webui;
 pub mod lock;
 pub mod machine_grants;
+pub mod machine_name;
 pub mod machine_sharing;
 pub mod mcp;
 pub mod mcpb;

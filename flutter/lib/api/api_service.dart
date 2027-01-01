@@ -584,7 +584,8 @@ class ApiService {
     if (branch != null) body['branch'] = branch;
     if (worktreePath != null) body['worktree_path'] = worktreePath;
     if (envMode != null && envMode.isNotEmpty) body['env_mode'] = envMode;
-    if (isolation != null && isolation.isNotEmpty) body['isolation'] = isolation;
+    if (isolation != null && isolation.isNotEmpty)
+      body['isolation'] = isolation;
     final j = await _client.post('/api/threads', body);
     return Thread.fromJson(j);
   }
@@ -723,7 +724,8 @@ class ApiService {
       body['permissions'] = permissions.isEmpty ? null : permissions;
     }
     if (envMode != null && envMode.isNotEmpty) body['env_mode'] = envMode;
-    if (isolation != null && isolation.isNotEmpty) body['isolation'] = isolation;
+    if (isolation != null && isolation.isNotEmpty)
+      body['isolation'] = isolation;
     if (body.isNotEmpty) {
       await _client.patch('/api/threads/$id', body);
     }
@@ -1938,6 +1940,16 @@ class ApiService {
   /// Remove a satellite registration from this hub (owner only).
   Future<void> removeFederationNode(String nodeId) =>
       _client.delete('/api/federation/nodes/$nodeId');
+
+  Future<FederationNode> renameFederationNode(
+    String nodeId,
+    String name,
+  ) async {
+    final j = await _client.patch('/api/federation/nodes/$nodeId', {
+      'name': name.trim(),
+    });
+    return FederationNode.fromJson(j);
+  }
 
   // ---- Worktree root ----
 

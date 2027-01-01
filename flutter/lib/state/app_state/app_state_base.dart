@@ -492,6 +492,7 @@ abstract class AppStateBase extends ChangeNotifier {
     String? name,
   });
   Future<String?> removeFederationNode(String nodeId);
+  Future<String?> renameFederationNode(String nodeId, String name);
   Future<List<FederationNodeLogEntry>> federationNodeLog(String nodeId);
   Future<String> sshMachineFingerprint({required String host, int port = 22});
 

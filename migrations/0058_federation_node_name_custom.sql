@@ -1,0 +1,1 @@
+ALTER TABLE federation_nodes ADD COLUMN name_custom INTEGER NOT NULL DEFAULT 0;

@@ -201,6 +201,19 @@ mixin NodeStore on AppStateBase {
     }
   }
 
+  @override
+  Future<String?> renameFederationNode(String nodeId, String name) async {
+    try {
+      await hubApi.renameFederationNode(nodeId, name);
+      await refreshFederationNodes();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
   /// Deregister a satellite from the active hub (owner only). Returns an
   /// error string on failure.
   @override

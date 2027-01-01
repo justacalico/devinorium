@@ -156,8 +156,8 @@ pub struct Config {
     /// accounts, or UI. The process prints a pairing code at startup and
     /// serves the `/api/node/*` agent-execution surface for a hub.
     pub satellite: bool,
-    /// Display name for this node, advertised to the hub and shown in node
-    /// pickers. Defaults to the machine hostname.
+    /// Configured display name. Empty means [`Self::display_node_name`]
+    /// uses the computer's name.
     pub node_name: String,
     /// Bundled local mode only: when the owner's stdin pipe closes, keep the
     /// server alive until active agent runs finish instead of interrupting
@@ -437,18 +437,10 @@ impl Config {
         self.satellite
     }
 
-    /// This node's display name: configured name, else the machine hostname,
-    /// else a generic label.
+    /// This node's display name: the configured name, otherwise the name of
+    /// the computer this server is running on.
     pub fn display_node_name(&self) -> String {
-        if !self.node_name.is_empty() {
-            return self.node_name.clone();
-        }
-        env::var("HOSTNAME")
-            .ok()
-            .or_else(|| env::var("COMPUTERNAME").ok())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "node".to_string())
+        crate::machine_name::resolve(&self.node_name)
     }
 
     /// Switch into `--dev` mode: bind a random OS-assigned port and use a

@@ -1103,6 +1103,14 @@
       }
     }
   },
+  "renameNode": "重命名机器",
+  "@renameNode": {
+    "description": "Button and dialog title for renaming a paired machine"
+  },
+  "renameNodeHint": "显示在机器列表里，用来区分每台电脑。",
+  "@renameNodeHint": {
+    "description": "Help text in the rename machine dialog"
+  },
   "tailscaleDescription": "从同一 Tailnet 中的其他设备访问此服务器",
   "@tailscaleDescription": {
     "description": "Tailscale 设置卡片中的帮助文本"
