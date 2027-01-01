@@ -889,6 +889,37 @@ html[data-theme="dark"] .platform-icon img {
   font-weight: 800;
 }
 
+.flatpak-install {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.flatpak-install h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  letter-spacing: -.01em;
+}
+
+.flatpak-install p,
+.flatpak-install small {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.flatpak-install pre {
+  margin: 14px 0 10px;
+  padding: 13px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--select-bg);
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
 .download-group.empty .platform-list {
   border: 0;
 }

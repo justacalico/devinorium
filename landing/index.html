@@ -243,6 +243,13 @@
           <div id="release-error" class="release-error" hidden>
             <a href="https://gitlab.com/HttpAnimations/devinorium/-/releases" target="_blank" rel="noreferrer" data-i18n="download.fallback">Open releases on GitLab</a>
           </div>
+          <section class="flatpak-install" aria-labelledby="flatpak-install-title">
+            <h3 id="flatpak-install-title" data-i18n="download.flatpakTitle">Install the Linux Flatpak</h3>
+            <p data-i18n="download.flatpakText">Signed x86_64 and aarch64 builds are available from the Devinorium Flatpak repository.</p>
+            <pre><code>flatpak remote-add --user --if-not-exists devinorium https://devinorium-5e99e4.gitlab.io/flatpak/devinorium.flatpakrepo
+flatpak install --user devinorium gitlab.openlyst.devinorium</code></pre>
+            <small data-i18n="download.flatpakHelp">The repository is GPG signed. Verify fingerprint EDFE06EBDDA5973008E01CC69D23170822EDF465 before installing.</small>
+          </section>
         </div>
       </div>
     </section>
