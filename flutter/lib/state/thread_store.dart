@@ -426,6 +426,7 @@ class ThreadStore {
   Future<void> sendMessage() async {
     final prompt = _promptForMode(composerText.trim());
     if (prompt.isEmpty &&
+        attachments.isEmpty &&
         pathRefs.isEmpty &&
         threadReferences.isEmpty &&
         gitReferences.isEmpty &&

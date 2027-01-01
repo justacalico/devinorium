@@ -8,6 +8,7 @@ import 'package:web/web.dart' as web;
 import '../client/core_strings.dart';
 import '../models/models.dart' show tryDecodeJson, sanitizeHttpErrorBody;
 import 'api_types.dart';
+import 'multipart_body.dart';
 import 'sse_parser.dart';
 
 const _maxEventBytes = 4 * 1024 * 1024;
@@ -48,26 +49,20 @@ Future<void> _runSse({
 }) async {
   web.ReadableStreamDefaultReader? reader;
   try {
-    web.FormData? requestBody;
+    JSAny? requestBody;
+    final requestHeaders = web.Headers();
     if (method == 'POST') {
-      final form = web.FormData();
-      if (fields != null) {
-        for (final e in fields.entries) {
-          form.append(e.key, e.value.toJS);
-        }
-      }
-      for (final a in attachments ?? []) {
-        final blob = web.Blob(
-          <JSAny>[a.bytes.toJS].toJS,
-          web.BlobPropertyBag(type: a.mime),
-        );
-        form.append('file', blob, a.filename);
-      }
-      requestBody = form;
+      final multipart = await encodeMultipartBody(
+        fields: fields ?? const {},
+        attachments: attachments ?? const [],
+      );
+      requestBody = multipart.bytes.toJS;
+      requestHeaders.append('content-type', multipart.contentType);
     }
 
     final init = web.RequestInit(
       method: method,
+      headers: requestHeaders,
       body: requestBody,
       credentials: 'include',
       signal: abort.signal,

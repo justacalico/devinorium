@@ -664,6 +664,7 @@ class _ComposerState extends State<_Composer> {
   void _submit(AppState state) {
     final store = _threadStore;
     if ((_effectivePrompt(state).isNotEmpty ||
+            (store?.attachments ?? state.attachments).isNotEmpty ||
             (store?.pathRefs ?? state.pathRefs).isNotEmpty ||
             (store?.threadReferences ?? state.threadReferences).isNotEmpty ||
             _gitRefsFor(state).isNotEmpty ||
@@ -1487,6 +1488,9 @@ class _ComposerState extends State<_Composer> {
                                                 (_effectivePrompt(
                                                       state,
                                                     ).isNotEmpty ||
+                                                    model
+                                                        .attachments
+                                                        .isNotEmpty ||
                                                     model.pathRefs.isNotEmpty ||
                                                     model
                                                         .threadReferences

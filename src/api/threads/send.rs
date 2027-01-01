@@ -161,6 +161,7 @@ async fn prepare_send(
     resolve_git_refs(state, user, thread, &mut input).await;
     resolve_machine_refs(state, user, &mut input).await?;
     if input.prompt.trim().is_empty()
+        && input.attachments.is_empty()
         && input.context_refs.is_empty()
         && input.thread_refs.is_empty()
         && input.git_refs.is_empty()
@@ -483,14 +484,15 @@ pub(crate) async fn read_send_fields(
     Ok(fields)
 }
 
-/// Validate raw send fields into a [SendInput]. Requires a non-empty prompt
-/// or at least one context/thread reference.
+/// Validate raw send fields into a [SendInput]. Requires a non-empty prompt,
+/// an attachment, or at least one context/thread reference.
 pub(crate) fn send_input_from_fields(fields: SendFields) -> Result<SendInput, Box<Response>> {
     let prompt = match fields.prompt {
         Some(p) if !p.trim().is_empty() => p,
-        // References alone are a valid message: the context block makes up
-        // the effective prompt sent to the provider.
-        _ if !fields.context_paths.is_empty()
+        // Attachments and references alone are valid messages: the attachment
+        // blocks or context block make up the effective prompt sent to the provider.
+        _ if !fields.attachments.is_empty()
+            || !fields.context_paths.is_empty()
             || !fields.referenced_thread_ids.is_empty()
             || !fields.git_ref_inputs.is_empty()
             || !fields.machine_ids.is_empty() =>
@@ -868,6 +870,25 @@ mod tests {
         // The metadata index is the upload's position among sent files; the
         // attachment endpoint serves the blob under that key.
         assert_eq!(input.att_meta[0]["index"], 0);
+    }
+
+    #[tokio::test]
+    async fn parse_send_multipart_accepts_attachment_without_prompt() {
+        let body = "--boundary\r\n\
+            content-type: image/png\r\n\
+            content-disposition: form-data; name=\"file\"; filename=\"image.png\"\r\n\r\n\
+            png bytes\r\n\
+            --boundary--\r\n";
+        let req = Request::builder()
+            .method("POST")
+            .header("content-type", "multipart/form-data; boundary=boundary")
+            .body(Body::from(body.as_bytes().to_vec()))
+            .unwrap();
+        let multipart = Multipart::from_request(req, &()).await.unwrap();
+        let input = parse_send_multipart(multipart).await.unwrap();
+        assert_eq!(input.prompt, "");
+        assert_eq!(input.attachments.len(), 1);
+        assert_eq!(input.attachments[0].mime, "image/png");
     }
 
     #[tokio::test]

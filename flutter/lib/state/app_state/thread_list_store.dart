@@ -915,6 +915,7 @@ mixin ThreadListStore on AppStateBase {
     final store = threadStore ?? _activeStore;
     if (store == null) return;
     if (store.composerText.trim().isEmpty &&
+        store.attachments.isEmpty &&
         store.pathRefs.isEmpty &&
         store.threadReferences.isEmpty &&
         store.gitReferences.isEmpty &&
