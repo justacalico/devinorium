@@ -16,7 +16,7 @@ use crate::providers::{
     TOOL_OUTPUT_TAIL_BYTES,
 };
 
-use super::wire::{Item, TokenUsage};
+use super::wire::{Item, TokenBreakdown, TokenUsage};
 
 /// Per-turn accumulator: maps codex item ids to the part they own.
 #[derive(Default)]
@@ -28,7 +28,8 @@ pub struct TurnTranslator {
     /// Bounded tail of `*/outputDelta` text for tool items that have not
     /// reported a final `aggregatedOutput` yet.
     output_buffers: HashMap<String, OutputBuffer>,
-    /// Latest cumulative session token usage.
+    /// Latest cumulative session usage. Cached prompt re-reads stay in
+    /// `cached_read_tokens` and are left out of `input_tokens` and `total_tokens`.
     pub usage: Option<UsageSnapshot>,
 }
 
@@ -41,6 +42,27 @@ struct OutputBuffer {
 impl OutputBuffer {
     fn push(&mut self, delta: &str) {
         self.truncated = append_output_tail(&mut self.text, delta, self.truncated);
+    }
+}
+
+/// Codex `total.inputTokens` and `total.totalTokens` add the full prompt of
+/// every model call in the thread, and cache hits are most of that prompt.
+/// A long tool loop then reports tens of millions of tokens for a few
+/// hundred thousand of real usage. Codex's own status line uses
+/// `blended_total`: uncached input plus output. Cache hits stay visible on
+/// their own counter.
+fn usage_from_totals(total: &TokenBreakdown) -> UsageSnapshot {
+    let uncached = total.input_tokens.saturating_sub(total.cached_input_tokens);
+    UsageSnapshot {
+        input_tokens: uncached,
+        output_tokens: total.output_tokens,
+        thought_tokens: total.reasoning_output_tokens,
+        cached_read_tokens: total.cached_input_tokens,
+        cached_write_tokens: total.cache_write_input_tokens,
+        total_tokens: uncached.saturating_add(total.output_tokens),
+        cost_amount: None,
+        cost_currency: None,
+        per_turn: false,
     }
 }
 
@@ -87,17 +109,7 @@ impl TurnTranslator {
             "thread/tokenUsage/updated" => {
                 let usage: TokenUsage =
                     serde_json::from_value(params.get("tokenUsage")?.clone()).ok()?;
-                self.usage = Some(UsageSnapshot {
-                    input_tokens: usage.total.input_tokens,
-                    output_tokens: usage.total.output_tokens,
-                    thought_tokens: usage.total.reasoning_output_tokens,
-                    cached_read_tokens: usage.total.cached_input_tokens,
-                    cached_write_tokens: usage.total.cache_write_input_tokens,
-                    total_tokens: usage.total.total_tokens,
-                    cost_amount: None,
-                    cost_currency: None,
-                    per_turn: false,
-                });
+                self.usage = Some(usage_from_totals(&usage.total));
                 None
             }
             _ => None,
@@ -609,7 +621,51 @@ mod tests {
             &mut parts,
         );
         let u = t.usage.unwrap();
-        assert_eq!(u.total_tokens, 15);
+        assert_eq!(u.input_tokens, 7);
+        assert_eq!(u.output_tokens, 5);
+        assert_eq!(u.cached_read_tokens, 3);
+        assert_eq!(u.total_tokens, 12);
         assert_eq!(u.thought_tokens, 2);
+        assert!(!u.per_turn);
+    }
+
+    #[test]
+    fn token_usage_does_not_count_cached_prompt_rereads() {
+        let mut t = TurnTranslator::new();
+        let mut parts = vec![];
+        t.apply(
+            "thread/tokenUsage/updated",
+            &json!({"tokenUsage":{"total":{
+                "inputTokens":1_000_000,"outputTokens":2_000,"reasoningOutputTokens":400,
+                "cachedInputTokens":990_000,"cacheWriteInputTokens":0,"totalTokens":1_002_000
+            },"last":{
+                "inputTokens":180_000,"outputTokens":300,"reasoningOutputTokens":40,
+                "cachedInputTokens":179_000,"totalTokens":180_300
+            }}}),
+            &mut parts,
+        );
+        let u = t.usage.unwrap();
+        assert_eq!(u.input_tokens, 10_000);
+        assert_eq!(u.cached_read_tokens, 990_000);
+        assert_eq!(u.output_tokens, 2_000);
+        assert_eq!(u.thought_tokens, 400);
+        assert_eq!(u.total_tokens, 12_000);
+    }
+
+    #[test]
+    fn token_usage_clamps_when_cached_exceeds_input() {
+        let mut t = TurnTranslator::new();
+        let mut parts = vec![];
+        t.apply(
+            "thread/tokenUsage/updated",
+            &json!({"tokenUsage":{"total":{
+                "inputTokens":100,"outputTokens":5,"cachedInputTokens":150,"totalTokens":105
+            }}}),
+            &mut parts,
+        );
+        let u = t.usage.unwrap();
+        assert_eq!(u.input_tokens, 0);
+        assert_eq!(u.cached_read_tokens, 150);
+        assert_eq!(u.total_tokens, 5);
     }
 }
