@@ -945,6 +945,8 @@ mixin AuthStore on AppStateBase {
 
   void _invalidateProviderInstanceCaches(String id) {
     _modelsByProvider.removeWhere((key, _) => key.startsWith('$id@'));
+    _modelsFetchedAt.removeWhere((key, _) => key.startsWith('$id@'));
+    _modelsInflight.removeWhere((key, _) => key.startsWith('$id@'));
     if (_modelsProvider == id) {
       _models = [];
       _modelsProvider = '';
@@ -1369,6 +1371,8 @@ mixin AuthStore on AppStateBase {
     _modelsNode = '';
     _models = [];
     _modelsByProvider.clear();
+    _modelsFetchedAt.clear();
+    _modelsInflight.clear();
     _clearCachedProviders();
     _providerDrivers = [];
     ++_modelsRequestSeq;

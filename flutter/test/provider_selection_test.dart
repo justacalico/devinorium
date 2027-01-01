@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:devinorium_frontend/api/api_client.dart';
 import 'package:devinorium_frontend/api/api_service.dart';
@@ -28,6 +30,7 @@ class _ProviderApi extends ApiService {
   final providersNodeIds = <String?>[];
   final providersByNode = <String?, List<ProviderInfo>>{};
   List<ModelInfo> modelsToReturn = const [];
+  Future<List<ModelInfo>>? modelsFuture;
   String threadProviderId = 'devin-cli';
   Thread? createdThread;
 
@@ -112,7 +115,7 @@ class _ProviderApi extends ApiService {
   Future<List<ModelInfo>> listModels({String? provider, String? nodeId}) {
     modelsProviders.add(provider);
     modelsNodeIds.add(nodeId);
-    return Future.value(modelsToReturn);
+    return modelsFuture ?? Future.value(modelsToReturn);
   }
 
   @override
@@ -784,5 +787,93 @@ void main() {
     expect(state.selectedProvider, 'opencode');
     expect(api.providersNodeIds, [null, null]);
     expect(state.providers.single.isAvailable, isTrue);
+  });
+
+  test(
+    'models added after startup appear once the catalog cache expires',
+    () async {
+      final start = DateTime.utc(2027, 1, 1, 12);
+      final api = _ProviderApi()
+        ..modelsToReturn = [
+          ModelInfo(
+            id: 'opencode/big-pickle',
+            label: 'Big Pickle',
+            costTier: 'free',
+            family: 'opencode',
+          ),
+        ];
+      api.providersByNode[null] = [
+        ProviderInfo(id: 'opencode', name: 'OpenCode'),
+      ];
+      final state = AppState.test(
+        api: api,
+        selectedProvider: 'opencode',
+        selectedModel: 'opencode/big-pickle',
+      );
+      addTearDown(state.dispose);
+
+      await withClock(Clock(() => start), () async {
+        await state.ensureModelsFor('opencode');
+      });
+      expect(state.models.map((m) => m.id), ['opencode/big-pickle']);
+      expect(api.modelsProviders, ['opencode']);
+
+      // The user adds a custom model to opencode's config after devinorium
+      // started. A fresh call within the TTL still uses the cached catalog.
+      api.modelsToReturn = [
+        ...api.modelsToReturn,
+        ModelInfo(
+          id: 'polystrata/qwen4-35b',
+          label: 'Qwen4 35B',
+          costTier: 'free',
+          family: 'polystrata',
+        ),
+      ];
+      await withClock(
+        Clock(() => start.add(const Duration(seconds: 5))),
+        () async {
+          await state.ensureModelsFor('opencode');
+          await state.preloadModelCatalogs();
+        },
+      );
+      expect(api.modelsProviders, ['opencode']);
+
+      // Once the catalog expires, opening the picker refetches and shows the
+      // newly configured model without restarting devinorium.
+      await withClock(
+        Clock(() => start.add(const Duration(seconds: 20))),
+        () async {
+          await state.preloadModelCatalogs();
+          await state.ensureModelsFor('opencode');
+        },
+      );
+      expect(api.modelsProviders, ['opencode', 'opencode']);
+      expect(state.models.map((m) => m.id), [
+        'opencode/big-pickle',
+        'polystrata/qwen4-35b',
+      ]);
+    },
+  );
+
+  test('concurrent catalog loads share one in-flight request', () async {
+    final api = _ProviderApi()
+      ..modelsToReturn = [
+        ModelInfo(id: 'm1', label: 'm1', costTier: 'free', family: 'f'),
+      ];
+    final completer = Completer<List<ModelInfo>>();
+    api.modelsFuture = completer.future;
+    api.providersByNode[null] = [
+      ProviderInfo(id: 'opencode', name: 'OpenCode'),
+    ];
+    final state = AppState.test(api: api, selectedProvider: 'opencode');
+    addTearDown(state.dispose);
+
+    final ensure = state.ensureModelsFor('opencode');
+    final preload = state.preloadModelCatalogs();
+    completer.complete(api.modelsToReturn);
+    await Future.wait([ensure, preload]);
+
+    expect(api.modelsProviders, ['opencode']);
+    expect(state.models.map((m) => m.id), ['m1']);
   });
 }

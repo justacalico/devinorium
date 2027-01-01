@@ -92,6 +92,8 @@ abstract class AppStateBase extends ChangeNotifier {
   Set<String> get _favoriteModelKeys;
   set _favoriteModelsWrite(Future<void> value);
   Map<String, List<ModelInfo>> get _modelsByProvider;
+  Map<String, DateTime> get _modelsFetchedAt;
+  Map<String, Future<List<ModelInfo>>> get _modelsInflight;
   Map<String, List<ProviderInfo>> get _providersByMachine;
   List<ProviderInfo> get _providers;
   set _providers(List<ProviderInfo> value);
