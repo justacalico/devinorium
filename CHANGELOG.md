@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.155.1 - 2027-01-01
+#### Bug Fixes
+- 给多行 if 补上花括号 - (3a6b66a) - HttpAnimations
+- 配对机器使用本机名称并支持重命名 - (1ce40cd) - HttpAnimations
+
+- - -
+
 ## v0.155.0 - 2027-01-01
 #### Features
 - 在下载页展示 Flatpak 安装方式 - (0326c9c) - HttpAnimations
