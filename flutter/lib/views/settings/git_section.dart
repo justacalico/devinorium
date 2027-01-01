@@ -64,11 +64,10 @@ class _GitSectionState extends State<_GitSection> {
     final theme = Theme.of(context);
     final l = l10n(context);
 
-    return Selector<AppState, ({
-      List<GitConnection> connections,
-      bool loading,
-      String globalError,
-    })>(
+    return Selector<
+      AppState,
+      ({List<GitConnection> connections, bool loading, String globalError})
+    >(
       selector: (_, s) => (
         connections: s.gitConnections,
         loading: s.loadingGitConnections,
@@ -81,13 +80,7 @@ class _GitSectionState extends State<_GitSection> {
         List<Widget> children = [];
 
         if (model.globalError.isNotEmpty && !model.loading) {
-          children.add(
-            Text(
-              model.globalError,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.error),
-            ),
-          );
+          children.add(ErrorPrompt(message: model.globalError));
           children.add(const SizedBox(height: 16));
         }
 
@@ -108,10 +101,7 @@ class _GitSectionState extends State<_GitSection> {
           }
         }
 
-        return _SectionCard(
-          title: l.git,
-          children: children,
-        );
+        return _SectionCard(title: l.git, children: children);
       },
     );
   }
@@ -124,8 +114,8 @@ class _GitSectionState extends State<_GitSection> {
   ) {
     final status = conn.authed
         ? (conn.host != null
-            ? '${l.connectedAs(conn.account ?? '')} (${conn.host})'
-            : l.connectedAs(conn.account ?? ''))
+              ? '${l.connectedAs(conn.account ?? '')} (${conn.host})'
+              : l.connectedAs(conn.account ?? ''))
         : l.notConnected;
 
     if (!conn.enabled) {
@@ -180,8 +170,8 @@ class _GitSectionState extends State<_GitSection> {
   ) {
     final status = conn.authed
         ? (conn.host != null
-            ? '${l.connectedAs(conn.account ?? '')} (${conn.host})'
-            : l.connectedAs(conn.account ?? ''))
+              ? '${l.connectedAs(conn.account ?? '')} (${conn.host})'
+              : l.connectedAs(conn.account ?? ''))
         : l.notConnected;
 
     if (!conn.enabled) {
@@ -239,9 +229,7 @@ class _GitSectionState extends State<_GitSection> {
       title: conn.name,
       subtitle: conn.comingSoon
           ? l.comingSoon
-          : (conn.authed
-              ? l.connectedAs(conn.account ?? '')
-              : l.notConnected),
+          : (conn.authed ? l.connectedAs(conn.account ?? '') : l.notConnected),
     );
   }
 }

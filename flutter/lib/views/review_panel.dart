@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
+import '../widgets/error_prompt.dart';
 
 typedef _ReviewPanelModel = ({
   int? projectId,
@@ -153,13 +154,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
             if (model.error.isNotEmpty && model.changes != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
-                child: Text(
-                  model.error,
-                  style: TextStyle(
-                    color: theme.colorScheme.error,
-                    fontSize: 12,
-                  ),
-                ),
+                child: ErrorPrompt(message: model.error),
               ),
             Expanded(child: _buildBody(context, state, model)),
           ],
@@ -192,12 +187,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
       if (model.error.isNotEmpty) {
         return Padding(
           padding: const EdgeInsets.all(16),
-          child: Text(
-            model.error,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          ),
+          child: ErrorPrompt(message: model.error),
         );
       }
       return _Placeholder(text: l.notGitRepo);
@@ -211,12 +201,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
       if (model.remoteError.isNotEmpty) {
         return Padding(
           padding: const EdgeInsets.all(16),
-          child: Text(
-            model.remoteError,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          ),
+          child: ErrorPrompt(message: model.remoteError),
         );
       }
       return _Placeholder(text: l.reviewNoRemote);
@@ -250,12 +235,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
         if (model.remoteError.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
-            child: Text(
-              model.remoteError,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
+            child: ErrorPrompt(message: model.remoteError),
           ),
         Expanded(
           child: _showIssues
@@ -313,12 +293,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
         if (model.mrsError.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
-            child: Text(
-              model.mrsError,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
+            child: ErrorPrompt(message: model.mrsError),
           ),
         for (final mr in model.mergeRequests)
           _mergeRequestRow(context, state, remote, mr, l, theme),
@@ -357,12 +332,7 @@ class _ReviewPanelState extends State<ReviewPanel> {
         if (model.issuesError.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
-            child: Text(
-              model.issuesError,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
+            child: ErrorPrompt(message: model.issuesError),
           ),
         for (final issue in model.issues)
           _issueRow(context, state, remote, issue, theme),

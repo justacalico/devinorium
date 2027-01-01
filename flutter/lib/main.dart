@@ -21,12 +21,14 @@ import 'views/dev_merge_request_dialog.dart';
 import 'views/dialogs.dart';
 import 'views/sidebar.dart';
 import 'widgets/desktop_zoom.dart';
+import 'widgets/error_prompt.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   debugLogSink = debugPrint;
   debugLogEnabled = kDebugMode;
   useLocalizedCoreStrings();
+  installCustomErrorWidget();
   await initializeWindow();
 
   final themeProvider = ThemeProvider();
@@ -277,36 +279,12 @@ class _GlobalErrorBanner extends StatelessWidget {
         if (globalError.isEmpty) return const SizedBox.shrink();
         final state = context.read<AppState>();
         return Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Material(
-            color: Theme.of(context).colorScheme.errorContainer,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.error_outline,
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      globalError,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: state.clearGlobalError,
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
-                ],
-              ),
-            ),
+          left: 16,
+          right: 16,
+          bottom: 16,
+          child: ErrorPrompt(
+            message: globalError,
+            onDismiss: state.clearGlobalError,
           ),
         );
       },

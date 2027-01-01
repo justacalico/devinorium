@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../state/thread_store.dart';
+import '../widgets/error_prompt.dart';
 
 part 'branch_toolbar_items.dart';
 
@@ -567,12 +568,7 @@ class _BranchToolbarState extends State<BranchToolbar> {
                     ),
                     if (error.isNotEmpty) ...[
                       const SizedBox(height: 12),
-                      Text(
-                        error,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
+                      ErrorPrompt(message: error),
                     ],
                   ],
                 ),

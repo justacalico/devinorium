@@ -314,6 +314,7 @@ class _ProviderInstanceDialogState extends State<_ProviderInstanceDialog> {
               children: [
                 if (!editing) ...[
                   DropdownButtonFormField<String>(
+                    errorBuilder: formErrorBuilder,
                     initialValue: _driver,
                     decoration: _decoration(l.providerDriver),
                     items: [
@@ -331,7 +332,7 @@ class _ProviderInstanceDialogState extends State<_ProviderInstanceDialog> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                TextFormField(
+                AppTextFormField(
                   controller: _displayName,
                   decoration: _decoration(l.name),
                   enabled: !_saving,
@@ -354,6 +355,7 @@ class _ProviderInstanceDialogState extends State<_ProviderInstanceDialog> {
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
+                        errorBuilder: formErrorBuilder,
                         key: const Key('provider_instance_icon'),
                         initialValue:
                             iconChoices.any((item) => item.$1 == _icon)
@@ -376,6 +378,7 @@ class _ProviderInstanceDialogState extends State<_ProviderInstanceDialog> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: DropdownButtonFormField<String>(
+                        errorBuilder: formErrorBuilder,
                         key: const Key('provider_instance_color'),
                         initialValue:
                             colorChoices.any((item) => item.$1 == _accentColor)
@@ -401,7 +404,7 @@ class _ProviderInstanceDialogState extends State<_ProviderInstanceDialog> {
                 const SizedBox(height: 12),
                 for (final field in launchFields) ...[
                   if (field.key == 'commandPath')
-                    TextFormField(
+                    AppTextFormField(
                       controller: _commandPath,
                       decoration: _decoration(l.command),
                       enabled: !_saving,
@@ -533,10 +536,7 @@ class _ProviderInstanceDialogState extends State<_ProviderInstanceDialog> {
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(
-                    _error!,
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
+                  ErrorPrompt(message: _error!),
                 ],
               ],
             ),

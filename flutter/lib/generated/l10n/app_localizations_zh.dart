@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2921,4 +2922,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get deleteWorktreeUnsafeConfirm => '此工作树有未保存或未推送的内容。仍要删除吗？';
+
+  @override
+  String get screenFailed => '这部分界面加载失败';
 }

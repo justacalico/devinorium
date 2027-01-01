@@ -169,8 +169,7 @@ class _LocalWebuiSectionState extends State<_LocalWebuiSection> {
             child: Center(child: CircularProgressIndicator()),
           )
         else if (status == null) ...[
-          if (_error.isNotEmpty)
-            Text(_error, style: TextStyle(color: theme.colorScheme.error)),
+          if (_error.isNotEmpty) ErrorPrompt(message: _error),
           const SizedBox(height: 8),
           OutlinedButton(
             key: const Key('local_webui_retry'),
@@ -213,7 +212,7 @@ class _LocalWebuiSectionState extends State<_LocalWebuiSection> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: TextFormField(
+                child: AppTextFormField(
                   key: const Key('local_webui_port'),
                   controller: _port,
                   decoration: InputDecoration(labelText: l.localWebuiPort),
@@ -236,10 +235,7 @@ class _LocalWebuiSectionState extends State<_LocalWebuiSection> {
           ),
           if (!status.passwordSet || !totpEnabled) ...[
             const SizedBox(height: 12),
-            Text(
-              l.localWebuiPasswordNeeded,
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
+            ErrorPrompt(message: l.localWebuiPasswordNeeded),
           ],
           SwitchListTile(
             key: const Key('local_webui_enabled'),
@@ -255,7 +251,7 @@ class _LocalWebuiSectionState extends State<_LocalWebuiSection> {
           ),
           if (_error.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(_error, style: TextStyle(color: theme.colorScheme.error)),
+            ErrorPrompt(message: _error),
           ],
         ],
       ],
@@ -326,7 +322,7 @@ class _LocalWebuiPasswordDialogState extends State<_LocalWebuiPasswordDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (widget.hasPassword) ...[
-              TextFormField(
+              AppTextFormField(
                 controller: _current,
                 decoration: InputDecoration(labelText: l.currentPassword),
                 obscureText: true,
@@ -335,7 +331,7 @@ class _LocalWebuiPasswordDialogState extends State<_LocalWebuiPasswordDialog> {
               ),
               const SizedBox(height: 12),
             ],
-            TextFormField(
+            AppTextFormField(
               key: const Key('local_webui_new_password'),
               controller: _password,
               decoration: InputDecoration(labelText: l.newPassword),
@@ -348,7 +344,7 @@ class _LocalWebuiPasswordDialogState extends State<_LocalWebuiPasswordDialog> {
               },
             ),
             const SizedBox(height: 12),
-            TextFormField(
+            AppTextFormField(
               key: const Key('local_webui_confirm_password'),
               controller: _confirm,
               decoration: InputDecoration(labelText: l.confirmNewPassword),
@@ -360,10 +356,7 @@ class _LocalWebuiPasswordDialogState extends State<_LocalWebuiPasswordDialog> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+              ErrorPrompt(message: _error!),
             ],
           ],
         ),

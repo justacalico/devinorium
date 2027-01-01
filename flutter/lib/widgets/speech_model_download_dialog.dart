@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../api/api_service.dart';
 import '../l10n/l10n.dart';
 import '../models/models.dart';
+import 'error_prompt.dart';
 
 class SpeechModelDownloadDialog extends StatefulWidget {
   final ApiService api;
@@ -108,12 +109,7 @@ class _SpeechModelDownloadDialogState extends State<SpeechModelDownloadDialog> {
                     Text(l.downloadSpeechModelBody),
                     if (_error != null) ...[
                       const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.error,
-                        ),
-                      ),
+                      ErrorPrompt(message: _error!),
                     ],
                     const SizedBox(height: 16),
                     for (final model in models.models) ...[

@@ -2,6 +2,8 @@ import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
+import '../widgets/app_text_form_field.dart';
+import '../widgets/error_prompt.dart';
 
 class CreateUserDialog extends StatefulWidget {
   final AppState state;
@@ -58,7 +60,7 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextFormField(
+            AppTextFormField(
               controller: _username,
               decoration: InputDecoration(
                 labelText: l10n(context).username,
@@ -71,16 +73,18 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
                   v == null || v.trim().isEmpty ? l10n(context).required : null,
             ),
             const SizedBox(height: 12),
-            TextFormField(
+            AppTextFormField(
               controller: _password,
               decoration: InputDecoration(
                 labelText: l10n(context).password,
                 border: const OutlineInputBorder(),
                 isDense: true,
                 suffixIcon: IconButton(
-                  icon: Icon(_obscure
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined),
+                  icon: Icon(
+                    _obscure
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
                   onPressed: () => setState(() => _obscure = !_obscure),
                 ),
               ),
@@ -96,10 +100,7 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+              ErrorPrompt(message: _error!),
             ],
           ],
         ),

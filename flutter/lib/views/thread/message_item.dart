@@ -599,12 +599,7 @@ class _MessageItemState extends State<_MessageItem> {
                 ],
                 if (showLoadError) ...[
                   const SizedBox(height: 4),
-                  Text(
-                    _error,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
+                  ErrorPrompt(message: _error),
                 ],
                 if (message.attachments != null &&
                     message.attachments!.isNotEmpty) ...[

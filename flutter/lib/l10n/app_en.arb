@@ -2410,5 +2410,7 @@
   "deleteWorktreeConfirm": "Delete this worktree? The conversation and branch stay intact, and the worktree is recreated when you continue the thread.",
   "@deleteWorktreeConfirm": {},
   "deleteWorktreeUnsafeConfirm": "This worktree has unsaved or unpushed work. Delete it anyway?",
-  "@deleteWorktreeUnsafeConfirm": {}
+  "@deleteWorktreeUnsafeConfirm": {},
+  "screenFailed": "This part of the screen failed to load",
+  "@screenFailed": {}
 }

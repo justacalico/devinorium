@@ -182,10 +182,7 @@ class _WorktreeCleanupCardState extends State<_WorktreeCleanupCard> {
           if (_error.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                _error,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+              child: ErrorPrompt(message: _error),
             ),
           FilledButton(
             key: const Key('worktree_cleanup_save'),
