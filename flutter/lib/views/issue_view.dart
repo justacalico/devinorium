@@ -43,8 +43,9 @@ class IssueView extends StatelessWidget {
         onAction: onAction,
       );
     }
-    if (detail.isLoading)
+    if (detail.isLoading) {
       return const Center(child: CircularProgressIndicator());
+    }
     if (detail.isError) {
       return _ErrorView(error: '${detail.errorOrNull}', onRetry: onRetry);
     }
