@@ -2,7 +2,6 @@
 //! latest published `@openai/codex` release from the npm registry.
 
 use once_cell::sync::Lazy;
-use tokio::process::Command;
 
 use crate::providers::version::{fetch_latest_version, parse_version_output, ProviderVersion};
 
@@ -33,7 +32,7 @@ async fn installed_version(bin: &str, env: &[(String, String)]) -> Option<String
     }
     let output = tokio::time::timeout(
         std::time::Duration::from_secs(10),
-        Command::new(bin)
+        crate::shell_path::provider_command(bin)
             .arg("--version")
             .envs(env.iter().cloned())
             .kill_on_drop(true)

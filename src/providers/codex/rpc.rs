@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, Command};
+use tokio::process::{Child, ChildStdin};
 use tokio::sync::{mpsc, oneshot, Mutex};
 
 use super::wire::{parse_message, Incoming};
@@ -114,7 +114,7 @@ impl AppServer {
             // ETXTBSY can fire when exec'ing a binary that was written moments
             // ago (installer mid-copy, tests); retry briefly.
             for _ in 0..5 {
-                let mut cmd = Command::new(bin);
+                let mut cmd = crate::shell_path::provider_command(bin);
                 cmd.args(extra_args)
                     .args(["app-server", "--stdio"])
                     .envs(env.iter().cloned())

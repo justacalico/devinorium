@@ -579,6 +579,7 @@ impl Provider for CodexProvider {
     }
 
     async fn health_check(&self) -> anyhow::Result<()> {
+        crate::shell_path::prepare_provider_command(&self.bin);
         if which::which(&self.bin).is_err() {
             anyhow::bail!("provider command not found: {}", self.bin);
         }

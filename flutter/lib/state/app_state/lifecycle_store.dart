@@ -25,6 +25,11 @@ mixin LifecycleStore on AppStateBase {
     if (_isResuming) return;
     _isResuming = true;
     try {
+      if (_providers.any(
+        (provider) => provider.enabled && !provider.isAvailable,
+      )) {
+        await _ensureProvidersForMachine(_activeProjectNodeId, force: true);
+      }
       if (_healthTimer == null) {
         startHealthChecks();
       }

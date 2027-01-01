@@ -14,7 +14,6 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use base64::Engine as _;
 use serde::Deserialize;
-use tokio::process::Command;
 use tokio::sync::Mutex;
 
 use agent_client_protocol::{
@@ -107,6 +106,7 @@ impl AcpProvider {
     }
 
     pub(crate) fn acp_agent(&self, extra_env: &[String], extra_args: Vec<String>) -> AcpAgent {
+        crate::shell_path::prepare_provider_command(&self.bin);
         let mut config = AcpAgentConfig::new(self.bin.clone())
             .args(self.launch_args.clone())
             .args(extra_args)
@@ -171,7 +171,10 @@ impl AcpProvider {
     pub async fn do_health_check(&self) -> anyhow::Result<()> {
         let path = tokio::task::spawn_blocking({
             let bin = self.bin.clone();
-            move || which::which(&bin)
+            move || {
+                crate::shell_path::prepare_provider_command(&bin);
+                which::which(&bin)
+            }
         })
         .await?;
 
@@ -620,7 +623,7 @@ impl AcpProvider {
     async fn fetch_devin_models(&self) -> anyhow::Result<Vec<ModelInfo>> {
         let output = tokio::time::timeout(
             std::time::Duration::from_secs(15),
-            Command::new(&self.bin)
+            crate::shell_path::provider_command(&self.bin)
                 .args(["models", "list", "--format", "json"])
                 .envs(self.env.iter().cloned())
                 .current_dir(".")
