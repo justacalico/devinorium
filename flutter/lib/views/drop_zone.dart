@@ -7,6 +7,9 @@ import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
+import '../models/window_drag.dart';
+import '../services/window_drag_hub.dart';
+import '../services/window_drag_marker.dart';
 import '../state/app_state.dart';
 import '../utils/attachment_reader.dart';
 import '../utils/media_picker.dart';
@@ -48,8 +51,7 @@ class _DropZoneState extends State<DropZone> {
   late final DropZoneController _controller;
   final _defaultMediaPicker = ImagePickerMediaPicker();
 
-  MediaPicker get _mediaPicker =>
-      widget.mediaPicker ?? _defaultMediaPicker;
+  MediaPicker get _mediaPicker => widget.mediaPicker ?? _defaultMediaPicker;
 
   static const _maxSize = 8 * 1024 * 1024;
 
@@ -82,9 +84,7 @@ class _DropZoneState extends State<DropZone> {
         case AttachSource.browse:
           return await _pickNativeFiles(multiple: multiple);
         case AttachSource.photoLibrary:
-          final files = await _mediaPicker.pickGalleryMedia(
-            multiple: multiple,
-          );
+          final files = await _mediaPicker.pickGalleryMedia(multiple: multiple);
           return await _readMediaFiles(files);
         case AttachSource.camera:
           final mode = await showCameraCaptureSheet(context);
@@ -98,9 +98,9 @@ class _DropZoneState extends State<DropZone> {
       }
     } catch (e) {
       if (mounted) {
-        context
-            .read<AppState>()
-            .setGlobalError(l10n(context).dropZonePickFilesFailed('$e'));
+        context.read<AppState>().setGlobalError(
+          l10n(context).dropZonePickFilesFailed('$e'),
+        );
       }
       return [];
     }
@@ -118,15 +118,13 @@ class _DropZoneState extends State<DropZone> {
     if (_webCtrl == null) return [];
     try {
       final files = await _webCtrl!.pickFiles(multiple: multiple);
-      final results = await Future.wait(
-        files.map((f) => _readWebFile(f)),
-      );
+      final results = await Future.wait(files.map((f) => _readWebFile(f)));
       return await _collect(results);
     } catch (e) {
       if (mounted) {
-        context
-            .read<AppState>()
-            .setGlobalError(l10n(context).dropZonePickFilesFailed('$e'));
+        context.read<AppState>().setGlobalError(
+          l10n(context).dropZonePickFilesFailed('$e'),
+        );
       }
       return [];
     }
@@ -153,14 +151,16 @@ class _DropZoneState extends State<DropZone> {
       }
       if (files.isEmpty) return [];
       final results = await Future.wait(
-        files.map((f) => readAttachment(_PlatformFileSource(f), maxSize: _maxSize)),
+        files.map(
+          (f) => readAttachment(_PlatformFileSource(f), maxSize: _maxSize),
+        ),
       );
       return await _collect(results);
     } catch (e) {
       if (mounted) {
-        context
-            .read<AppState>()
-            .setGlobalError(l10n(context).dropZonePickFilesFailed('$e'));
+        context.read<AppState>().setGlobalError(
+          l10n(context).dropZonePickFilesFailed('$e'),
+        );
       }
       return [];
     }
@@ -217,9 +217,9 @@ class _DropZoneState extends State<DropZone> {
       }
     } catch (e) {
       if (mounted) {
-        context
-            .read<AppState>()
-            .setGlobalError(l10n(context).dropZoneAttachFilesFailed('$e'));
+        context.read<AppState>().setGlobalError(
+          l10n(context).dropZoneAttachFilesFailed('$e'),
+        );
       }
     }
     if (mounted) setState(() => _hovering = false);
@@ -228,12 +228,10 @@ class _DropZoneState extends State<DropZone> {
   Future<void> _handleDesktopDrop(DropDoneDetails detail) async {
     final results = <AttachmentResult>[];
     for (final item in detail.files) {
+      if (namesWindowDragFile(item.path)) continue;
       if (item is DropItemDirectory) continue;
       results.add(
-        await readAttachment(
-          _DropItemSource(item),
-          maxSize: _maxSize,
-        ),
+        await readAttachment(_DropItemSource(item), maxSize: _maxSize),
       );
     }
     try {
@@ -245,9 +243,9 @@ class _DropZoneState extends State<DropZone> {
       }
     } catch (e) {
       if (mounted) {
-        context
-            .read<AppState>()
-            .setGlobalError(l10n(context).dropZoneAttachFilesFailed('$e'));
+        context.read<AppState>().setGlobalError(
+          l10n(context).dropZoneAttachFilesFailed('$e'),
+        );
       }
     }
     if (mounted) setState(() => _hovering = false);
@@ -265,8 +263,7 @@ class _DropZoneState extends State<DropZone> {
     return switch (Theme.of(context).platform) {
       TargetPlatform.linux ||
       TargetPlatform.macOS ||
-      TargetPlatform.windows =>
-        true,
+      TargetPlatform.windows => true,
       _ => false,
     };
   }
@@ -291,9 +288,9 @@ class _DropZoneState extends State<DropZone> {
           onDropFiles: (fs) => _handleWebDrop(fs),
           onError: (err) {
             if (mounted) {
-              context
-                  .read<AppState>()
-                  .setGlobalError(l10n(context).dropZoneAttachFilesFailed(err ?? ''));
+              context.read<AppState>().setGlobalError(
+                l10n(context).dropZoneAttachFilesFailed(err ?? ''),
+              );
             }
           },
         ),
@@ -304,16 +301,46 @@ class _DropZoneState extends State<DropZone> {
   }
 
   Widget _buildDesktop() {
+    final hub = WindowDragHub.instance;
     return DropTarget(
-      onDragEntered: (_) => setState(() => _hovering = true),
-      onDragExited: (_) => setState(() => _hovering = false),
-      onDragDone: (detail) => _handleDesktopDrop(detail),
+      onDragEntered: (details) {
+        final payload = WindowDragMarker.readActive();
+        if (payload != null) {
+          hub.enter(payload);
+          hub.move(details.globalPosition);
+          return;
+        }
+        setState(() => _hovering = true);
+      },
+      onDragExited: (_) {
+        if (hub.payload != null) {
+          hub.leave();
+          return;
+        }
+        setState(() => _hovering = false);
+      },
+      onDragUpdated: (details) {
+        if (hub.payload != null) {
+          hub.move(details.globalPosition);
+        }
+      },
+      onDragDone: (detail) {
+        final payload = payloadForDesktopDrop(
+          paths: [for (final item in detail.files) item.path],
+          rawText: detail.rawText,
+          hovering: hub.payload,
+          readActive: WindowDragMarker.readActive,
+        );
+        if (payload != null) {
+          hub.dropAt(detail.globalPosition, payload);
+          if (mounted) setState(() => _hovering = false);
+          return;
+        }
+        _handleDesktopDrop(detail);
+      },
       child: Stack(
         fit: StackFit.expand,
-        children: [
-          widget.child,
-          if (_hovering) const _DropOverlay(),
-        ],
+        children: [widget.child, if (_hovering) const _DropOverlay()],
       ),
     );
   }
@@ -412,8 +439,9 @@ class _DropItemSource implements AttachmentSource {
         return await item.readAsBytes();
       } finally {
         if (ok) {
-          await DesktopDrop.instance
-              .stopAccessingSecurityScopedResource(bookmark: bookmark);
+          await DesktopDrop.instance.stopAccessingSecurityScopedResource(
+            bookmark: bookmark,
+          );
         }
       }
     }
@@ -436,10 +464,7 @@ class _DropOverlay extends StatelessWidget {
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: theme.colorScheme.primary,
-            width: 2,
-          ),
+          border: Border.all(color: theme.colorScheme.primary, width: 2),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

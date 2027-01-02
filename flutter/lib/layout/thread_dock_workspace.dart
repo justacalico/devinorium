@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../models/models.dart';
 import '../models/thread_drag.dart';
+import '../models/window_drag.dart';
+import '../services/window_drag_hub.dart';
 import '../state/app_state.dart';
 import '../state/thread_store.dart';
 import '../views/thread_page.dart';
@@ -29,6 +31,16 @@ class _ThreadDockWorkspaceState extends State<ThreadDockWorkspace> {
   var _visibleThreadIds = <String>{};
 
   @override
+  void initState() {
+    super.initState();
+    WindowDragHub.instance.addListener(_onRemoteDrag);
+  }
+
+  void _onRemoteDrag() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final appState = context.read<AppState>();
@@ -48,6 +60,7 @@ class _ThreadDockWorkspaceState extends State<ThreadDockWorkspace> {
 
   @override
   void dispose() {
+    WindowDragHub.instance.removeListener(_onRemoteDrag);
     _appState?.removeListener(_queueSync);
     _dockStore?.removeListener(_queueSync);
     super.dispose();
@@ -177,13 +190,18 @@ class _ThreadDockWorkspaceState extends State<ThreadDockWorkspace> {
             : _threadPageKey(activeThreadId),
       );
     } else {
+      final remote = WindowDragHub.instance.payload;
+      final remoteSource =
+          remote != null && remote.kind == WindowDragKind.thread
+          ? remote.source
+          : null;
       content = ThreadDockView(
         layout: dockStore.layout,
         draggingSource: _draggingThreadId != null
             ? ThreadDragSource.pane
             : dockStore.draggedThreadId != null
             ? ThreadDragSource.sidebar
-            : null,
+            : remoteSource,
         onChanged: dockStore.update,
         onActivate: _activateThread,
         onClose: _closeThread,

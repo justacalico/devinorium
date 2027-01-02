@@ -1537,9 +1537,8 @@ class _ComposerState extends State<_Composer> {
                                                 threadStore: _threadStore,
                                               );
                                             } else if (!voiceBusy &&
-                                                (_effectivePrompt(
-                                                      state,
-                                                    ).isNotEmpty ||
+                                                (_effectivePrompt(state)
+                                                        .isNotEmpty ||
                                                     model
                                                         .attachments
                                                         .isNotEmpty ||
@@ -1733,39 +1732,56 @@ class _GitRefDropTarget extends StatelessWidget {
     final theme = Theme.of(context);
     final state = context.read<AppState>();
     final threadStore = context.read<ThreadStore?>();
-    return DragTarget<GitReference>(
-      onWillAcceptWithDetails: (_) {
+    return WindowDragRegion(
+      accepts: (payload) {
+        if (payload.kind != WindowDragKind.git) return false;
         final sending = threadStore?.sending ?? state.sending;
         final sendPending = threadStore?.sendPending ?? state.sendPending;
-        return !sending && !sendPending;
+        return !sending && !sendPending && payload.git != null;
       },
-      onAcceptWithDetails: (details) {
+      onAccept: (payload, _) {
         final sending = threadStore?.sending ?? state.sending;
         final sendPending = threadStore?.sendPending ?? state.sendPending;
-        if (sending || sendPending) return;
-        state.addGitReference(details.data, threadStore: threadStore);
+        final git = payload.git;
+        if (sending || sendPending || git == null) return;
+        state.addGitReference(git, threadStore: threadStore);
       },
-      builder: (context, candidateData, rejectedData) {
-        return Stack(
-          children: [
-            child,
-            if (candidateData.isNotEmpty)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(_outerRadius),
-                      border: Border.all(
-                        color: theme.colorScheme.primary,
-                        width: 2,
+      child: DragTarget<GitReference>(
+        onWillAcceptWithDetails: (_) {
+          final sending = threadStore?.sending ?? state.sending;
+          final sendPending = threadStore?.sendPending ?? state.sendPending;
+          return !sending && !sendPending;
+        },
+        onAcceptWithDetails: (details) {
+          final sending = threadStore?.sending ?? state.sending;
+          final sendPending = threadStore?.sendPending ?? state.sendPending;
+          if (sending || sendPending) return;
+          state.addGitReference(details.data, threadStore: threadStore);
+        },
+        builder: (context, candidateData, rejectedData) {
+          final hot =
+              candidateData.isNotEmpty || WindowDragRegion.hotOf(context);
+          return Stack(
+            children: [
+              child,
+              if (hot)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(_outerRadius),
+                        border: Border.all(
+                          color: theme.colorScheme.primary,
+                          width: 2,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -1783,52 +1799,75 @@ class _ThreadRefDropTarget extends StatelessWidget {
     final theme = Theme.of(context);
     final state = context.read<AppState>();
     final threadStore = context.read<ThreadStore?>();
-    return DragTarget<Object>(
-      onWillAcceptWithDetails: (details) {
-        final thread = threadFromDragData(details.data);
+    return WindowDragRegion(
+      accepts: (payload) {
+        if (payload.kind != WindowDragKind.thread ||
+            payload.source != ThreadDragSource.sidebar) {
+          return false;
+        }
         final sending = threadStore?.sending ?? state.sending;
         final sendPending = threadStore?.sendPending ?? state.sendPending;
         final activeThreadId = threadStore?.threadId ?? state.activeThreadId;
-        return thread != null &&
-            threadDragSource(details.data) == ThreadDragSource.sidebar &&
-            !sending &&
-            !sendPending &&
-            thread.id != activeThreadId;
+        return !sending && !sendPending && payload.id != activeThreadId;
       },
-      onAcceptWithDetails: (details) {
+      onAccept: (payload, _) {
         final sending = threadStore?.sending ?? state.sending;
         final sendPending = threadStore?.sendPending ?? state.sendPending;
-        if (sending || sendPending) {
-          return;
-        }
-        final thread = threadFromDragData(details.data);
-        if (thread == null) return;
+        if (sending || sendPending) return;
         state.addThreadReference(
-          ThreadReference(id: thread.id, title: thread.title),
+          ThreadReference(id: payload.id, title: payload.title),
           threadStore: threadStore,
         );
       },
-      builder: (context, candidateData, rejectedData) {
-        return Stack(
-          children: [
-            child,
-            if (candidateData.isNotEmpty)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(_outerRadius),
-                      border: Border.all(
-                        color: theme.colorScheme.primary,
-                        width: 2,
+      child: DragTarget<Object>(
+        onWillAcceptWithDetails: (details) {
+          final thread = threadFromDragData(details.data);
+          final sending = threadStore?.sending ?? state.sending;
+          final sendPending = threadStore?.sendPending ?? state.sendPending;
+          final activeThreadId = threadStore?.threadId ?? state.activeThreadId;
+          return thread != null &&
+              threadDragSource(details.data) == ThreadDragSource.sidebar &&
+              !sending &&
+              !sendPending &&
+              thread.id != activeThreadId;
+        },
+        onAcceptWithDetails: (details) {
+          final sending = threadStore?.sending ?? state.sending;
+          final sendPending = threadStore?.sendPending ?? state.sendPending;
+          if (sending || sendPending) {
+            return;
+          }
+          final thread = threadFromDragData(details.data);
+          if (thread == null) return;
+          state.addThreadReference(
+            ThreadReference(id: thread.id, title: thread.title),
+            threadStore: threadStore,
+          );
+        },
+        builder: (context, candidateData, rejectedData) {
+          final hot =
+              candidateData.isNotEmpty || WindowDragRegion.hotOf(context);
+          return Stack(
+            children: [
+              child,
+              if (hot)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(_outerRadius),
+                        border: Border.all(
+                          color: theme.colorScheme.primary,
+                          width: 2,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -1846,46 +1885,66 @@ class _PathRefDropTarget extends StatelessWidget {
     final theme = Theme.of(context);
     final state = context.read<AppState>();
     final threadStore = context.read<ThreadStore?>();
-    return DragTarget<FileTreeNode>(
-      onWillAcceptWithDetails: (_) {
+    return WindowDragRegion(
+      accepts: (payload) {
+        if (payload.kind != WindowDragKind.path) return false;
         final sending = threadStore?.sending ?? state.sending;
         final sendPending = threadStore?.sendPending ?? state.sendPending;
         return !sending && !sendPending;
       },
-      onAcceptWithDetails: (details) {
+      onAccept: (payload, _) {
         final sending = threadStore?.sending ?? state.sending;
         final sendPending = threadStore?.sendPending ?? state.sendPending;
-        if (sending || sendPending) {
-          return;
-        }
-        final node = details.data;
+        if (sending || sendPending) return;
         state.addPathRef(
-          node.fullPathString,
-          isDir: node.entry.isDir,
+          payload.path,
+          isDir: payload.isDir,
           threadStore: threadStore,
         );
       },
-      builder: (context, candidateData, rejectedData) {
-        return Stack(
-          children: [
-            child,
-            if (candidateData.isNotEmpty)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(_outerRadius),
-                      border: Border.all(
-                        color: theme.colorScheme.primary,
-                        width: 2,
+      child: DragTarget<FileTreeNode>(
+        onWillAcceptWithDetails: (_) {
+          final sending = threadStore?.sending ?? state.sending;
+          final sendPending = threadStore?.sendPending ?? state.sendPending;
+          return !sending && !sendPending;
+        },
+        onAcceptWithDetails: (details) {
+          final sending = threadStore?.sending ?? state.sending;
+          final sendPending = threadStore?.sendPending ?? state.sendPending;
+          if (sending || sendPending) {
+            return;
+          }
+          final node = details.data;
+          state.addPathRef(
+            node.fullPathString,
+            isDir: node.entry.isDir,
+            threadStore: threadStore,
+          );
+        },
+        builder: (context, candidateData, rejectedData) {
+          final hot =
+              candidateData.isNotEmpty || WindowDragRegion.hotOf(context);
+          return Stack(
+            children: [
+              child,
+              if (hot)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(_outerRadius),
+                        border: Border.all(
+                          color: theme.colorScheme.primary,
+                          width: 2,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 }

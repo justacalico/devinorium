@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
+import '../models/window_drag.dart';
 import '../widgets/error_prompt.dart';
+import '../widgets/window_drag_starter.dart';
 
 typedef _ReviewPanelModel = ({
   int? projectId,
@@ -467,7 +469,8 @@ class _ReviewPanelState extends State<ReviewPanel> {
   }
 
   Widget _gitRefDrag({required GitReference reference, required Widget child}) {
-    return Draggable<GitReference>(
+    return WindowDragStarter<GitReference>(
+      payload: WindowDragPayload.git(reference),
       data: reference,
       affinity: Axis.horizontal,
       feedback: Material(
