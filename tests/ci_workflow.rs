@@ -26,7 +26,7 @@ fn clock_constraint_accepts_the_ci_flutter_test_pin() {
         .lines()
         .find_map(|line| line.strip_prefix("  clock: "))
         .expect("missing clock dependency");
-    assert_eq!(constraint, "^1.1.2");
+    assert_eq!(constraint, "^1.1.3");
 }
 
 #[test]
