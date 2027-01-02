@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.157.2 - 2027-01-02
+#### Bug Fixes
+- 让会话拖拽可以跨窗口放下 - (83160bd) - HttpAnimations
+- 去掉网卡标志上多余的类型转换 - (af721f5) - HttpAnimations
+- 线程里选择在线机器时不再显示为离线 - (568d8c0) - HttpAnimations
+
+- - -
+
 ## v0.157.1 - 2027-01-02
 #### Bug Fixes
 - 将全局错误提示改为右上角通知 - (6f06414) - HttpAnimations
