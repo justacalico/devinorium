@@ -5,7 +5,7 @@
 //! notifications to the consumer through [`AppServer::next_event`]. Stderr is
 //! drained into the tracing log so a chatty server cannot fill its pipe.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -27,7 +27,9 @@ const MAX_STDOUT_LINE: usize = 4 * 1024 * 1024;
 const MAX_STDERR_LINE: usize = 16 * 1024;
 
 /// Backpressure bound on queued server events. Once full, the reader task
-/// pauses instead of buffering without limit.
+/// pauses instead of buffering without limit. An in-flight request drains
+/// the queue so a burst of notifications before the response cannot stall
+/// the reader until the request times out.
 const EVENT_CHANNEL_CAP: usize = 1024;
 
 /// Read one `\n`-terminated line into `buf`, capping its length at `max`.
@@ -85,6 +87,7 @@ pub struct AppServer {
     stdin: Mutex<ChildStdin>,
     pending: Arc<Mutex<PendingMap>>,
     events: Mutex<mpsc::Receiver<ServerEvent>>,
+    buffered: Mutex<VecDeque<ServerEvent>>,
     next_id: AtomicU64,
     _child: Child,
 }
@@ -257,6 +260,7 @@ impl AppServer {
             stdin: Mutex::new(stdin),
             pending,
             events: Mutex::new(event_rx),
+            buffered: Mutex::new(VecDeque::new()),
             next_id: AtomicU64::new(1),
             _child: child,
         }))
@@ -280,6 +284,10 @@ impl AppServer {
     fn teardown(&self) {}
 
     /// Send a request and wait for its response.
+    ///
+    /// Notifications and server requests that arrive first are kept for
+    /// [`Self::next_event`]. Leaving them in the bounded channel would block
+    /// the reader before it could deliver this response.
     pub async fn request(&self, method: &str, params: Value) -> anyhow::Result<Value> {
         self.request_with_timeout(method, params, std::time::Duration::from_secs(120))
             .await
@@ -303,20 +311,56 @@ impl AppServer {
             return Err(e);
         }
 
-        let result = match tokio::time::timeout(dur, rx).await {
-            Err(_) => {
-                // Drop the pending entry or it lingers until the server dies.
+        let deadline = std::time::Instant::now() + dur;
+        tokio::pin!(rx);
+        let result = loop {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            if remaining.is_zero() {
                 self.pending.lock().await.remove(&id);
                 return Err(anyhow::anyhow!(
                     "codex app-server request {method} timed out"
                 ));
             }
-            Ok(rx) => {
-                rx.map_err(|_| anyhow::anyhow!("codex app-server dropped response channel"))?
+
+            let mut events = self.events.lock().await;
+            tokio::select! {
+                biased;
+                incoming = &mut rx => {
+                    drop(events);
+                    break incoming;
+                }
+                event = events.recv() => {
+                    drop(events);
+                    match event {
+                        Some(event) => self.buffered.lock().await.push_back(event),
+                        None => {
+                            let remaining =
+                                deadline.saturating_duration_since(std::time::Instant::now());
+                            match tokio::time::timeout(remaining, &mut rx).await {
+                                Ok(incoming) => break incoming,
+                                Err(_) => {
+                                    self.pending.lock().await.remove(&id);
+                                    return Err(anyhow::anyhow!(
+                                        "codex app-server request {method} timed out"
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+                _ = tokio::time::sleep(remaining) => {
+                    drop(events);
+                    self.pending.lock().await.remove(&id);
+                    return Err(anyhow::anyhow!(
+                        "codex app-server request {method} timed out"
+                    ));
+                }
             }
         };
 
-        result.map_err(|e| anyhow::anyhow!("{method} failed: {e}"))
+        result
+            .map_err(|_| anyhow::anyhow!("codex app-server dropped response channel"))?
+            .map_err(|e| anyhow::anyhow!("{method} failed: {e}"))
     }
 
     /// Send a client notification (no id, no response).
@@ -345,6 +389,9 @@ impl AppServer {
 
     /// Wait for the next server request or notification.
     pub async fn next_event(&self) -> ServerEvent {
+        if let Some(event) = self.buffered.lock().await.pop_front() {
+            return event;
+        }
         self.events
             .lock()
             .await
@@ -522,6 +569,58 @@ done
         match server.next_event().await {
             ServerEvent::Notification { method, .. } => assert_eq!(method, "seen"),
             other => panic!("expected notification, got {other:?}"),
+        }
+    }
+
+    /// More notifications than the event channel holds can arrive before the
+    /// response. The request must still complete, and the consumer must see
+    /// those notifications afterwards.
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn request_survives_a_notification_burst_before_the_response() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("codex");
+        let burst = EVENT_CHANNEL_CAP + 8;
+        std::fs::write(
+            &path,
+            format!(
+                r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"ping"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+      i=0
+      while [ "$i" -lt {burst} ]; do
+        printf '%s\n' '{{"method":"noise","params":{{"n":'"$i"'}}}}'
+        i=$((i + 1))
+      done
+      printf '{{"id":%s,"result":{{"pong":true}}}}\n' "$id"
+      ;;
+  esac
+done
+"#
+            ),
+        )
+        .unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let server = AppServer::spawn(&path.to_string_lossy(), dir.path(), &[])
+            .await
+            .unwrap();
+        let resp = server
+            .request_with_timeout("ping", json!({}), std::time::Duration::from_secs(5))
+            .await
+            .unwrap();
+        assert_eq!(resp["pong"], true);
+
+        let mut seen = 0;
+        while seen < burst {
+            match tokio::time::timeout(std::time::Duration::from_secs(2), server.next_event()).await
+            {
+                Ok(ServerEvent::Notification { method, .. }) if method == "noise" => seen += 1,
+                other => panic!("notification {seen} of {burst}: {other:?}"),
+            }
         }
     }
 }

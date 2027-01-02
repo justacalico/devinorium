@@ -1,15 +1,15 @@
 //! Codex provider: drives `codex app-server --stdio`, the JSON-RPC transport
 //! built into the Codex CLI.
 //!
-//! One child process is spawned per prompt turn — matching the ACP provider's
+//! One child process is spawned per prompt turn, matching the ACP provider's
 //! model. New conversations open with `thread/start`, follow-ups reopen the
-//! persisted thread with `thread/resume` (`excludeTurns`, so no history is
-//! replayed), and each message runs as a `turn/start` whose notifications
-//! stream back until `turn/completed`.
+//! same thread with `thread/resume` (`excludeTurns`, so no history is
+//! replayed) using `thread.id` from that result, and each message runs as a
+//! `turn/start` whose notifications stream back until `turn/completed`.
+//! `sessionId` is the session-tree root, not the id a follow-up resumes.
 
 use std::path::Path;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -371,17 +371,13 @@ impl CodexProvider {
         let turn: Turn = serde_json::from_value::<TurnResponse>(result)?.turn;
         let turn_id = turn.id;
 
-        // When the user cancels, interrupt the turn so the thread keeps its
-        // context for follow-up messages. The watcher holds an `AppServer`
-        // clone, so it must be aborted when the turn ends — a finished or
-        // failed turn would otherwise leak the task and the child process.
-        // The thread id can change mid-turn (provisional id -> rollout id),
-        // so the watcher reads the live value instead of the id captured at
-        // spawn time.
-        let live_thread_id = Arc::new(std::sync::Mutex::new(thread_id.clone()));
+        // When the user cancels, interrupt this thread so a follow-up can
+        // resume it. The watcher holds an `AppServer` clone, so it must be
+        // aborted when the turn ends. A finished or failed turn would
+        // otherwise leak the task and the child process.
+        let interrupt_thread = thread_id.clone();
         let cancel_watcher = options.cancel_signal.clone().map(|flag| {
             let server = server.clone();
-            let live = live_thread_id.clone();
             let turn_id = turn_id.clone();
             let isolated_thread = options
                 .isolated
@@ -395,16 +391,12 @@ impl CodexProvider {
                 if let Some(thread_id) = isolated_thread {
                     crate::isolated_workspace::kill_agent(&thread_id).await;
                 }
-                let tid = live.lock().map(|t| t.clone()).unwrap_or_default();
-                if tid.is_empty() {
-                    return;
-                }
                 // Fire and forget: the reply is irrelevant and awaiting it
                 // would keep the child alive for the request timeout.
                 let _ = server
                     .send_untracked(
                         "turn/interrupt",
-                        json!({ "threadId": tid, "turnId": turn_id }),
+                        json!({ "threadId": interrupt_thread, "turnId": turn_id }),
                     )
                     .await;
             })
@@ -414,55 +406,31 @@ impl CodexProvider {
         let mut translator = TurnTranslator::new();
         let mut parts = Vec::new();
         let part_callback = options.part_callback.clone();
-        // `thread/start` returns a provisional id; codex re-announces the
-        // thread once it is persisted (rollout id) via `thread/started`. Track
-        // the latest id so follow-up `thread/resume` calls hit the rollout.
-        let mut thread_id = thread_id;
 
         let completed_turn = loop {
             match server.next_event().await {
                 ServerEvent::Notification { method, params } => {
-                    // Ignore stale notifications from other turns (e.g. a
-                    // replayed item after resume).
-                    if let Some(tid) = params.get("turnId").and_then(Value::as_str) {
-                        if tid != turn_id {
-                            continue;
-                        }
-                    }
-                    // Any notification carrying a threadId may reveal the
-                    // persisted rollout id once the first turn runs.
+                    // A notification `threadId` can belong to a subagent or
+                    // another thread in the session tree. Adopting it would
+                    // make the next follow-up resume the wrong thread.
                     if let Some(tid) = params
                         .get("threadId")
                         .and_then(Value::as_str)
                         .filter(|s| !s.is_empty())
                     {
                         if tid != thread_id {
-                            thread_id = tid.to_string();
-                            set_live_thread_id(&live_thread_id, tid);
-                            if let Some(ref cb) = options.session_callback {
-                                cb(thread_id.clone()).await;
-                            }
+                            continue;
+                        }
+                    }
+                    // Ignore stale notifications from other turns (e.g. a
+                    // replayed item after resume). `turn/completed` has no
+                    // top-level turnId; the nested turn id is checked below.
+                    if let Some(tid) = params.get("turnId").and_then(Value::as_str) {
+                        if tid != turn_id {
+                            continue;
                         }
                     }
                     match method.as_str() {
-                        "thread/started" => {
-                            if let Some(t) = params.get("thread") {
-                                let id = t
-                                    .get("sessionId")
-                                    .or_else(|| t.get("id"))
-                                    .and_then(Value::as_str)
-                                    .filter(|s| !s.is_empty());
-                                if let Some(id) = id {
-                                    if id != thread_id {
-                                        thread_id = id.to_string();
-                                        set_live_thread_id(&live_thread_id, id);
-                                        if let Some(ref cb) = options.session_callback {
-                                            cb(thread_id.clone()).await;
-                                        }
-                                    }
-                                }
-                            }
-                        }
                         "turn/completed" => {
                             let turn: Option<Turn> = params
                                 .get("turn")
@@ -509,7 +477,7 @@ impl CodexProvider {
         };
 
         // Release the thread writer so a later app-server process can resume
-        // it — the lock is not dropped when the child exits.
+        // it. The lock is not dropped when the child exits.
         let _ = server
             .request("thread/unsubscribe", json!({ "threadId": thread_id }))
             .await;
@@ -547,14 +515,6 @@ impl Drop for AbortOnDrop {
 
 fn sanitize_filename(name: &str) -> String {
     crate::providers::acp::content::sanitize(name)
-}
-
-/// Publish the live codex thread id for the cancel watcher; ignores a
-/// poisoned lock rather than panicking the event loop.
-fn set_live_thread_id(live: &std::sync::Mutex<String>, id: &str) {
-    if let Ok(mut guard) = live.lock() {
-        *guard = id.to_string();
-    }
 }
 
 /// Normalize a reasoning effort value so provider aliases (`extra_high`,
@@ -683,12 +643,13 @@ while IFS= read -r line; do
       printf '%s\n' "$line" >> "__LOGDIR__/turn_start.log"
       printf '{"id":%s,"result":{"turn":{"id":"tu-1","items":[],"status":"inProgress"}}}\n' "$id"
       printf '%s\n' '{"method":"thread/started","params":{"thread":{"id":"th-1","sessionId":"roll-9"}}}'
-      printf '%s\n' '{"method":"item/agentMessage/delta","params":{"threadId":"roll-9","turnId":"tu-1","itemId":"m1","delta":"Hel"}}'
+      printf '%s\n' '{"method":"item/agentMessage/delta","params":{"threadId":"roll-9","turnId":"tu-1","itemId":"x","delta":"XXX"}}'
+      printf '%s\n' '{"method":"item/agentMessage/delta","params":{"threadId":"th-1","turnId":"tu-1","itemId":"m1","delta":"Hel"}}'
       printf '%s\n' '{"method":"item/agentMessage/delta","params":{"threadId":"th-1","turnId":"tu-1","itemId":"m1","delta":"lo"}}'
       printf '%s\n' '{"method":"item/started","params":{"threadId":"th-1","turnId":"tu-1","startedAtMs":0,"item":{"id":"c1","type":"commandExecution","command":"echo hi","commandActions":[],"cwd":"/tmp","status":"inProgress"}}}'
       printf '%s\n' '{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","completedAtMs":1,"item":{"id":"c1","type":"commandExecution","command":"echo hi","commandActions":[],"cwd":"/tmp","status":"completed","aggregatedOutput":"hi\n","exitCode":0}}}'
       printf '%s\n' '{"method":"thread/tokenUsage/updated","params":{"threadId":"th-1","turnId":"tu-1","tokenUsage":{"total":{"inputTokens":10,"outputTokens":4,"reasoningOutputTokens":1,"cachedInputTokens":0,"totalTokens":14},"last":{"inputTokens":10,"outputTokens":4,"reasoningOutputTokens":1,"cachedInputTokens":0,"totalTokens":14}}}}'
-      printf '%s\n' '{"method":"turn/completed","params":{"threadId":"roll-9","turn":{"id":"tu-1","items":[],"status":"completed"}}}'
+      printf '%s\n' '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"completed"}}}'
       ;;
     *'"method":"thread/unsubscribe"'*)
       id=$(id_of "$line")
@@ -707,9 +668,9 @@ done
         path
     }
 
-    /// Variant fake for the cancel path: `turn/start` announces the rollout
-    /// id via `thread/started` but never completes on its own — the turn ends
-    /// only after `turn/interrupt` arrives, which is logged for assertion.
+    /// Variant fake for the cancel path: `turn/start` emits `thread/started`
+    /// with a session-tree id, then waits. The turn ends only after
+    /// `turn/interrupt` arrives, which is logged for assertion.
     #[cfg(unix)]
     fn fake_codex_interrupt(dir: &Path) -> PathBuf {
         let path = dir.join("codex");
@@ -736,7 +697,7 @@ while IFS= read -r line; do
       printf '%s\n' "$line" >> "__LOGDIR__/interrupts.log"
       id=$(id_of "$line")
       printf '{"id":%s,"result":{}}\n' "$id"
-      printf '%s\n' '{"method":"turn/completed","params":{"threadId":"roll-9","turn":{"id":"tu-1","items":[],"status":"completed"}}}'
+      printf '%s\n' '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"completed"}}}'
       ;;
     *'"method":"thread/unsubscribe"'*)
       id=$(id_of "$line")
@@ -790,8 +751,9 @@ done
             .await
             .unwrap();
 
-        // The durable rollout id is announced mid-turn via `thread/started`.
-        assert_eq!(resp.session_id, "roll-9");
+        // `thread.id` from thread/start is the id follow-ups resume.
+        // `sessionId` and a side `threadId` must not replace it.
+        assert_eq!(resp.session_id, "th-1");
         assert_eq!(resp.reply, "Hello");
         assert_eq!(resp.usage.unwrap().total_tokens, 14);
         assert!(
@@ -886,7 +848,7 @@ done
 
     #[tokio::test]
     #[cfg(unix)]
-    async fn cancel_interrupts_with_the_rollout_thread_id() {
+    async fn cancel_interrupts_the_open_thread() {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake_codex_interrupt(dir.path());
         let provider = CodexProvider::new(bin.to_string_lossy().into());
@@ -903,7 +865,7 @@ done
                 .await
         });
 
-        // Cancel once the rollout id has been announced and processed.
+        // Cancel once the turn is running and `thread/started` has been sent.
         for _ in 0..200 {
             if dir.path().join("turn_started").exists() {
                 break;
@@ -918,11 +880,11 @@ done
             .expect("turn did not finish after interrupt")
             .unwrap()
             .unwrap();
-        assert_eq!(resp.session_id, "roll-9");
+        assert_eq!(resp.session_id, "th-1");
 
         let log = std::fs::read_to_string(dir.path().join("interrupts.log")).unwrap();
-        assert!(log.contains(r#""threadId":"roll-9""#), "{log}");
-        assert!(!log.contains(r#""threadId":"th-1""#), "{log}");
+        assert!(log.contains(r#""threadId":"th-1""#), "{log}");
+        assert!(!log.contains(r#""threadId":"roll-9""#), "{log}");
     }
 
     #[tokio::test]
@@ -942,6 +904,97 @@ done
             .unwrap();
 
         assert_eq!(resp.reply, "Hello");
+    }
+
+    /// A follow-up resumes the stored thread id, sends the new prompt on that
+    /// thread, and ignores a side `sessionId` or `threadId`.
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn follow_up_resumes_the_same_thread() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("codex");
+        let script = r#"#!/bin/sh
+id_of() { printf '%s' "$1" | sed -n 's/.*"id":\([0-9]*\).*/\1/p'; }
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*)
+      id=$(id_of "$line")
+      printf '{"id":%s,"result":{"userAgent":"fake"}}\n' "$id"
+      ;;
+    *'"method":"model/list"'*)
+      id=$(id_of "$line")
+      printf '{"id":%s,"result":{"data":[{"id":"gpt-test","model":"gpt-test","displayName":"GPT Test","description":"d","hidden":false,"isDefault":true,"defaultReasoningEffort":"low","supportedReasoningEfforts":[{"reasoningEffort":"low","description":"Low"}]}]}}\n' "$id"
+      ;;
+    *'"method":"thread/resume"'*)
+      printf '%s\n' "$line" >> "__LOGDIR__/requests.log"
+      id=$(id_of "$line")
+      printf '{"id":%s,"result":{"thread":{"id":"th-kept","cliVersion":"0","createdAt":0,"cwd":"/tmp","ephemeral":false,"modelProvider":"openai","preview":"","projectId":"","sessionId":"sess-other","source":"","status":"","turns":[],"updatedAt":0}}}\n' "$id"
+      ;;
+    *'"method":"thread/start"'*)
+      printf '%s\n' "$line" >> "__LOGDIR__/requests.log"
+      id=$(id_of "$line")
+      printf '{"id":%s,"result":{}}\n' "$id"
+      ;;
+    *'"method":"turn/start"'*)
+      printf '%s\n' "$line" >> "__LOGDIR__/requests.log"
+      id=$(id_of "$line")
+      printf '{"id":%s,"result":{"turn":{"id":"tu-9","items":[],"status":"inProgress"}}}\n' "$id"
+      printf '%s\n' '{"method":"thread/started","params":{"thread":{"id":"th-kept","sessionId":"sess-other"}}}'
+      printf '%s\n' '{"method":"thread/status/changed","params":{"threadId":"subagent-1","status":{"type":"idle"}}}'
+      printf '%s\n' '{"method":"item/agentMessage/delta","params":{"threadId":"subagent-1","turnId":"tu-9","itemId":"x","delta":"FOREIGN"}}'
+      printf '%s\n' '{"method":"item/agentMessage/delta","params":{"threadId":"th-kept","turnId":"tu-9","itemId":"m1","delta":"pong"}}'
+      printf '%s\n' '{"method":"turn/completed","params":{"threadId":"th-kept","turn":{"id":"tu-9","items":[],"status":"completed"}}}'
+      ;;
+    *'"method":"thread/unsubscribe"'*)
+      printf '%s\n' "$line" >> "__LOGDIR__/requests.log"
+      id=$(id_of "$line")
+      printf '{"id":%s,"result":{"status":"unsubscribed"}}\n' "$id"
+      ;;
+  esac
+done
+"#
+        .replace("__LOGDIR__", &dir.path().display().to_string());
+        std::fs::write(&path, script).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let sessions = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut opts = options(dir.path());
+        {
+            let sessions = sessions.clone();
+            opts.session_callback = Some(Arc::new(move |sid| {
+                let sessions = sessions.clone();
+                Box::pin(async move {
+                    sessions.lock().unwrap().push(sid);
+                })
+            }));
+        }
+
+        let provider = CodexProvider::new(path.to_string_lossy().into());
+        let resp = provider
+            .send(SendRequest {
+                session_id: "th-kept".into(),
+                prompt: "follow up please".into(),
+                options: opts,
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(resp.reply, "pong");
+        let requests = std::fs::read_to_string(dir.path().join("requests.log")).unwrap();
+        assert!(requests.contains("thread/resume"), "{requests}");
+        assert!(requests.contains(r#""threadId":"th-kept""#), "{requests}");
+        assert!(requests.contains(r#""excludeTurns":true"#), "{requests}");
+        assert!(requests.contains("follow up please"), "{requests}");
+        assert!(requests.contains("thread/unsubscribe"), "{requests}");
+        assert!(!requests.contains("thread/start"), "{requests}");
+        assert!(!requests.contains("sess-other"), "{requests}");
+        assert!(!requests.contains("subagent-1"), "{requests}");
+        assert!(
+            sessions.lock().unwrap().is_empty(),
+            "follow-up replaced the stored thread id: {:?}",
+            sessions.lock().unwrap()
+        );
     }
 
     #[tokio::test]
@@ -1132,7 +1185,7 @@ done
         assert!(events
             .iter()
             .any(|(_, p)| p.contains("ToolCall") && p.contains("echo hi")));
-        // The persisted rollout id is reported through the session callback.
-        assert!(sessions.lock().unwrap().iter().any(|id| id == "roll-9"));
+        let sessions = sessions.lock().unwrap();
+        assert_eq!(sessions.as_slice(), ["th-1".to_string()]);
     }
 }
