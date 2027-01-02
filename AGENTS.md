@@ -1,7 +1,7 @@
 - Do not create god files; keep modules focused and small.
-- Add new tests for everything new. Every piece of new code must be testable, both in Dart (Flutter) and Rust (backend).
+- Add new tests for new application code. Every piece of new code must be testable, both in Dart (Flutter) and Rust (backend). Non-code changes (such as GitLab CI configuration, Markdown documentation, and similar docs/config-only edits) do not require new tests or running the test suites.
 
-Run the full test suites locally and confirm they are green before considering any task complete. Do not finish, open a merge request, or push commits just to trigger CI while tests are failing.
+For code changes, run the full test suites locally and confirm they are green before considering any task complete. Do not finish, open a merge request, or push commits just to trigger CI while tests are failing.
 
 Backend:
 
@@ -16,7 +16,15 @@ cd flutter
 flutter test
 ```
 
-Do not rely on GitLab pipeline status or `git push` output instead of running these commands locally. Both suites must pass before finishing.
+Do not rely on GitLab pipeline status or `git push` output instead of running these commands locally. Both suites must pass before finishing code changes.
+
+## AI-authored merge requests
+
+Any PR/MR made by an AI must include the following at the top (or provider line) of the description so we know how it was made:
+
+```text
+Provider: <provider> Model: <model> Harness: <harness>
+```
 
 ## Commit message format
 
