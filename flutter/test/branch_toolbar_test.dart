@@ -140,6 +140,13 @@ class _FakeApiService extends ApiService {
   String? threadWorktreePath;
   String? threadEnvMode;
   String? threadNodeId;
+  FederationNodesResponse? federationList;
+
+  @override
+  Future<FederationNodesResponse> federationNodes() async {
+    calls.add('federationNodes');
+    return federationList ?? FederationNodesResponse();
+  }
 
   @override
   Future<GitRepoInfo> gitRepoStatus(
@@ -993,6 +1000,139 @@ void main() {
       expect(find.text('server b'), findsOneWidget);
     });
 
+    testWidgets(
+      'machine menu asks the hub again before marking a machine offline',
+      (tester) async {
+        final api = _FakeApiService()
+          ..federationList = FederationNodesResponse(
+            selfName: 'server a',
+            nodes: [
+              FederationNode(id: 'node-b', name: 'server b', online: true),
+            ],
+          );
+        final state = AppState.test(
+          api: api,
+          user: User(
+            id: 1,
+            username: 'owner',
+            role: 'user',
+            totpEnabled: false,
+            isOwner: true,
+            providerId: 'devin-cli',
+            providerCommand: '',
+          ),
+          projects: [
+            Project(
+              id: 1,
+              name: 'p',
+              path: '/x',
+              isRepo: true,
+              gitBranch: 'main',
+              createdAt: '',
+              updatedAt: '',
+            ),
+          ],
+          activeProjectId: 1,
+          activeThreadId: 't1',
+          activeThreadDetail: ThreadDetail(
+            thread: Thread(
+              id: 't1',
+              title: 'Test',
+              projectId: 1,
+              model: '',
+              permissionMode: 'normal',
+              createdAt: '',
+              updatedAt: '',
+            ),
+            messages: const [],
+          ),
+          federationSupported: true,
+          federationSelfName: 'server a',
+          federationNodes: [
+            FederationNode(id: 'node-b', name: 'server b', online: false),
+          ],
+        );
+
+        await tester.pumpWidget(_buildWithState(state));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('thread_machine_menu')));
+        await tester.pumpAndSettle();
+
+        expect(api.calls, contains('federationNodes'));
+        final item = tester.widget<CheckedPopupMenuItem<String>>(
+          find.byKey(const Key('thread_machine_node-b')),
+        );
+        expect(item.enabled, isTrue);
+        expect(find.textContaining('offline'), findsNothing);
+        expect(find.text('Offline'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'machine menu keeps a machine disabled when the hub says it is offline',
+      (tester) async {
+        final api = _FakeApiService()
+          ..federationList = FederationNodesResponse(
+            selfName: 'server a',
+            nodes: [
+              FederationNode(id: 'node-b', name: 'server b', online: false),
+            ],
+          );
+        final state = AppState.test(
+          api: api,
+          user: User(
+            id: 1,
+            username: 'owner',
+            role: 'user',
+            totpEnabled: false,
+            isOwner: true,
+            providerId: 'devin-cli',
+            providerCommand: '',
+          ),
+          projects: [
+            Project(
+              id: 1,
+              name: 'p',
+              path: '/x',
+              isRepo: true,
+              gitBranch: 'main',
+              createdAt: '',
+              updatedAt: '',
+            ),
+          ],
+          activeProjectId: 1,
+          activeThreadId: 't1',
+          activeThreadDetail: ThreadDetail(
+            thread: Thread(
+              id: 't1',
+              title: 'Test',
+              projectId: 1,
+              model: '',
+              permissionMode: 'normal',
+              createdAt: '',
+              updatedAt: '',
+            ),
+            messages: const [],
+          ),
+          federationSupported: true,
+          federationSelfName: 'server a',
+          federationNodes: [
+            FederationNode(id: 'node-b', name: 'server b', online: true),
+          ],
+        );
+
+        await tester.pumpWidget(_buildWithState(state));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('thread_machine_menu')));
+        await tester.pumpAndSettle();
+
+        final item = tester.widget<CheckedPopupMenuItem<String>>(
+          find.byKey(const Key('thread_machine_node-b')),
+        );
+        expect(item.enabled, isFalse);
+      },
+    );
+
     testWidgets('machine menu is disabled after the conversation starts', (
       tester,
     ) async {
@@ -1031,10 +1171,10 @@ void main() {
 
       await tester.pumpWidget(_buildWithState(state));
       await tester.pumpAndSettle();
-      final menu = tester.widget<PopupMenuButton<String>>(
+      final menu = tester.widget<InkWell>(
         find.byKey(const Key('thread_machine_menu')),
       );
-      expect(menu.enabled, isFalse);
+      expect(menu.onTap, isNull);
     });
 
     testWidgets('machine menu is disabled once messages exist', (tester) async {
@@ -1073,10 +1213,10 @@ void main() {
 
       await tester.pumpWidget(_buildWithState(state));
       await tester.pumpAndSettle();
-      final menu = tester.widget<PopupMenuButton<String>>(
+      final menu = tester.widget<InkWell>(
         find.byKey(const Key('thread_machine_menu')),
       );
-      expect(menu.enabled, isFalse);
+      expect(menu.onTap, isNull);
     });
   });
 }

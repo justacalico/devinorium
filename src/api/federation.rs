@@ -280,9 +280,14 @@ async fn list_nodes(State(state): State<AppState>, CurrentUser(user): CurrentUse
             .await;
     let mut offline = Vec::new();
     for (node, online) in probes.into_iter().zip(results) {
-        if online {
+        let tunneled = state.tunnels.is_connected(&node.id).await;
+        if online || tunneled {
             let node = stored_node(&state, node).await;
-            out.push(NodeOut::from_row(node, true, "direct"));
+            out.push(NodeOut::from_row(
+                node,
+                true,
+                if tunneled { "outbound" } else { "direct" },
+            ));
         } else {
             offline.push(node);
         }
@@ -297,7 +302,7 @@ async fn list_nodes(State(state): State<AppState>, CurrentUser(user): CurrentUse
             let mut online = false;
             let mut current = node;
             if !current.identity_key.is_empty() {
-                if let Some(answer) = crate::federation::readdress_answer(
+                for answer in crate::federation::readdress_candidates(
                     &current.id,
                     &current.identity_key,
                     &current.base_url,
@@ -305,50 +310,53 @@ async fn list_nodes(State(state): State<AppState>, CurrentUser(user): CurrentUse
                 ) {
                     let mut candidate = current.clone();
                     candidate.base_url = answer.base_url.clone();
-                    if let Some(info) = signed_node_info(state.clone(), &candidate).await {
-                        if state
-                            .db
-                            .update_federation_node_base_url(&current.id, &answer.base_url)
-                            .await
-                            .is_ok()
-                        {
-                            let old_url = current.base_url.clone();
-                            current.base_url = answer.base_url.clone();
-                            online = true;
-                            state
-                                .db
-                                .touch_federation_node(
-                                    &current.id,
-                                    &clamp_node_string(&info.name, MAX_NODE_NAME_LEN),
-                                    &clamp_node_string(&info.version, 64),
-                                    &info.identity_key,
-                                )
-                                .await;
-                            let _ = state
-                                .db
-                                .set_federation_node_platform(
-                                    &current.id,
-                                    &info.os,
-                                    &info.arch,
-                                    info.incus,
-                                    info.incus_version.as_deref(),
-                                )
-                                .await;
-                            let _ = state
-                                .db
-                                .audit(
-                                    Some(user.id),
-                                    "federation.readdress",
-                                    &serde_json::json!({
-                                        "node_id": current.id.clone(),
-                                        "old_base_url": old_url,
-                                        "base_url": current.base_url.clone(),
-                                    }),
-                                    None,
-                                )
-                                .await;
-                        }
+                    let Some(info) = signed_node_info(state.clone(), &candidate).await else {
+                        continue;
+                    };
+                    if state
+                        .db
+                        .update_federation_node_base_url(&current.id, &answer.base_url)
+                        .await
+                        .is_err()
+                    {
+                        continue;
                     }
+                    let old_url = current.base_url.clone();
+                    current.base_url = answer.base_url.clone();
+                    online = true;
+                    state
+                        .db
+                        .touch_federation_node(
+                            &current.id,
+                            &clamp_node_string(&info.name, MAX_NODE_NAME_LEN),
+                            &clamp_node_string(&info.version, 64),
+                            &info.identity_key,
+                        )
+                        .await;
+                    let _ = state
+                        .db
+                        .set_federation_node_platform(
+                            &current.id,
+                            &info.os,
+                            &info.arch,
+                            info.incus,
+                            info.incus_version.as_deref(),
+                        )
+                        .await;
+                    let _ = state
+                        .db
+                        .audit(
+                            Some(user.id),
+                            "federation.readdress",
+                            &serde_json::json!({
+                                "node_id": current.id.clone(),
+                                "old_base_url": old_url,
+                                "base_url": current.base_url.clone(),
+                            }),
+                            None,
+                        )
+                        .await;
+                    break;
                 }
             }
             let current = if online {

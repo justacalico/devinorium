@@ -834,6 +834,17 @@ async fn hub_pair_lists_and_removes_satellite() {
     assert!(listing.contains("My node"));
     assert!(!listing.contains("test-sat"));
     assert!(!listing.contains(&token));
+    let listed: serde_json::Value = serde_json::from_str(&listing).unwrap();
+    let row = listed["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["id"] == node_id)
+        .unwrap();
+    assert_eq!(
+        row["online"], true,
+        "reachable machine listed offline: {row}"
+    );
 
     // The stored credential works against the satellite directly.
     let resp = reqwest::Client::new()
@@ -859,6 +870,53 @@ async fn hub_pair_lists_and_removes_satellite() {
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
     assert!(db.get_federation_node(&node_id).await.unwrap().is_none());
     assert!(!sat.state.has_token(&token).await);
+}
+
+#[tokio::test]
+async fn hub_lists_satellite_online_after_its_address_changes() {
+    let sat = start_satellite().await;
+    devinorium::satellite::start_discovery(sat.state.clone()).await;
+    let (state, db) = make_state().await;
+    let app = devinorium::build_app(state);
+    let cookie = login(&app).await;
+
+    let body = format!(r#"{{"url":"{}","code":"{}"}}"#, sat.url, sat.short_code);
+    let resp = app
+        .clone()
+        .oneshot(authed("POST", "/api/federation/nodes/pair", &cookie, &body))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let created: serde_json::Value =
+        serde_json::from_str(&body_str(resp.into_body()).await).unwrap();
+    let node_id = created["id"].as_str().unwrap().to_string();
+
+    sqlx::query(
+        "UPDATE federation_nodes SET base_url = 'http://127.0.0.1:1', last_seen_at = '2000-01-01T00:00:00.000Z' WHERE id = ?",
+    )
+    .bind(&node_id)
+    .execute(db.pool())
+    .await
+    .unwrap();
+
+    let resp = app
+        .clone()
+        .oneshot(authed("GET", "/api/federation/nodes", &cookie, ""))
+        .await
+        .unwrap();
+    let listing = body_str(resp.into_body()).await;
+    let listed: serde_json::Value = serde_json::from_str(&listing).unwrap();
+    let row = listed["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["id"] == node_id)
+        .unwrap();
+    assert_eq!(
+        row["online"], true,
+        "running machine listed offline after its port changed: {row}"
+    );
+    assert_eq!(row["base_url"], sat.url);
 }
 
 #[tokio::test]

@@ -148,12 +148,39 @@ pub fn readdress_answer<'a>(
     base_url: &str,
     answers: &'a [DiscoveredNode],
 ) -> Option<&'a DiscoveredNode> {
+    readdress_candidates(node_id, identity_key, base_url, answers)
+        .into_iter()
+        .next()
+}
+
+/// Every signed answer that could be the machine's new address. A host can
+/// reply on more than one interface; the first reply is not always the one
+/// that accepts HTTP.
+pub fn readdress_candidates<'a>(
+    node_id: &str,
+    identity_key: &str,
+    base_url: &str,
+    answers: &'a [DiscoveredNode],
+) -> Vec<&'a DiscoveredNode> {
     if identity_key.is_empty() {
-        return None;
+        return Vec::new();
     }
     answers
         .iter()
-        .find(|n| n.node_id == node_id && n.identity_key == identity_key && n.base_url != base_url)
+        .filter(|n| {
+            n.node_id == node_id && n.identity_key == identity_key && n.base_url != base_url
+        })
+        .collect()
+}
+
+fn remember_discovery(out: &mut Vec<DiscoveredNode>, node: DiscoveredNode) {
+    if out
+        .iter()
+        .any(|seen| seen.node_id == node.node_id && seen.base_url == node.base_url)
+    {
+        return;
+    }
+    out.push(node);
 }
 
 /// Probe the LAN for satellites. This uses a small signed UDP exchange
@@ -178,10 +205,7 @@ pub async fn discover_nodes(timeout: Duration) -> Vec<DiscoveredNode> {
         return Vec::new();
     };
     let mut sent = false;
-    for target in [
-        SocketAddrV4::new(Ipv4Addr::BROADCAST, crate::node::DISCOVERY_PORT),
-        SocketAddrV4::new(Ipv4Addr::LOCALHOST, crate::node::DISCOVERY_PORT),
-    ] {
+    for target in discovery_targets() {
         sent |= socket.send_to(&probe_bytes, target).await.is_ok();
     }
     if !sent {
@@ -206,11 +230,8 @@ pub async fn discover_nodes(timeout: Duration) -> Vec<DiscoveredNode> {
         else {
             continue;
         };
-        if out.iter().any(|n| n.node_id == answer.node_id) {
-            continue;
-        }
         if let Some(node) = discovery_answer(answer, &nonce, peer.ip()) {
-            out.push(node);
+            remember_discovery(&mut out, node);
         }
     }
     out
@@ -220,6 +241,88 @@ pub async fn discover_nodes(timeout: Duration) -> Vec<DiscoveredNode> {
 /// background listener can replace the active probe without changing the API.
 pub async fn discovered_nodes_or_scan() -> Vec<DiscoveredNode> {
     discover_nodes(Duration::from_millis(900)).await
+}
+
+fn ipv4_directed_broadcast(addr: Ipv4Addr, mask: Ipv4Addr) -> Option<Ipv4Addr> {
+    let addr = u32::from(addr);
+    let mask = u32::from(mask);
+    if mask == 0 || mask == u32::MAX {
+        return None;
+    }
+    let ones = mask.count_ones();
+    if ones + mask.trailing_zeros() != 32 {
+        return None;
+    }
+    Some(Ipv4Addr::from((addr & mask) | !mask))
+}
+
+fn discovery_targets() -> Vec<SocketAddrV4> {
+    let port = crate::node::DISCOVERY_PORT;
+    let mut targets = vec![
+        SocketAddrV4::new(Ipv4Addr::BROADCAST, port),
+        SocketAddrV4::new(Ipv4Addr::LOCALHOST, port),
+    ];
+    for broadcast in interface_broadcasts() {
+        let target = SocketAddrV4::new(broadcast, port);
+        if !targets.contains(&target) {
+            targets.push(target);
+        }
+    }
+    targets
+}
+
+#[cfg(unix)]
+fn interface_broadcasts() -> Vec<Ipv4Addr> {
+    let mut out = Vec::new();
+    unsafe {
+        let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
+        if libc::getifaddrs(&mut head) != 0 || head.is_null() {
+            return out;
+        }
+        let mut cursor = head;
+        while !cursor.is_null() {
+            let iface = &*cursor;
+            let flags = iface.ifa_flags;
+            let up = (flags & (libc::IFF_UP as u32)) != 0;
+            let loopback = (flags & (libc::IFF_LOOPBACK as u32)) != 0;
+            if up && !loopback {
+                if let (Some(addr), Some(mask)) = (
+                    ipv4_of_sockaddr(iface.ifa_addr),
+                    ipv4_of_sockaddr(iface.ifa_netmask),
+                ) {
+                    if !addr.is_loopback() {
+                        if let Some(broadcast) = ipv4_directed_broadcast(addr, mask) {
+                            if !broadcast.is_broadcast() && !out.contains(&broadcast) {
+                                out.push(broadcast);
+                            }
+                        }
+                    }
+                }
+            }
+            cursor = iface.ifa_next;
+        }
+        libc::freeifaddrs(head);
+    }
+    out
+}
+
+#[cfg(unix)]
+fn ipv4_of_sockaddr(addr: *mut libc::sockaddr) -> Option<Ipv4Addr> {
+    if addr.is_null() {
+        return None;
+    }
+    unsafe {
+        if (*addr).sa_family != libc::AF_INET as libc::sa_family_t {
+            return None;
+        }
+        let inet = &*(addr.cast::<libc::sockaddr_in>());
+        Some(Ipv4Addr::from(u32::from_be(inet.sin_addr.s_addr)))
+    }
+}
+
+#[cfg(not(unix))]
+fn interface_broadcasts() -> Vec<Ipv4Addr> {
+    Vec::new()
 }
 
 /// Build the HTTP client used for node calls. There is deliberately no
@@ -292,6 +395,49 @@ mod tests {
     }
 
     #[test]
+    fn directed_broadcast_uses_the_interface_prefix() {
+        assert_eq!(
+            super::ipv4_directed_broadcast(
+                std::net::Ipv4Addr::new(192, 168, 0, 20),
+                std::net::Ipv4Addr::new(255, 255, 255, 0),
+            ),
+            Some(std::net::Ipv4Addr::new(192, 168, 0, 255))
+        );
+        assert_eq!(
+            super::ipv4_directed_broadcast(
+                std::net::Ipv4Addr::new(10, 1, 2, 3),
+                std::net::Ipv4Addr::new(255, 255, 0, 0),
+            ),
+            Some(std::net::Ipv4Addr::new(10, 1, 255, 255))
+        );
+        assert!(super::ipv4_directed_broadcast(
+            std::net::Ipv4Addr::new(10, 0, 0, 1),
+            std::net::Ipv4Addr::new(255, 255, 255, 255),
+        )
+        .is_none());
+        assert!(super::ipv4_directed_broadcast(
+            std::net::Ipv4Addr::new(10, 0, 0, 1),
+            std::net::Ipv4Addr::new(255, 0, 255, 0),
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn discovery_targets_include_the_limited_broadcast_and_localhost() {
+        let targets = super::discovery_targets();
+        assert!(targets.contains(&std::net::SocketAddrV4::new(
+            std::net::Ipv4Addr::BROADCAST,
+            crate::node::DISCOVERY_PORT
+        )));
+        assert!(targets.contains(&std::net::SocketAddrV4::new(
+            std::net::Ipv4Addr::LOCALHOST,
+            crate::node::DISCOVERY_PORT
+        )));
+        let mut seen = std::collections::HashSet::new();
+        assert!(targets.iter().all(|target| seen.insert(*target)));
+    }
+
+    #[test]
     fn readdress_answer_requires_matching_identity_and_a_new_address() {
         let answer = super::DiscoveredNode {
             node_id: "node-1".into(),
@@ -327,6 +473,35 @@ mod tests {
         assert!(
             super::readdress_answer("node-1", "", "http://192.168.1.10:7878", &answers,).is_none()
         );
+    }
+
+    #[test]
+    fn readdress_candidates_keep_every_reachable_address() {
+        let first = super::DiscoveredNode {
+            node_id: "node-1".into(),
+            name: "workstation".into(),
+            version: "1.0.0".into(),
+            port: 7878,
+            identity_key: "identity".into(),
+            address: std::net::IpAddr::V4(std::net::Ipv4Addr::new(192, 168, 1, 20)),
+            base_url: "http://192.168.1.20:7878".into(),
+        };
+        let second = super::DiscoveredNode {
+            node_id: "node-1".into(),
+            name: "workstation".into(),
+            version: "1.0.0".into(),
+            port: 7878,
+            identity_key: "identity".into(),
+            address: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+            base_url: "http://127.0.0.1:7878".into(),
+        };
+        let answers = [first, second];
+        let urls: Vec<_> =
+            super::readdress_candidates("node-1", "identity", "http://127.0.0.1:1", &answers)
+                .into_iter()
+                .map(|node| node.base_url.as_str())
+                .collect();
+        assert_eq!(urls, ["http://192.168.1.20:7878", "http://127.0.0.1:7878"]);
     }
 
     #[test]
