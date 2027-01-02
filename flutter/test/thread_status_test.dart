@@ -219,7 +219,11 @@ void main() {
 
     test('maps terminal run statuses', () {
       expect(
-        backgroundThreadTag(running: false, unread: true, runStatus: 'completed'),
+        backgroundThreadTag(
+          running: false,
+          unread: true,
+          runStatus: 'completed',
+        ),
         'done',
       );
       expect(
@@ -339,11 +343,7 @@ void main() {
         'working',
       );
       expect(
-        backgroundThreadTag(
-          running: false,
-          unread: false,
-          runStatus: 'failed',
-        ),
+        backgroundThreadTag(running: false, unread: false, runStatus: 'failed'),
         'failed',
       );
       expect(
@@ -368,7 +368,10 @@ void main() {
         threadStatusStyle(theme, 'needs approval').color,
         semantic.warning,
       );
-      expect(threadStatusStyle(theme, 'needs answer').color, semantic.info);
+      expect(
+        threadStatusStyle(theme, 'needs answer').color,
+        const Color(0xFF4F46E5),
+      );
       expect(threadStatusStyle(theme, 'failed').color, theme.colorScheme.error);
       expect(threadStatusStyle(theme, 'done').color, semantic.success);
       expect(

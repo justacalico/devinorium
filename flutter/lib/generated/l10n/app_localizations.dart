@@ -3251,7 +3251,7 @@ abstract class AppLocalizations {
   /// No description provided for @threadStatusInput.
   ///
   /// In en, this message translates to:
-  /// **'Input'**
+  /// **'Awaiting Input'**
   String get threadStatusInput;
 
   /// No description provided for @threadSectionNeedsReview.

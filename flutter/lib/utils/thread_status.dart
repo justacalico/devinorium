@@ -20,10 +20,16 @@ import '../theme/semantic_colors.dart';
       color: semantic.warning,
       background: semantic.warningContainer,
     ),
-    'running' || 'working' || 'needs answer' => (
-      color: semantic.info,
-      background: semantic.infoContainer,
+    'needs answer' => (
+      color: theme.brightness == Brightness.dark
+          ? const Color(0xFFA5B4FC)
+          : const Color(0xFF4F46E5),
+      background: theme.brightness == Brightness.dark
+          ? const Color(0xFF312E81)
+          : const Color(0xFFE0E7FF),
     ),
+    'running' ||
+    'working' => (color: semantic.info, background: semantic.infoContainer),
     'failed' => (color: scheme.error, background: scheme.errorContainer),
     'done' || 'completed' => (
       color: semantic.success,
