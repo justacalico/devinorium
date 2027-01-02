@@ -3082,8 +3082,18 @@ void main() {
 
     expect(find.text('About'), findsOneWidget);
     expect(find.text('Bring your agents anywhere'), findsOneWidget);
-    expect(find.text('App name'), findsOneWidget);
+    expect(find.text('App name'), findsNothing);
+    expect(find.text('Check for updates'), findsNothing);
     expect(find.text('Devinorium'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName == 'assets/icon.png',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Version'), findsOneWidget);
     expect(find.text('0.21.0'), findsOneWidget);
     expect(find.text('License'), findsOneWidget);
@@ -3392,18 +3402,13 @@ void main() {
       await tester.pumpWidget(_buildWithState(state));
       await tester.pumpAndSettle();
 
-      expect(find.text('Update available: 0.40.3'), findsNothing);
-      expect(checker.calls, 0);
-
-      await tester.tap(find.text('Check for updates'));
-      await tester.pumpAndSettle();
-
       expect(checker.calls, 1);
       expect(find.text('Update available: 0.40.3'), findsOneWidget);
+      expect(find.text('Check for updates'), findsNothing);
     },
   );
 
-  testWidgets('About section reports up to date when no update is found', (
+  testWidgets('About section stays quiet when no update is found', (
     tester,
   ) async {
     final checker = _FakeVersionChecker(
@@ -3426,15 +3431,12 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Check for updates'));
-    await tester.pumpAndSettle();
-
     expect(checker.calls, 1);
-    expect(find.text('You are on the latest version'), findsOneWidget);
     expect(find.textContaining('Update available'), findsNothing);
+    expect(find.text('Check for updates'), findsNothing);
   });
 
-  testWidgets('About section shows an error when the update check fails', (
+  testWidgets('About section stays quiet when the update check fails', (
     tester,
   ) async {
     final checker = _FakeVersionChecker(
@@ -3457,62 +3459,9 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Check for updates'));
-    await tester.pumpAndSettle();
-
     expect(checker.calls, 1);
-    expect(find.text('Could not check for updates'), findsOneWidget);
-    expect(find.text('You are on the latest version'), findsNothing);
-  });
-
-  testWidgets('Check for updates button is disabled while a check runs', (
-    tester,
-  ) async {
-    final checker = _FakeVersionChecker(
-      AppUpdate(
-        latestVersion: '0.40.3',
-        updateAvailable: true,
-        releaseUrl: '${VersionChecker.releasesUrl}/v0.40.3',
-      ),
-    )..gate = Completer<AppUpdate>();
-    final state = _FakeAppState.test(
-      settingsTopicIndex: 6,
-      user: User(
-        id: 1,
-        username: 'owner',
-        role: 'user',
-        totpEnabled: false,
-        isOwner: true,
-        providerId: 'devin-cli',
-        providerCommand: 'devin',
-      ),
-      versionChecker: checker,
-    );
-
-    await tester.pumpWidget(_buildWithState(state));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Check for updates'));
-    await tester.pump();
-
-    expect(checker.calls, 1);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-
-    await tester.tap(find.text('Check for updates'));
-    await tester.pump();
-    expect(checker.calls, 1);
-
-    checker.gate!.complete(
-      AppUpdate(
-        latestVersion: '0.40.3',
-        updateAvailable: true,
-        releaseUrl: '${VersionChecker.releasesUrl}/v0.40.3',
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.text('Update available: 0.40.3'), findsOneWidget);
+    expect(find.textContaining('Update available'), findsNothing);
+    expect(find.text('0.21.0'), findsOneWidget);
   });
 
   testWidgets(
@@ -3568,9 +3517,6 @@ void main() {
       );
 
       await tester.pumpWidget(_buildWithState(state));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Check for updates'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('0.40.2'));

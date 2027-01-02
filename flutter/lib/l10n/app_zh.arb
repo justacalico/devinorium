@@ -4,10 +4,6 @@
   "@appTitle": {
     "description": "Application title shown in the sidebar"
   },
-  "appName": "应用名称",
-  "@appName": {
-    "description": "Label for the application name on the About page"
-  },
   "about": "关于",
   "@about": {
     "description": "About section title in settings"
@@ -48,22 +44,6 @@
   "aboutReleases": "发布",
   "@aboutReleases": {
     "description": "Releases link label on the About page"
-  },
-  "aboutCheckForUpdates": "检查更新",
-  "@aboutCheckForUpdates": {
-    "description": "Button on the About page that checks for a newer release"
-  },
-  "aboutCheckForUpdatesSubtitle": "在 GitLab 上检查更新",
-  "@aboutCheckForUpdatesSubtitle": {
-    "description": "Subtitle under the check-for-updates button on the About page"
-  },
-  "aboutUpToDate": "已是最新版本",
-  "@aboutUpToDate": {
-    "description": "Message shown when an update check finds no newer release"
-  },
-  "aboutUpdateCheckFailed": "无法检查更新",
-  "@aboutUpdateCheckFailed": {
-    "description": "Message shown when the update check itself fails"
   },
   "appUpdateAvailable": "可用更新：{version}",
   "@appUpdateAvailable": {

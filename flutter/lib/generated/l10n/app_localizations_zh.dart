@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -11,9 +10,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get appTitle => 'Devinorium';
-
-  @override
-  String get appName => '应用名称';
 
   @override
   String get about => '关于';
@@ -43,18 +39,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aboutReleases => '发布';
-
-  @override
-  String get aboutCheckForUpdates => '检查更新';
-
-  @override
-  String get aboutCheckForUpdatesSubtitle => '在 GitLab 上检查更新';
-
-  @override
-  String get aboutUpToDate => '已是最新版本';
-
-  @override
-  String get aboutUpdateCheckFailed => '无法检查更新';
 
   @override
   String appUpdateAvailable(String version) {
