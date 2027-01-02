@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.158.2 - 2027-01-02
+#### Performance
+- 加快会话正文的解析和渲染 - (7292eb4) - HttpAnimations
+
+- - -
+
 ## v0.158.1 - 2027-01-02
 #### Bug Fixes
 - 将 Antigravity 思考档位收进独立下拉 - (44a23ef) - HttpAnimations
