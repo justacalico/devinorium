@@ -262,18 +262,21 @@ class _ThreadTileState extends State<_ThreadTile>
 
     // Horizontal drags carry the thread to the composer as a reference; the
     // enclosing list keeps vertical scroll.
-    return Draggable<ThreadDrag>(
+    return WindowDragStarter<ThreadDrag>(
+      payload: WindowDragPayload.thread(
+        id: widget.thread.id,
+        title: widget.thread.title,
+        source: ThreadDragSource.sidebar,
+      ),
       data: ThreadDrag(thread: widget.thread, source: ThreadDragSource.sidebar),
       affinity: Axis.horizontal,
-      maxSimultaneousDrags: 1,
       // On narrow screens the sidebar is a slide-over covering the composer;
       // sliding it closed exposes the drop target while the drag continues.
       onDragStarted: () {
         dockStore?.setDraggedThread(widget.thread.id);
         context.read<AppState>().closeSidebar();
       },
-      onDragEnd: (_) => dockStore?.setDraggedThread(null),
-      onDraggableCanceled: (_, _) => dockStore?.setDraggedThread(null),
+      onDragEnd: () => dockStore?.setDraggedThread(null),
       feedback: Opacity(
         opacity: 0.85,
         child: Material(

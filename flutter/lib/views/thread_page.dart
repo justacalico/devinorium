@@ -18,6 +18,8 @@ import '../l10n/l10n.dart';
 import '../models/composer_mode.dart';
 import '../models/models.dart';
 import '../models/thread_drag.dart';
+import '../models/window_drag.dart';
+import '../widgets/window_drag_region.dart';
 import '../state/app_state.dart';
 import '../state/thread_store.dart';
 import '../theme/semantic_colors.dart';

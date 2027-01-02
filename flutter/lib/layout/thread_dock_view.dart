@@ -5,6 +5,9 @@ import 'package:provider/provider.dart';
 
 import '../models/models.dart';
 import '../models/thread_drag.dart';
+import '../models/window_drag.dart';
+import '../widgets/window_drag_region.dart';
+import '../widgets/window_drag_starter.dart';
 import '../state/app_state.dart';
 import '../utils/thread_status.dart';
 import '../views/thread_page.dart';
@@ -320,50 +323,61 @@ class _ThreadDockTabStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return DragTarget<Object>(
-      onWillAcceptWithDetails: (details) =>
-          threadFromDragData(details.data) != null,
-      onAcceptWithDetails: (details) {
-        final thread = threadFromDragData(details.data);
-        if (thread != null) {
-          onDrop(thread, leaf.id, ThreadDockEdge.center);
-        }
-      },
-      builder: (context, candidateData, rejectedData) {
-        final hot = candidateData.isNotEmpty;
-        return Container(
-          height: 36,
-          decoration: BoxDecoration(
-            color: hot
-                ? theme.colorScheme.primaryContainer.withAlpha(110)
-                : theme.colorScheme.surfaceContainerLow,
-            border: Border(
-              bottom: BorderSide(color: theme.colorScheme.outlineVariant),
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    for (final threadId in leaf.threadIds)
-                      _ThreadDockTab(
-                        key: ValueKey('thread-dock-tab-$threadId'),
-                        threadId: threadId,
-                        active: leaf.currentThreadId == threadId,
-                        focused: focused,
-                        onTap: () => onActivate(threadId),
-                        onClose: () => onClose(threadId),
-                        onDragChanged: onDragChanged,
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+    return WindowDragRegion(
+      accepts: (payload) => payload.kind == WindowDragKind.thread,
+      onAccept: (payload, _) {
+        onDrop(
+          threadForWindowDrag(payload, context.read<AppState>().threads),
+          leaf.id,
+          ThreadDockEdge.center,
         );
       },
+      child: DragTarget<Object>(
+        onWillAcceptWithDetails: (details) =>
+            threadFromDragData(details.data) != null,
+        onAcceptWithDetails: (details) {
+          final thread = threadFromDragData(details.data);
+          if (thread != null) {
+            onDrop(thread, leaf.id, ThreadDockEdge.center);
+          }
+        },
+        builder: (context, candidateData, rejectedData) {
+          final hot =
+              candidateData.isNotEmpty || WindowDragRegion.hotOf(context);
+          return Container(
+            height: 36,
+            decoration: BoxDecoration(
+              color: hot
+                  ? theme.colorScheme.primaryContainer.withAlpha(110)
+                  : theme.colorScheme.surfaceContainerLow,
+              border: Border(
+                bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (final threadId in leaf.threadIds)
+                        _ThreadDockTab(
+                          key: ValueKey('thread-dock-tab-$threadId'),
+                          threadId: threadId,
+                          active: leaf.currentThreadId == threadId,
+                          focused: focused,
+                          onTap: () => onActivate(threadId),
+                          onClose: () => onClose(threadId),
+                          onDragChanged: onDragChanged,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -493,12 +507,16 @@ class _ThreadDockTab extends StatelessWidget {
       ),
     );
 
-    return Draggable<ThreadDrag>(
+    return WindowDragStarter<ThreadDrag>(
+      payload: WindowDragPayload.thread(
+        id: thread.id,
+        title: thread.title,
+        source: ThreadDragSource.pane,
+      ),
       data: ThreadDrag(thread: thread, source: ThreadDragSource.pane),
-      dragAnchorStrategy: childDragAnchorStrategy,
+      anchorChild: true,
       onDragStarted: () => onDragChanged(threadId),
-      onDragEnd: (_) => onDragChanged(null),
-      onDraggableCanceled: (_, _) => onDragChanged(null),
+      onDragEnd: () => onDragChanged(null),
       feedback: Material(
         elevation: 4,
         color: theme.colorScheme.surfaceContainerHigh,
@@ -549,38 +567,56 @@ class _ThreadDropZoneState extends State<_ThreadDropZone> {
 
   @override
   Widget build(BuildContext context) {
-    return DragTarget<Object>(
-      onWillAcceptWithDetails: (details) {
-        if (threadFromDragData(details.data) == null) return false;
-        _hoverEdge = _edgeFor(details.offset);
-        return true;
-      },
-      onMove: (details) {
-        final edge = _edgeFor(details.offset);
+    return WindowDragRegion(
+      accepts: (payload) => payload.kind == WindowDragKind.thread,
+      onHover: (global) {
+        final edge = _edgeFor(global);
         if (edge != _hoverEdge) setState(() => _hoverEdge = edge);
       },
-      onLeave: (_) => setState(() => _hoverEdge = null),
-      onAcceptWithDetails: (details) {
-        final thread = threadFromDragData(details.data);
-        if (thread != null) {
-          widget.onDrop(thread, widget.leafId, _edgeFor(details.offset));
-        }
+      onLeave: () {
+        if (_hoverEdge != null) setState(() => _hoverEdge = null);
       },
-      builder: (context, candidateData, rejectedData) {
-        final hot = candidateData.isNotEmpty;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            widget.child,
-            if (widget.showHints)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: _ThreadDropHints(hotEdge: hot ? _hoverEdge : null),
-                ),
-              ),
-          ],
+      onAccept: (payload, global) {
+        final thread = threadForWindowDrag(
+          payload,
+          context.read<AppState>().threads,
         );
+        widget.onDrop(thread, widget.leafId, _edgeFor(global));
       },
+      child: DragTarget<Object>(
+        onWillAcceptWithDetails: (details) {
+          if (threadFromDragData(details.data) == null) return false;
+          _hoverEdge = _edgeFor(details.offset);
+          return true;
+        },
+        onMove: (details) {
+          final edge = _edgeFor(details.offset);
+          if (edge != _hoverEdge) setState(() => _hoverEdge = edge);
+        },
+        onLeave: (_) => setState(() => _hoverEdge = null),
+        onAcceptWithDetails: (details) {
+          final thread = threadFromDragData(details.data);
+          if (thread != null) {
+            widget.onDrop(thread, widget.leafId, _edgeFor(details.offset));
+          }
+        },
+        builder: (context, candidateData, rejectedData) {
+          final hot =
+              candidateData.isNotEmpty || WindowDragRegion.hotOf(context);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              widget.child,
+              if (widget.showHints)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: _ThreadDropHints(hotEdge: hot ? _hoverEdge : null),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

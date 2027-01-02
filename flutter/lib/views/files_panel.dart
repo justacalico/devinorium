@@ -11,7 +11,9 @@ import '../state/app_state.dart';
 import '../utils/file_size.dart';
 import '../utils/git_status.dart';
 import 'file_viewer.dart';
+import '../models/window_drag.dart';
 import '../widgets/error_prompt.dart';
+import '../widgets/window_drag_starter.dart';
 
 class FilesPanel extends StatefulWidget {
   const FilesPanel({super.key});
@@ -360,10 +362,13 @@ class _FilesPanelBodyState extends State<_FilesPanelBody> {
       },
       // Horizontal drags carry the node to the composer as a path reference;
       // the enclosing ListView keeps vertical scroll.
-      child: Draggable<FileTreeNode>(
+      child: WindowDragStarter<FileTreeNode>(
+        payload: WindowDragPayload.path(
+          path: node.fullPathString,
+          isDir: node.entry.isDir,
+        ),
         data: node,
         affinity: Axis.horizontal,
-        maxSimultaneousDrags: 1,
         onDragStarted: () => state.closeSidebar(),
         feedback: Material(
           color: Colors.transparent,
