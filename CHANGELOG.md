@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.157.1 - 2027-01-02
+#### Bug Fixes
+- 将全局错误提示改为右上角通知 - (6f06414) - HttpAnimations
+
+- - -
+
 ## v0.157.0 - 2027-01-02
 #### Features
 - 添加 Antigravity CLI 提供商 - (b98517f) - HttpAnimations
