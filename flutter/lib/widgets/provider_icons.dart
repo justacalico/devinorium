@@ -70,13 +70,8 @@ class ProviderIcon extends StatelessWidget {
         height: size,
         colorFilter: ColorFilter.mode(effectiveColor, BlendMode.srcIn),
       ),
-      'gemini' => SvgPicture.asset(
+      'gemini' || 'agy' => SvgPicture.asset(
         'assets/providers/gemini.svg',
-        width: size,
-        height: size,
-      ),
-      'agy' => Image.asset(
-        'assets/providers/agy.png',
         width: size,
         height: size,
       ),
