@@ -23,6 +23,7 @@ import 'views/dialogs.dart';
 import 'views/sidebar.dart';
 import 'widgets/desktop_zoom.dart';
 import 'widgets/error_prompt.dart';
+import 'widgets/global_error_notice.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -279,15 +280,10 @@ class _GlobalErrorBanner extends StatelessWidget {
       builder: (context, globalError, _) {
         if (globalError.isEmpty) return const SizedBox.shrink();
         final state = context.read<AppState>();
-        return Positioned(
-          left: 16,
-          right: 16,
-          bottom: 16,
-          child: ErrorPrompt(
-            message:
-                isolationFailureText(l10n(context), globalError) ?? globalError,
-            onDismiss: state.clearGlobalError,
-          ),
+        return GlobalErrorNotice(
+          message:
+              isolationFailureText(l10n(context), globalError) ?? globalError,
+          onDismiss: state.clearGlobalError,
         );
       },
     );
