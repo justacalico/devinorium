@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.157.0 - 2027-01-02
+#### Features
+- 添加 Antigravity CLI 提供商 - (b98517f) - HttpAnimations
+#### Bug Fixes
+- 修复编排能力中的 opencode 模型发现 - (8ecfd33) - HttpAnimations
+- 修正重复的迁移版本号 - (533bebe) - HttpAnimations
+
+- - -
+
 ## v0.156.1 - 2027-01-01
 #### Bug Fixes
 - 定期刷新模型目录缓存以显示运行时新增模型 - (85025eb) - HttpAnimations
