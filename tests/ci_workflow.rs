@@ -115,6 +115,50 @@ fn desktop_bundled_servers_embed_the_web_frontend() {
 }
 
 #[test]
+fn package_homepage_does_not_duplicate_repository() {
+    let manifest = fs::read_to_string("Cargo.toml").expect("failed to read Cargo.toml");
+    let package = manifest
+        .split("\n[")
+        .next()
+        .expect("missing package section");
+    let repository = package
+        .lines()
+        .find_map(|line| line.strip_prefix("repository = "))
+        .expect("missing repository");
+    let homepage = package
+        .lines()
+        .find_map(|line| line.strip_prefix("homepage = "));
+    assert_ne!(
+        homepage,
+        Some(repository),
+        "package.homepage duplicates package.repository"
+    );
+}
+
+#[test]
+fn release_builds_keep_icon_tree_shaking() {
+    for path in [
+        "scripts/build-flutter.sh",
+        "scripts/build-apple-ci.sh",
+        ".github/workflows/build.yml",
+        "packaging/aur/devinorium/PKGBUILD",
+        "packaging/aur/devinorium-git/PKGBUILD",
+        "packaging/aur/devinorium-server/PKGBUILD",
+        "packaging/aur/devinorium-server-git/PKGBUILD",
+    ] {
+        let contents = fs::read_to_string(path).expect("failed to read build file");
+        assert!(
+            !contents.contains("--no-tree-shake-icons"),
+            "{path} disables icon tree-shaking"
+        );
+    }
+
+    let docs = fs::read_to_string("docs/deployment.md").expect("failed to read deployment docs");
+    assert!(docs.contains("icon tree-shaking"));
+    assert!(docs.contains("--no-tree-shake-icons"));
+}
+
+#[test]
 fn linux_webview_dependencies_are_installed_and_packaged() {
     let workflow =
         fs::read_to_string(".github/workflows/build.yml").expect("failed to read workflow");

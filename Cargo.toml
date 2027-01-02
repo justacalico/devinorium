@@ -6,7 +6,6 @@ rust-version = "1.88.0"
 license = "AGPL-3.0-only"
 description = "A secure, self-hostable Material 3 web UI for managing Devin work from anywhere."
 repository = "https://gitlab.com/HttpAnimations/devinorium"
-homepage = "https://gitlab.com/HttpAnimations/devinorium"
 
 [[bin]]
 name = "devinorium"

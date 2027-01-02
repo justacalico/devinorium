@@ -41,6 +41,10 @@ cargo build --release
 
 The binary is `target/release/devinorium`.
 
+Release builds keep Flutter icon tree-shaking on. Flutter prints that an icon font was reduced and that `--no-tree-shake-icons` can turn that off. That line is expected. Icons in this app are constant `Icons` and `CupertinoIcons` values, so the smaller fonts still include every icon a release build can draw.
+
+Pass `--no-tree-shake-icons` to `flutter build` only when a release build shows a blank icon because the icon comes from a runtime value the compiler cannot see, such as a code point loaded from configuration. Web, desktop, and mobile release builds leave the flag off.
+
 ## Expose it safely
 
 A manually started server listens on `127.0.0.1:7878` by default, while the installers bind it to `0.0.0.0`. The server serves plain HTTP, so only expose it on a trusted network or put HTTPS in front of it.

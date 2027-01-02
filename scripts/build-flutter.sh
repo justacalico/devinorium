@@ -22,7 +22,8 @@ if [ -n "$MERGE_REQUEST_ID" ]; then
   DART_DEFINES+=(--dart-define=MERGE_REQUEST_URL="$MERGE_REQUEST_URL")
 fi
 
-echo "Building Flutter web frontend (release, wasm)..."
+echo "Building Flutter web frontend (release, wasm, icon tree-shaking on)..."
+echo "Flutter's icon font reduction line is expected. See docs/deployment.md."
 flutter build web --release --wasm "${DART_DEFINES[@]+"${DART_DEFINES[@]}"}"
 
 BUILD_OUTPUT="$FLUTTER_DIR/build/web"
