@@ -1460,6 +1460,73 @@ async fn usage_summary_scopes_window_to_project_and_thread() {
     assert_eq!(summary["window"]["totals"]["total_tokens"], 100);
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn capabilities_discover_live_opencode_models() {
+    let (state, database) = app_state(0).await;
+    let app = devinorium::build_app(state.clone());
+    let (_, _, _, token) = seed_parent(&state, "smart", "code").await;
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("opencode");
+    std::fs::write(
+        &script,
+        r#"#!/bin/sh
+if [ "$1" = "--standalone" ] && [ "$2" = "models" ]; then
+  printf '%s\n' \
+    'opencode/big-pickle' \
+    'opencode/crux-alpha-free' \
+    'polystrata/qwen4-35b-a3b-abliterated-ud-iq2_xs'
+  exit 0
+fi
+echo unexpected opencode invocation >&2
+exit 1
+"#,
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let updated =
+        sqlx::query("UPDATE provider_instances SET command_path = ? WHERE id = 'opencode'")
+            .bind(script.to_string_lossy().to_string())
+            .execute(database.pool())
+            .await
+            .unwrap();
+    assert_eq!(updated.rows_affected(), 1);
+
+    let (status, capabilities) = orchestrate(
+        &app,
+        &token,
+        "devinorium_capabilities",
+        serde_json::json!({"provider_id": "opencode"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{capabilities}");
+    let provider = capabilities["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] == "opencode")
+        .unwrap();
+    let ids = provider["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|model| model["id"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        ids,
+        vec![
+            "opencode/big-pickle",
+            "opencode/crux-alpha-free",
+            "polystrata/qwen4-35b-a3b-abliterated-ud-iq2_xs",
+        ]
+    );
+    assert_eq!(provider["models_source"], "live_or_configured");
+    assert!(!capabilities
+        .to_string()
+        .contains(script.to_string_lossy().as_ref()));
+}
+
 #[tokio::test]
 async fn capabilities_do_not_execute_or_expose_instance_configuration() {
     let (state, database) = app_state(0).await;
