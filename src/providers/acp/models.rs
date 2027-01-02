@@ -85,23 +85,32 @@ pub fn static_models(kind: AgentKind) -> Vec<ModelInfo> {
             gemini_model("gemini-2.5-flash", "Gemini 2.5 Flash", false),
             gemini_model("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite", false),
         ],
-        // `agy models` prints one row per family and thinking level. Helium
-        // High is the CLI default, so it stays first.
+        // `agy models` prints one row per family and thinking level; group them
+        // by family so thinking level uses the composer's effort picker.
         AgentKind::Antigravity => vec![
-            agy_model("gemini-helium-high", "Gemini Helium (High)"),
-            agy_model("gemini-helium-xhigh", "Gemini Helium (XHigh)"),
-            agy_model("gemini-helium-medium", "Gemini Helium (Medium)"),
-            agy_model("gemini-helium-low", "Gemini Helium (Low)"),
-            agy_model("gemini-4-hydrogen-high", "Gemini Hydrogen (High)"),
-            agy_model("gemini-4-hydrogen-xhigh", "Gemini Hydrogen (XHigh)"),
-            agy_model("gemini-4-hydrogen-medium", "Gemini Hydrogen (Medium)"),
-            agy_model("gemini-4-hydrogen-low", "Gemini Hydrogen (Low)"),
+            agy_model(
+                "gemini-helium",
+                "Gemini Helium",
+                Some("high"),
+                &["low", "medium", "high", "xhigh"],
+            ),
+            agy_model(
+                "gemini-4-hydrogen",
+                "Gemini Hydrogen",
+                Some("high"),
+                &["low", "medium", "high", "xhigh"],
+            ),
         ],
         AgentKind::Generic => Vec::new(),
     }
 }
 
-fn agy_model(id: &str, label: &str) -> ModelInfo {
+fn agy_model(
+    id: &str,
+    label: &str,
+    default_reasoning_effort: Option<&str>,
+    supported_reasoning_efforts: &[&str],
+) -> ModelInfo {
     ModelInfo {
         id: id.into(),
         label: label.into(),
@@ -112,8 +121,11 @@ fn agy_model(id: &str, label: &str) -> ModelInfo {
         max_output_tokens: 0,
         is_new: false,
         is_beta: false,
-        default_reasoning_effort: None,
-        supported_reasoning_efforts: vec![],
+        default_reasoning_effort: default_reasoning_effort.map(str::to_string),
+        supported_reasoning_efforts: supported_reasoning_efforts
+            .iter()
+            .map(|e| (*e).to_string())
+            .collect(),
     }
 }
 
@@ -268,9 +280,17 @@ pub async fn fetch_agy_models(
     Ok(models)
 }
 
-/// Parse `agy models` output. Status lines without a tab are ignored.
+const AGY_EFFORT_SUFFIXES: &[&str] = &["xhigh", "medium", "high", "low"];
+const AGY_EFFORT_ORDER: &[&str] = &["low", "medium", "high", "xhigh"];
+
+/// Parse `agy models` output. Status lines without a tab are ignored, and
+/// thinking-level variants (`gemini-helium-high`, `gemini-helium-low`, ...)
+/// are grouped under their base model with `supported_reasoning_efforts`.
 pub fn parse_agy_models(out: &str) -> Vec<ModelInfo> {
-    let mut models = Vec::new();
+    let mut models: Vec<ModelInfo> = Vec::new();
+    let mut index_by_id: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+
     for line in out.lines() {
         let line = line.trim();
         let Some((id, label)) = split_agy_model_line(line) else {
@@ -280,9 +300,79 @@ pub fn parse_agy_models(out: &str) -> Vec<ModelInfo> {
             continue;
         }
         let label = if label.is_empty() { id } else { label };
-        models.push(agy_model(id, label));
+        let (family_id, family_label, effort) = split_agy_variant(id, label);
+
+        if let Some(&idx) = index_by_id.get(&family_id) {
+            if let Some(effort) = effort {
+                let efforts = &mut models[idx].supported_reasoning_efforts;
+                if !efforts.iter().any(|e| e == effort) {
+                    efforts.push(effort.to_string());
+                }
+            }
+        } else {
+            let idx = models.len();
+            let supported = effort.map(|e| vec![e.to_string()]).unwrap_or_default();
+            index_by_id.insert(family_id.clone(), idx);
+            models.push(ModelInfo {
+                id: family_id,
+                label: family_label,
+                cost_tier: String::new(),
+                family: "gemini".into(),
+                cost_summary: String::new(),
+                max_context_tokens: 0,
+                max_output_tokens: 0,
+                is_new: false,
+                is_beta: false,
+                default_reasoning_effort: effort.map(str::to_string),
+                supported_reasoning_efforts: supported,
+            });
+        }
     }
+
+    for model in &mut models {
+        model.supported_reasoning_efforts.sort_by_key(|e| {
+            AGY_EFFORT_ORDER
+                .iter()
+                .position(|known| *known == e.as_str())
+                .unwrap_or(AGY_EFFORT_ORDER.len())
+        });
+    }
+
     models
+}
+
+fn split_agy_variant(id: &str, label: &str) -> (String, String, Option<&'static str>) {
+    // Check `xhigh` before `high` so a shorter suffix cannot match first.
+    for &effort in AGY_EFFORT_SUFFIXES {
+        let Some(family_id) = id.strip_suffix(&format!("-{effort}")) else {
+            continue;
+        };
+        if family_id.is_empty() {
+            continue;
+        }
+        let family_label = strip_agy_effort_label(label, effort);
+        return (family_id.to_string(), family_label, Some(effort));
+    }
+    (id.to_string(), label.to_string(), None)
+}
+
+fn strip_agy_effort_label(label: &str, effort: &str) -> String {
+    let trimmed = label.trim();
+    if let Some(open) = trimmed.rfind('(') {
+        if trimmed.ends_with(')') {
+            let inside = trimmed[open + 1..trimmed.len() - 1]
+                .trim()
+                .to_ascii_lowercase();
+            let normalized = inside.replace([' ', '_', '-'], "");
+            if normalized == effort || (effort == "xhigh" && normalized == "extrahigh") {
+                let base = trimmed[..open].trim();
+                if !base.is_empty() {
+                    return base.to_string();
+                }
+            }
+        }
+    }
+    trimmed.to_string()
 }
 
 fn split_agy_model_line(line: &str) -> Option<(&str, &str)> {
@@ -635,34 +725,78 @@ mod tests {
     }
 
     #[test]
-    fn static_models_antigravity_lists_helium_low() {
+    fn static_models_antigravity_groups_thinking_levels() {
         let models = static_models(AgentKind::Antigravity);
-        assert_eq!(models[0].id, "gemini-helium-high");
-        assert!(models.iter().any(|m| m.id == "gemini-helium-low"));
-        assert!(models.iter().any(|m| m.id == "gemini-4-hydrogen-low"));
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "gemini-helium");
+        assert_eq!(models[0].label, "Gemini Helium");
+        assert_eq!(models[0].default_reasoning_effort.as_deref(), Some("high"));
+        assert_eq!(
+            models[0].supported_reasoning_efforts,
+            vec!["low", "medium", "high", "xhigh"]
+        );
+        assert_eq!(models[1].id, "gemini-4-hydrogen");
+        assert_eq!(models[1].label, "Gemini Hydrogen");
+        assert_eq!(models[1].default_reasoning_effort.as_deref(), Some("high"));
+        assert_eq!(
+            models[1].supported_reasoning_efforts,
+            vec!["low", "medium", "high", "xhigh"]
+        );
         assert!(models.iter().all(|m| m.family == "gemini"));
     }
 
     #[test]
-    fn parse_agy_models_reads_tab_rows_and_skips_status() {
+    fn parse_agy_models_groups_variants_and_skips_status() {
         let out = "\
 Fetching available models...
 gemini-helium-high\tGemini Helium (High)
+gemini-helium-xhigh\tGemini Helium (XHigh)
+gemini-helium-medium\tGemini Helium (Medium)
 gemini-helium-low\tGemini Helium (Low)
 gemini-4-hydrogen-medium  Gemini Hydrogen (Medium)
+gemini-4-hydrogen-high\tGemini Hydrogen (High)
+gemini-4-hydrogen-low\tGemini Hydrogen (Low)
+gemini-plain\tGemini Plain
 not a model line
 ";
         let models = parse_agy_models(out);
         assert_eq!(
             models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-            vec![
-                "gemini-helium-high",
-                "gemini-helium-low",
-                "gemini-4-hydrogen-medium"
-            ]
+            vec!["gemini-helium", "gemini-4-hydrogen", "gemini-plain"]
         );
-        assert_eq!(models[1].label, "Gemini Helium (Low)");
-        assert_eq!(models[2].label, "Gemini Hydrogen (Medium)");
+        assert_eq!(models[0].label, "Gemini Helium");
+        assert_eq!(models[0].default_reasoning_effort.as_deref(), Some("high"));
+        assert_eq!(
+            models[0].supported_reasoning_efforts,
+            vec!["low", "medium", "high", "xhigh"]
+        );
+        assert_eq!(models[1].label, "Gemini Hydrogen");
+        assert_eq!(
+            models[1].default_reasoning_effort.as_deref(),
+            Some("medium")
+        );
+        assert_eq!(
+            models[1].supported_reasoning_efforts,
+            vec!["low", "medium", "high"]
+        );
+        assert_eq!(models[2].label, "Gemini Plain");
+        assert_eq!(models[2].default_reasoning_effort, None);
+        assert!(models[2].supported_reasoning_efforts.is_empty());
+    }
+
+    #[test]
+    fn parse_agy_models_deduplicates_duplicate_efforts_and_strips_extra_high_label() {
+        let out = "\
+gemini-helium-xhigh\tGemini Helium (Extra High)
+gemini-helium-xhigh\tGemini Helium (XHigh)
+gemini-helium-low\tGemini Helium (Low)
+";
+        let models = parse_agy_models(out);
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].id, "gemini-helium");
+        assert_eq!(models[0].label, "Gemini Helium");
+        assert_eq!(models[0].default_reasoning_effort.as_deref(), Some("xhigh"));
+        assert_eq!(models[0].supported_reasoning_efforts, vec!["low", "xhigh"]);
     }
 
     #[test]
