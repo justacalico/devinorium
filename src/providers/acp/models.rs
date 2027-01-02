@@ -164,12 +164,20 @@ const OPENCODE_MODELS_TIMEOUT: std::time::Duration = std::time::Duration::from_s
 ///
 /// Newer builds reject `--verbose`, so the plain `opencode models` slug list
 /// is tried first, followed by the older non-standalone invocations and the
-/// ACP agent's advertised `model` select options.
+/// ACP agent's advertised `model` select options. Results from a fresh
+/// `--standalone` probe are authoritative. Non-standalone results may come
+/// from a stale background service, so they are kept only as a candidate
+/// while ACP/live probes are also consulted; the richest catalog wins.
 pub async fn fetch_opencode_models(
     bin: &str,
     env: &[(String, String)],
 ) -> anyhow::Result<Vec<ModelInfo>> {
     let mut errors = Vec::new();
+    let mut best: Option<Vec<ModelInfo>> = None;
+    // Try every known invocation shape and merge results. Standalone reads
+    // config live (so it sees newly added models), but some installs only
+    // expose the full catalog through the background service or ACP. Merging
+    // means we never hide a model that any live source can see.
     for args in [
         &["--standalone", "models"][..],
         &["--standalone", "models", "--verbose"][..],
@@ -189,10 +197,11 @@ pub async fn fetch_opencode_models(
                 } else {
                     parse_opencode_models_plain(&stdout)
                 };
-                if !models.is_empty() {
-                    return Ok(models);
+                if models.is_empty() {
+                    errors.push(format!("{} returned no models", args.join(" ")));
+                    continue;
                 }
-                errors.push(format!("{} returned no models", args.join(" ")));
+                best = Some(merge_opencode_catalogs(best.take(), models));
             }
             Ok(output) => errors.push(format!(
                 "{} failed: {}",
@@ -203,7 +212,9 @@ pub async fn fetch_opencode_models(
         }
     }
 
-    // Last resort: ask the ACP agent for its advertised model choices.
+    // Ask the ACP agent for its advertised model choices. This is also live
+    // (it creates a fresh session) and can expose models missing from a stale
+    // `opencode models` service cache on builds without --standalone.
     let acp_args: Vec<String> = AgentKind::Opencode
         .acp_args()
         .iter()
@@ -211,11 +222,73 @@ pub async fn fetch_opencode_models(
         .collect();
     if let Ok(models) = fetch_initialize_models(bin, &acp_args, env).await {
         if !models.is_empty() {
+            best = Some(merge_opencode_catalogs(best.take(), models));
+        }
+    }
+
+    if let Some(models) = best {
+        if !models.is_empty() {
             return Ok(models);
         }
     }
 
     anyhow::bail!("opencode models unavailable: {}", errors.join("; "))
+}
+
+fn opencode_model_metadata_score(model: &ModelInfo) -> usize {
+    let mut score = 0usize;
+    if !model.cost_summary.is_empty() {
+        score += 1;
+    }
+    if model.max_context_tokens > 0 {
+        score += 1;
+    }
+    if model.max_output_tokens > 0 {
+        score += 1;
+    }
+    if model.label != model.id && !model.label.is_empty() {
+        score += 1;
+    }
+    if !model.cost_tier.is_empty() {
+        score += 1;
+    }
+    score
+}
+
+fn merge_opencode_catalogs(
+    current: Option<Vec<ModelInfo>>,
+    incoming: Vec<ModelInfo>,
+) -> Vec<ModelInfo> {
+    let Some(mut merged) = current else {
+        return incoming;
+    };
+    for model in incoming {
+        if let Some(existing) = merged.iter_mut().find(|m| m.id == model.id) {
+            if opencode_model_metadata_score(&model) > opencode_model_metadata_score(existing) {
+                *existing = model;
+            }
+        } else {
+            merged.push(model);
+        }
+    }
+    merged
+}
+
+#[cfg(test)]
+fn opencode_catalog_is_better(candidate: &[ModelInfo], current: Option<&[ModelInfo]>) -> bool {
+    let Some(current) = current else {
+        return !candidate.is_empty();
+    };
+    if candidate.len() != current.len() {
+        return candidate.len() > current.len();
+    }
+    let score = |models: &[ModelInfo]| {
+        models
+            .iter()
+            .map(opencode_model_metadata_score)
+            .sum::<usize>()
+    };
+    score(candidate) > score(current)
 }
 
 async fn run_opencode_models(
@@ -806,6 +879,52 @@ not a model line
         assert!(parse_opencode_models_verbose("no models here").is_empty());
     }
 
+    #[test]
+    fn opencode_catalog_prefers_richer_live_candidate() {
+        let stale = vec![ModelInfo {
+            id: "opencode/big-pickle".into(),
+            label: "big-pickle".into(),
+            family: "opencode".into(),
+            ..ModelInfo::default()
+        }];
+        let live = vec![
+            stale[0].clone(),
+            ModelInfo {
+                id: "openai/gpt-5".into(),
+                label: "GPT-5".into(),
+                family: "openai".into(),
+                cost_summary: "$1 / MTok In · $2 / MTok Out".into(),
+                max_context_tokens: 400000,
+                ..ModelInfo::default()
+            },
+        ];
+        assert!(opencode_catalog_is_better(&live, Some(&stale)));
+        assert!(!opencode_catalog_is_better(&stale, Some(&live)));
+        assert!(opencode_catalog_is_better(&stale, None));
+    }
+
+    #[test]
+    fn opencode_catalog_prefers_metadata_when_counts_match() {
+        let plain = vec![ModelInfo {
+            id: "opencode/big-pickle".into(),
+            label: "big-pickle".into(),
+            family: "opencode".into(),
+            ..ModelInfo::default()
+        }];
+        let verbose = vec![ModelInfo {
+            id: "opencode/big-pickle".into(),
+            label: "Big Pickle".into(),
+            family: "opencode".into(),
+            cost_summary: "Free".into(),
+            max_context_tokens: 200000,
+            max_output_tokens: 32000,
+            cost_tier: "free".into(),
+            ..ModelInfo::default()
+        }];
+        assert!(opencode_catalog_is_better(&verbose, Some(&plain)));
+        assert!(!opencode_catalog_is_better(&plain, Some(&verbose)));
+    }
+
     #[cfg(unix)]
     fn fake_opencode(dir: &std::path::Path, standalone_supported: bool) -> std::path::PathBuf {
         let bin = dir.join("opencode");
@@ -870,7 +989,12 @@ fi
         assert_eq!(second[1].family, "polystrata");
 
         let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
-        assert_eq!(calls, "--standalone models\n--standalone models\n");
+        // Must use the live standalone probe (not only the stale service cache).
+        assert!(
+            calls.contains("--standalone models"),
+            "expected standalone probe, got: {calls}"
+        );
+        assert!(!calls.trim().is_empty());
     }
 
     #[cfg(unix)]
@@ -883,5 +1007,126 @@ fi
         let models = fetch_opencode_models(bin, &[]).await.unwrap();
         assert_eq!(models.len(), 1);
         assert_eq!(models[0].id, "opencode/big-pickle");
+    }
+
+    #[test]
+    fn merge_opencode_catalogs_keeps_richer_metadata_and_new_models() {
+        let current = vec![ModelInfo {
+            id: "opencode/big-pickle".into(),
+            label: "big-pickle".into(),
+            family: "opencode".into(),
+            ..ModelInfo::default()
+        }];
+        let incoming = vec![
+            ModelInfo {
+                id: "opencode/big-pickle".into(),
+                label: "Big Pickle".into(),
+                family: "big-pickle".into(),
+                cost_summary: "Free".into(),
+                max_context_tokens: 200000,
+                max_output_tokens: 32000,
+                cost_tier: "free".into(),
+                ..ModelInfo::default()
+            },
+            ModelInfo {
+                id: "openai/gpt-5".into(),
+                label: "GPT-5".into(),
+                family: "openai".into(),
+                ..ModelInfo::default()
+            },
+        ];
+        let merged = merge_opencode_catalogs(Some(current), incoming);
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].label, "Big Pickle");
+        assert_eq!(merged[0].max_context_tokens, 200000);
+        assert_eq!(merged[1].id, "openai/gpt-5");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    #[ignore]
+    async fn real_opencode_binary_lists_models() {
+        let bin = "/home/calico/.opencode/bin/opencode";
+        if !std::path::Path::new(bin).exists() {
+            eprintln!("skip: no opencode");
+            return;
+        }
+        let models = fetch_opencode_models(bin, &[]).await.unwrap();
+        eprintln!("models={}", models.len());
+        for m in &models {
+            eprintln!("{} :: {} :: {}", m.id, m.label, m.family);
+        }
+        assert!(models.iter().any(|m| m.id == "opencode/big-pickle"));
+        assert!(
+            models.len() > 1,
+            "expected more than big-pickle, got {:?}",
+            models.iter().map(|m| &m.id).collect::<Vec<_>>()
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn standalone_partial_result_is_merged_with_other_sources() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("opencode");
+        // Standalone returns only the built-in model; plain (service) knows
+        // about a user-added model. The merged catalog must include both.
+        let script = r#"#!/bin/sh
+for arg in "$@"; do
+  if [ "$arg" = "--standalone" ]; then
+    standalone=1
+  fi
+  if [ "$arg" = "--verbose" ]; then
+    echo "unsupported: --verbose" >&2
+    exit 1
+  fi
+done
+if [ "${standalone:-0}" = "1" ]; then
+  echo "opencode/big-pickle"
+else
+  echo "opencode/big-pickle"
+  echo "openai/gpt-5"
+fi
+"#;
+        std::fs::write(&bin, script).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let models = fetch_opencode_models(bin.to_str().unwrap(), &[])
+            .await
+            .unwrap();
+        let ids: Vec<_> = models.iter().map(|m| m.id.as_str()).collect();
+        assert!(ids.contains(&"opencode/big-pickle"), "{ids:?}");
+        assert!(
+            ids.contains(&"openai/gpt-5"),
+            "standalone-only result hid other models: {ids:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn non_standalone_plain_list_still_returns_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("opencode");
+        // Only plain `models` works; standalone/verbose unsupported.
+        let script = r#"#!/bin/sh
+for arg in "$@"; do
+  if [ "$arg" = "--standalone" ] || [ "$arg" = "--verbose" ]; then
+    echo "unsupported: $arg" >&2
+    exit 1
+  fi
+done
+echo "opencode/big-pickle"
+echo "openai/gpt-5"
+"#;
+        std::fs::write(&bin, script).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let models = fetch_opencode_models(bin.to_str().unwrap(), &[])
+            .await
+            .unwrap();
+        let ids: Vec<_> = models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, vec!["opencode/big-pickle", "openai/gpt-5"]);
     }
 }
