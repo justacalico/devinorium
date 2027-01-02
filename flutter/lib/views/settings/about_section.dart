@@ -22,12 +22,12 @@ class _AboutSection extends StatefulWidget {
 
 class _AboutSectionState extends State<_AboutSection> {
   late Future<PackageInfo> _packageInfo;
-  bool _checkingUpdate = false;
 
   @override
   void initState() {
     super.initState();
     _packageInfo = widget.state.packageInfo();
+    unawaited(widget.state.checkForAppUpdate());
   }
 
   @override
@@ -35,25 +35,7 @@ class _AboutSectionState extends State<_AboutSection> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.state != widget.state) {
       _packageInfo = widget.state.packageInfo();
-    }
-  }
-
-  Future<void> _checkForUpdates() async {
-    if (_checkingUpdate) return;
-    setState(() => _checkingUpdate = true);
-    try {
-      final update = await widget.state.checkForAppUpdate();
-      if (!mounted) return;
-      if (update == null || !update.updateAvailable) {
-        final l = l10n(context);
-        showAppMessage(
-          context,
-          update == null ? l.aboutUpdateCheckFailed : l.aboutUpToDate,
-          kind: update == null ? MessageKind.error : MessageKind.success,
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _checkingUpdate = false);
+      unawaited(widget.state.checkForAppUpdate());
     }
   }
 
@@ -72,7 +54,18 @@ class _AboutSectionState extends State<_AboutSection> {
           ),
         ),
         const SizedBox(height: 16),
-        _AboutTile(icon: Icons.apps, title: l.appTitle, subtitle: l.appName),
+        _AboutTile(
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: Image.asset(
+              'assets/icon.png',
+              width: 22,
+              height: 22,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+          title: l.appTitle,
+        ),
         Selector<AppState, AppUpdate?>(
           selector: (_, state) => state.appUpdate,
           builder: (context, appUpdate, _) {
@@ -100,28 +93,6 @@ class _AboutSectionState extends State<_AboutSection> {
               },
             );
           },
-        ),
-        _AboutTile(
-          icon: Icons.update,
-          title: l.aboutCheckForUpdates,
-          subtitle: l.aboutCheckForUpdatesSubtitle,
-          trailing: ExcludeSemantics(
-            child: _checkingUpdate
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                : Icon(
-                    Icons.refresh,
-                    size: 18,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-          ),
-          onTap: _checkingUpdate ? null : () => unawaited(_checkForUpdates()),
         ),
         _AboutTile(
           icon: Icons.gavel,
@@ -222,17 +193,19 @@ class _AboutVersionTileState extends State<_AboutVersionTile> {
 }
 
 class _AboutTile extends StatelessWidget {
-  final IconData icon;
+  final IconData? icon;
+  final Widget? leading;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final String? tooltip;
   final Widget? trailing;
   final VoidCallback? onTap;
 
   const _AboutTile({
-    required this.icon,
+    this.icon,
+    this.leading,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     this.tooltip,
     this.trailing,
     this.onTap,
@@ -241,20 +214,25 @@ class _AboutTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final subtitleText = subtitle;
 
-    Widget subtitleWidget = Text(
-      subtitle,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-    if (tooltip != null) {
-      subtitleWidget = Tooltip(message: tooltip, child: subtitleWidget);
+    Widget? subtitleWidget;
+    if (subtitleText != null) {
+      subtitleWidget = Text(
+        subtitleText,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+      final tip = tooltip;
+      if (tip != null) {
+        subtitleWidget = Tooltip(message: tip, child: subtitleWidget);
+      }
     }
 
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: ExcludeSemantics(
-        child: Icon(icon, size: 22, color: colors.onSurfaceVariant),
+        child: leading ?? Icon(icon!, size: 22, color: colors.onSurfaceVariant),
       ),
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: subtitleWidget,
