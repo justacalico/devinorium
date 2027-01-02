@@ -79,15 +79,14 @@ void main() {
     expect(svg.colorFilter, isNotNull);
   });
 
-  testWidgets('agy renders its full-color mark', (tester) async {
+  testWidgets('agy renders the Gemini mark', (tester) async {
     await tester.pumpWidget(
       _wrap(const ProviderIcon(providerId: 'agy', color: Colors.red)),
     );
-    final image = tester.widget<Image>(find.byType(Image));
-    expect(
-      (image.image as AssetImage).assetName,
-      'assets/providers/agy.png',
-    );
+    final svg = tester.widget<SvgPicture>(find.byType(SvgPicture));
+    final loader = svg.bytesLoader as SvgAssetLoader;
+    expect(loader.assetName, 'assets/providers/gemini.svg');
+    expect(svg.colorFilter, isNull);
   });
 
   testWidgets('gemini renders its full-color SVG', (tester) async {
