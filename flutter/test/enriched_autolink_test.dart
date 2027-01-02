@@ -248,4 +248,45 @@ void main() {
       expect(find.byTooltip(url), findsOneWidget);
     },
   );
+
+  test('mayContainExternalUrl detects likely URLs and skips plain text', () {
+    expect(mayContainExternalUrl(''), isFalse);
+    expect(mayContainExternalUrl('just plain markdown text'), isFalse);
+    expect(mayContainExternalUrl('check https://example.com'), isTrue);
+    expect(mayContainExternalUrl('check http://example.com'), isTrue);
+    expect(mayContainExternalUrl('visit www.example.com'), isTrue);
+    expect(mayContainExternalUrl('VISIT WWW.EXAMPLE.COM'), isTrue);
+  });
+
+  testWidgets('LinkMetadataRefresh ignores updates for unrelated URLs', (
+    tester,
+  ) async {
+    const trackedUrl = 'https://tracked.example.com/page';
+    const otherUrl = 'https://other.example.com/page';
+    var builds = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LinkMetadataRefresh(
+          cache: cache,
+          sourceText: 'Read $trackedUrl',
+          builder: (key) {
+            builds++;
+            return Text('build-$builds', key: key);
+          },
+        ),
+      ),
+    );
+    expect(builds, 1);
+
+    cache.ensure(otherUrl, (_) async => const LinkMetadata(title: 'Other'));
+    await tester.pump();
+    await tester.pump();
+    expect(builds, 1);
+
+    cache.ensure(trackedUrl, (_) async => const LinkMetadata(title: 'Tracked'));
+    await tester.pump();
+    await tester.pump();
+    expect(builds, 2);
+  });
 }

@@ -34,6 +34,9 @@ class _MessageItemState extends State<_MessageItem> {
   static const _maxPreviewLines = 8;
   static const _minChunkChars = 10000;
   static const _maxChunkChars = 100000;
+  static final _markdownStyleCache = Expando<MarkdownStyleSheet>(
+    'message_markdown_style_sheet',
+  );
 
   late Message _message;
   late Message _previewMessage;
@@ -41,7 +44,10 @@ class _MessageItemState extends State<_MessageItem> {
   final Map<String, ({MessageRun row, bool working, Widget widget})>
   _rowWidgetCache = {};
   List<MessageRun> _rows = [];
+  ThemeData? _lastTheme;
   SyntaxHighlighter? _syntaxHighlighter;
+  ApiService? _lastApi;
+  markdown.ExtensionSet? _linkExtensionSet;
   bool _expanded = false;
   bool _isFull = false;
   bool _loadingMore = false;
@@ -67,8 +73,11 @@ class _MessageItemState extends State<_MessageItem> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final theme = Theme.of(context);
-    _syntaxHighlighter = SyntaxHighlighter(theme);
-    _rowWidgetCache.clear();
+    if (!identical(theme, _lastTheme)) {
+      _lastTheme = theme;
+      _syntaxHighlighter = SyntaxHighlighter(theme);
+      _rowWidgetCache.clear();
+    }
     final position = Scrollable.maybeOf(context)?.position;
     if (position != _scrollPosition) {
       _scrollPosition?.isScrollingNotifier.removeListener(_onScrollActivity);
@@ -127,25 +136,58 @@ class _MessageItemState extends State<_MessageItem> {
 
   bool get _shouldCollapse {
     if (_message.role != 'user' || _expanded) return false;
-    final lines = _message.content.split('\n').length;
-    return _message.content.runes.length > _maxPreviewChars ||
-        lines > _maxPreviewLines;
+    final content = _message.content;
+    if (content.length <= _maxPreviewChars) {
+      var lines = 1;
+      for (var i = 0; i < content.length; i++) {
+        if (content.codeUnitAt(i) == 0x0A) {
+          lines++;
+          if (lines > _maxPreviewLines) return true;
+        }
+      }
+      return false;
+    }
+    var lines = 1;
+    var runes = 0;
+    for (final _ in content.runes) {
+      runes++;
+      if (runes > _maxPreviewChars) return true;
+    }
+    for (var i = 0; i < content.length; i++) {
+      if (content.codeUnitAt(i) == 0x0A) {
+        lines++;
+        if (lines > _maxPreviewLines) return true;
+      }
+    }
+    return false;
   }
 
   String? get _previewText {
     if (!_shouldCollapse) return null;
-    final runes = _message.content.runes;
-    final end = runes.length < _maxPreviewChars
-        ? runes.length
-        : _maxPreviewChars;
-    final charsPreview = String.fromCharCodes(runes.take(end));
-    final lines = _message.content
-        .split('\n')
-        .take(_maxPreviewLines)
-        .join('\n');
-    return lines.runes.length <= charsPreview.runes.length
-        ? lines
-        : charsPreview;
+    final content = _message.content;
+    var charEnd = content.length;
+    var runeCount = 0;
+    final iterator = RuneIterator(content);
+    while (iterator.moveNext()) {
+      if (runeCount == _maxPreviewChars) {
+        charEnd = iterator.rawIndex;
+        break;
+      }
+      runeCount++;
+    }
+    var lineEnd = content.length;
+    var newlineCount = 0;
+    for (var i = 0; i < content.length && i < charEnd; i++) {
+      if (content.codeUnitAt(i) == 0x0A) {
+        newlineCount++;
+        if (newlineCount == _maxPreviewLines) {
+          lineEnd = i;
+          break;
+        }
+      }
+    }
+    final end = lineEnd < charEnd ? lineEnd : charEnd;
+    return content.substring(0, end);
   }
 
   Message get _effectiveMessage {
@@ -335,35 +377,9 @@ class _MessageItemState extends State<_MessageItem> {
     );
   }
 
-  Widget _buildMarkdownBody(
-    BuildContext context,
-    String data,
-    SyntaxHighlighter highlighter,
-  ) {
-    final theme = Theme.of(context);
-    final api = context.read<AppState>().api;
-    final cache = LinkMetadataCache.instance;
-    return LinkMetadataRefresh(
-      cache: cache,
-      builder: (key) => MarkdownBody(
-        key: key,
-        data: data,
-        selectable: false,
-        onTapLink: (txt, href, title) {
-          if (href != null) context.read<AppState>().openLink(href);
-        },
-        extensionSet: enrichedLinkExtensionSet(
-          cache: cache,
-          loader: api.linkMetadata,
-        ),
-        builders: {
-          'pre': _PreBuilder(
-            highlighter: highlighter,
-            highlight: widget.highlightCode,
-          ),
-          'external_link_icon': ExternalLinkIconBuilder(),
-        },
-        styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+  MarkdownStyleSheet _styleSheetFor(ThemeData theme) {
+    return _markdownStyleCache[theme] ??= MarkdownStyleSheet.fromTheme(theme)
+        .copyWith(
           p: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
           code: theme.textTheme.bodySmall?.copyWith(
             fontFamily: 'monospace',
@@ -388,8 +404,60 @@ class _MessageItemState extends State<_MessageItem> {
             horizontal: 8,
             vertical: 4,
           ),
-        ),
+        );
+  }
+
+  markdown.ExtensionSet _extensionSetFor(
+    LinkMetadataCache cache,
+    ApiService api,
+  ) {
+    if (!identical(_lastApi, api) || _linkExtensionSet == null) {
+      _lastApi = api;
+      _linkExtensionSet = enrichedLinkExtensionSet(
+        cache: cache,
+        loader: api.linkMetadata,
+      );
+    }
+    return _linkExtensionSet!;
+  }
+
+  Widget _buildMarkdownBody(
+    BuildContext context,
+    String data,
+    SyntaxHighlighter highlighter,
+  ) {
+    final theme = Theme.of(context);
+    final api = context.read<AppState>().api;
+    final cache = LinkMetadataCache.instance;
+    final extensionSet = _extensionSetFor(cache, api);
+    final styleSheet = _styleSheetFor(theme);
+    final builders = <String, MarkdownElementBuilder>{
+      'pre': _PreBuilder(
+        highlighter: highlighter,
+        highlight: widget.highlightCode,
       ),
+      'external_link_icon': ExternalLinkIconBuilder(),
+    };
+
+    Widget buildBody(Key? key) => MarkdownBody(
+      key: key,
+      data: data,
+      selectable: false,
+      onTapLink: (txt, href, title) {
+        if (href != null) context.read<AppState>().openLink(href);
+      },
+      extensionSet: extensionSet,
+      builders: builders,
+      styleSheet: styleSheet,
+    );
+
+    if (!mayContainExternalUrl(data)) {
+      return buildBody(null);
+    }
+    return LinkMetadataRefresh(
+      cache: cache,
+      sourceText: data,
+      builder: buildBody,
     );
   }
 
@@ -490,13 +558,14 @@ class _MessageItemState extends State<_MessageItem> {
         _message.truncated &&
         _error.isNotEmpty &&
         !_loadingMore;
-    final attachments = message.attachments != null &&
-            message.attachments!.isNotEmpty
+    final attachments =
+        message.attachments != null && message.attachments!.isNotEmpty
         ? Wrap(
             spacing: 6,
             runSpacing: 6,
             children: [
-              for (final a in message.attachments!) _buildAttachment(context, a),
+              for (final a in message.attachments!)
+                _buildAttachment(context, a),
             ],
           )
         : null;
@@ -536,15 +605,13 @@ class _MessageItemState extends State<_MessageItem> {
           const SizedBox(height: 4),
         ],
         if (rows.isNotEmpty)
-          SelectionArea(
-            child: _MessageContextMenu(
-              message: _message,
-              isLastMessage: widget.isLastMessage,
-              sending: widget.sending,
-              child: message.role == 'user'
-                  ? _UserBubble(child: _buildRows(context, rows))
-                  : _buildRows(context, rows),
-            ),
+          _MessageContextMenu(
+            message: _message,
+            isLastMessage: widget.isLastMessage,
+            sending: widget.sending,
+            child: message.role == 'user'
+                ? _UserBubble(child: _buildRows(context, rows))
+                : _buildRows(context, rows),
           ),
         if (showLoading)
           Text(
@@ -576,18 +643,13 @@ class _MessageItemState extends State<_MessageItem> {
           const SizedBox(height: 4),
           ErrorPrompt(message: _error),
         ],
-        if (attachments != null) ...[
-          const SizedBox(height: 8),
-          attachments,
-        ],
+        if (attachments != null) ...[const SizedBox(height: 8), attachments],
         _MessageActions(
           message: _message,
           isLastMessage: widget.isLastMessage,
           sending: widget.sending,
         ),
-        if (widget.streaming &&
-            widget.sending &&
-            !_lastRowIsLiveThinking) ...[
+        if (widget.streaming && widget.sending && !_lastRowIsLiveThinking) ...[
           const SizedBox(height: 8),
           ElapsedTimeIndicator(
             startedAt: widget.startedAt,

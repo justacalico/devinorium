@@ -312,8 +312,19 @@ TextSpan highlightObjC(String code, HighlightPalette palette) => _highlight(
   extraTypes: const {'id'},
 );
 
-final _leadingDigit = RegExp(r'^\d');
-final _capitalized = RegExp(r'^[A-Z]');
+final _cRegex = RegExp(
+  r'//[^\n]*|/\*[\s\S]*?\*/|#[^\n]*|"(?:[^"\\]|\\.)*"|'
+  r"'(?:[^'\\\n]|\\.)*'"
+  r"|\b0[xX][0-9a-fA-F']+[uUlL]*\b|\b0[bB][01']+[uUlL]*\b|"
+  r"\b\d[\d']*\.?[\d']*(?:[eE][+-]?\d+)?[fFlLuUzZ]*\b|"
+  r'\b\w+\b|[^\s\w]',
+);
+
+final _cDirectiveRegex = RegExp(
+  r'//[^\n]*|/\*[\s\S]*?\*/|#[ \t]*\w+|<[^>\s]+>|"(?:[^"\\]|\\.)*"|'
+  r"\b0[xX][0-9a-fA-F']+[uUlL]*\b|\b0[bB][01']+[uUlL]*\b|"
+  r"\b\d[\d']*\.?[\d']*(?:[eE][+-]?\d+)?[fFlLuUzZ]*\b",
+);
 
 TextSpan _highlight(
   String code,
@@ -322,25 +333,19 @@ TextSpan _highlight(
   Set<String> extraTypes = const {},
 }) {
   final spans = <TextSpan>[];
-  final regex = RegExp(
-    r'//[^\n]*|/\*[\s\S]*?\*/|#[^\n]*|"(?:[^"\\]|\\.)*"|'
-    r"'(?:[^'\\\n]|\\.)*'"
-    r"|\b0[xX][0-9a-fA-F']+[uUlL]*\b|\b0[bB][01']+[uUlL]*\b|"
-    r"\b\d[\d']*\.?[\d']*(?:[eE][+-]?\d+)?[fFlLuUzZ]*\b|"
-    r'\b\w+\b|[^\s\w]',
-  );
-  tokenize(code, regex, spans, palette, (match) {
+  tokenize(code, _cRegex, spans, palette, (match) {
     final t = match[0]!;
+    final first = t.codeUnitAt(0);
     if (t.startsWith('//') || t.startsWith('/*')) {
       return span(t, palette.comment, style: FontStyle.italic);
     }
-    if (t.startsWith('#')) {
+    if (first == 0x23) {
       return _directive(t, palette);
     }
-    if ((t.startsWith('"') || t.startsWith("'")) && t.length > 1) {
+    if ((first == 0x22 || first == 0x27) && t.length > 1) {
       return span(t, palette.string);
     }
-    if (_leadingDigit.hasMatch(t)) {
+    if (first >= 0x30 && first <= 0x39) {
       return span(t, palette.number);
     }
     if (keywords.contains(t) || extraKeywords.contains(t)) {
@@ -348,7 +353,7 @@ TextSpan _highlight(
     }
     if (types.contains(t) ||
         extraTypes.contains(t) ||
-        _capitalized.hasMatch(t)) {
+        (first >= 0x41 && first <= 0x5A)) {
       return span(t, palette.type);
     }
     return span(t, palette.base);
@@ -358,20 +363,16 @@ TextSpan _highlight(
 
 TextSpan _directive(String line, HighlightPalette palette) {
   final children = <TextSpan>[];
-  final regex = RegExp(
-    r'//[^\n]*|/\*[\s\S]*?\*/|#[ \t]*\w+|<[^>\s]+>|"(?:[^"\\]|\\.)*"|'
-    r"\b0[xX][0-9a-fA-F']+[uUlL]*\b|\b0[bB][01']+[uUlL]*\b|"
-    r"\b\d[\d']*\.?[\d']*(?:[eE][+-]?\d+)?[fFlLuUzZ]*\b",
-  );
-  tokenize(line, regex, children, palette, (match) {
+  tokenize(line, _cDirectiveRegex, children, palette, (match) {
     final t = match[0]!;
-    if (t.startsWith('#')) {
+    final first = t.codeUnitAt(0);
+    if (first == 0x23) {
       return span(t, palette.keyword, weight: FontWeight.w600);
     }
     if (t.startsWith('//') || t.startsWith('/*')) {
       return span(t, palette.comment, style: FontStyle.italic);
     }
-    if (_leadingDigit.hasMatch(t)) {
+    if (first >= 0x30 && first <= 0x39) {
       return span(t, palette.number);
     }
     return span(t, palette.string);

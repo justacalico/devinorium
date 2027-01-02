@@ -4,6 +4,17 @@ import 'package:markdown/markdown.dart' as markdown;
 
 import 'link_metadata_cache.dart';
 
+/// Fast check for whether [text] might contain an external HTTP(S) or `www.`
+/// link so markdown blocks without links can skip link-metadata listeners.
+bool mayContainExternalUrl(String text) {
+  if (text.length < 4) return false;
+  return text.contains('://') ||
+      text.contains('www.') ||
+      text.contains('WWW.') ||
+      text.contains('HTTP') ||
+      text.contains('Http');
+}
+
 markdown.ExtensionSet enrichedLinkExtensionSet({
   required LinkMetadataCache cache,
   required LinkMetadataLoader loader,

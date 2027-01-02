@@ -539,21 +539,20 @@ MessagePart _deltaAsInitialOutput(MessagePart part) {
 }
 
 StreamingSnapshot _recomputeThinking(StreamingSnapshot snapshot) {
-  final hasStreamedThinking = snapshot.parts.any(
-    (part) => part.type == 'thinking',
-  );
+  final parts = snapshot.parts;
+  var hasStreamedThinking = false;
+  String? lastVisible;
+  for (var i = parts.length - 1; i >= 0; i--) {
+    final p = parts[i];
+    if (p.type == 'thinking') hasStreamedThinking = true;
+    if (lastVisible == null &&
+        (p.type == 'tool_call' || (p.content?.trim().isNotEmpty ?? false))) {
+      lastVisible = p.type;
+    }
+    if (hasStreamedThinking && lastVisible != null) break;
+  }
   if (!hasStreamedThinking) {
     return snapshot;
-  }
-  // Whitespace-only parts render nothing, so the flag tracks the last
-  // visible part rather than the raw tail.
-  var lastVisible = '';
-  for (var i = snapshot.parts.length - 1; i >= 0; i--) {
-    final p = snapshot.parts[i];
-    if (p.type == 'tool_call' || (p.content?.trim().isNotEmpty ?? false)) {
-      lastVisible = p.type;
-      break;
-    }
   }
   return snapshot.copyWith(thinkingActive: lastVisible == 'thinking');
 }

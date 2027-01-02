@@ -2,6 +2,9 @@
 /// `<step>` children) from text so the assistant message does not show raw
 /// plan markup.
 String stripPlanMarkup(String text) {
+  if (!text.contains('<proposed_plan') && !text.contains('<update_plan')) {
+    return text;
+  }
   return text
       .replaceAllMapped(_planBlockRe, (_) => '')
       .replaceAllMapped(_unterminatedPlanRe, (_) => '');
