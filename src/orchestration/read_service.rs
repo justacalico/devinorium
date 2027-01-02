@@ -1,4 +1,7 @@
+use futures::StreamExt;
 use serde_json::Value;
+
+const CAPABILITY_MODELS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 
 use crate::orchestration::service::{
     cursor_offset, deep_link, limit, message_json, next_cursor, redacted_json, run_snapshot_json,
@@ -17,7 +20,7 @@ pub async fn capabilities(ctx: &OrchestrationContext, args: CapabilitiesArgs) ->
         .list_provider_instances()
         .await
         .map_err(internal)?;
-    let mut providers = Vec::new();
+    let mut instances = Vec::new();
     for row in rows {
         if (!args.include_disabled || !ctx.user.is_owner) && !row.enabled {
             continue;
@@ -29,33 +32,42 @@ pub async fn capabilities(ctx: &OrchestrationContext, args: CapabilitiesArgs) ->
         {
             continue;
         }
-        let instance = crate::providers::instances::ProviderInstance::from_row(&row)
-            .map_err(|e| OrchestrationError::internal(e.to_string()))?;
-        let status = ctx
-            .state
-            .provider_status
-            .cached_status_for_instance(&instance)
-            .map(|status| {
-                serde_json::json!({
-                    "installed": status.installed,
-                    "version": status.version,
-                    "status": status.status,
-                })
-            })
-            .unwrap_or_else(|| serde_json::json!({"status": "not_probed"}));
-        let models = configured_models(&instance);
-        providers.push(serde_json::json!({
-            "id": instance.id,
-            "driver": instance.driver,
-            "display_name": instance.display_name,
-            "enabled": instance.enabled,
-            "builtin": instance.builtin,
-            "capabilities": instance.capabilities(),
-            "status": status,
-            "models": models,
-            "models_source": "static_and_configured",
-        }));
+        instances.push(
+            crate::providers::instances::ProviderInstance::from_row(&row)
+                .map_err(|e| OrchestrationError::internal(e.to_string()))?,
+        );
     }
+    let providers = futures::stream::iter(instances.into_iter().map(|instance| {
+        let state = &ctx.state;
+        async move {
+            let status = state
+                .provider_status
+                .cached_status_for_instance(&instance)
+                .map(|status| {
+                    serde_json::json!({
+                        "installed": status.installed,
+                        "version": status.version,
+                        "status": status.status,
+                    })
+                })
+                .unwrap_or_else(|| serde_json::json!({"status": "not_probed"}));
+            let (models, models_source) = capability_models(&instance).await;
+            serde_json::json!({
+                "id": instance.id,
+                "driver": instance.driver,
+                "display_name": instance.display_name,
+                "enabled": instance.enabled,
+                "builtin": instance.builtin,
+                "capabilities": instance.capabilities(),
+                "status": status,
+                "models": models,
+                "models_source": models_source,
+            })
+        }
+    }))
+    .buffered(4)
+    .collect::<Vec<_>>()
+    .await;
     Ok(serde_json::json!({
         "providers": providers,
         "permission_modes": ["normal", "accept-edits", "smart", "bypass"],
@@ -501,6 +513,25 @@ async fn project_json(ctx: &OrchestrationContext, project: &crate::db::ProjectRo
         "created_at": project.created_at,
         "updated_at": project.updated_at,
     })
+}
+
+async fn capability_models(
+    instance: &crate::providers::instances::ProviderInstance,
+) -> (Vec<crate::providers::ModelInfo>, &'static str) {
+    // Custom ACP instances can supply their catalog in customModels without
+    // executing an unknown agent launcher from a read-oriented discovery call.
+    if !instance.enabled || instance.driver == crate::providers::drivers::DRIVER_ACP {
+        return (configured_models(instance), "static_and_configured");
+    }
+    let launch = crate::providers::ProviderLaunch::from_instance(instance);
+    let provider = match crate::providers::build_launch_provider(launch) {
+        Ok(provider) => provider,
+        Err(_) => return (configured_models(instance), "static_and_configured"),
+    };
+    match tokio::time::timeout(CAPABILITY_MODELS_TIMEOUT, provider.list_models()).await {
+        Ok(Ok(models)) if !models.is_empty() => (models, "live_or_configured"),
+        _ => (configured_models(instance), "static_and_configured"),
+    }
 }
 
 fn configured_models(
