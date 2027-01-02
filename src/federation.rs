@@ -282,7 +282,7 @@ fn interface_broadcasts() -> Vec<Ipv4Addr> {
         let mut cursor = head;
         while !cursor.is_null() {
             let iface = &*cursor;
-            let flags = iface.ifa_flags as u32;
+            let flags = iface.ifa_flags;
             let up = (flags & (libc::IFF_UP as u32)) != 0;
             let loopback = (flags & (libc::IFF_LOOPBACK as u32)) != 0;
             if up && !loopback {
