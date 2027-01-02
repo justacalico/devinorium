@@ -2,6 +2,16 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.158.0 - 2027-01-02
+#### Features
+- 关于页显示应用图标并去掉检查更新 - (305a28d) - HttpAnimations
+#### Bug Fixes
+- keep model selector popover visible inside viewport - (eeccc10) - HttpAnimations
+- 将 Antigravity 图标改为 Gemini 图标 - (cad4d46) - HttpAnimations
+- 会话等待回答时侧边栏显示等待输入 - (18b7f02) - HttpAnimations
+
+- - -
+
 ## v0.157.2 - 2027-01-02
 #### Bug Fixes
 - 让会话拖拽可以跨窗口放下 - (83160bd) - HttpAnimations
