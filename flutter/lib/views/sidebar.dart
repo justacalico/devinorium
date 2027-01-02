@@ -115,16 +115,24 @@ String? _threadTag(AppState state, Thread thread) {
   final active = state.activeThreadDetail?.thread.id == thread.id;
 
   if (active) {
-    if (isRunning || state.sending) {
-      return state.rateLimit != null ? 'rate limited' : 'running';
-    }
-    return activeThreadTag(
-      sending: state.sending,
+    final tag = activeThreadTag(
+      sending: isRunning || state.sending,
       messages: state.activeThreadDetail?.messages ?? const [],
       pendingPermissionRequest: state.pendingPermissionRequest,
       pendingAskRequest: state.pendingAskRequest,
       runStatus: state.lastRunStatus,
+      rateLimited: state.rateLimit != null,
     );
+    if ((isRunning || state.sending) &&
+        (tag == 'running' || tag == 'working')) {
+      return switch (state.threadRunAttention(thread.id)) {
+        'permission' => 'needs approval',
+        'ask' => 'needs answer',
+        'rate_limit' => 'rate limited',
+        _ => tag,
+      };
+    }
+    return tag;
   }
   return backgroundThreadTag(
     running: isRunning,

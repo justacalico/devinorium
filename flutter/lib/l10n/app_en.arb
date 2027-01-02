@@ -1048,7 +1048,7 @@
   "threadStatusDone": "Done",
   "threadStatusFailed": "Failed",
   "threadStatusApproval": "Approval",
-  "threadStatusInput": "Input",
+  "threadStatusInput": "Awaiting Input",
   "threadSectionNeedsReview": "Needs review",
   "threadSectionRecent": "Recent",
   "threadBranchUnassigned": "Unassigned",

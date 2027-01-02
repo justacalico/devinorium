@@ -1051,40 +1051,39 @@ void main() {
     expect(find.byIcon(Icons.build), findsNothing);
   });
 
-  testWidgets(
-    'Project without an app icon keeps the type icon',
-    (tester) async {
-      final state = AppState.test(
-        api: _FakeApiService(),
-        user: User(
+  testWidgets('Project without an app icon keeps the type icon', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      api: _FakeApiService(),
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(
           id: 1,
-          username: 'owner',
-          role: 'user',
-          totpEnabled: false,
-          isOwner: true,
-          providerId: 'devin-cli',
-          providerCommand: 'devin',
+          name: 'p',
+          path: '/x',
+          projectType: 'rust',
+          createdAt: '',
+          updatedAt: '',
         ),
-        projects: [
-          Project(
-            id: 1,
-            name: 'p',
-            path: '/x',
-            projectType: 'rust',
-            createdAt: '',
-            updatedAt: '',
-          ),
-        ],
-      );
+      ],
+    );
 
-      await tester.pumpWidget(_buildWithState(state));
-      await _openDrawer(tester);
-      await tester.pump();
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+    await tester.pump();
 
-      expect(find.byType(ProjectIconImage), findsNothing);
-      expect(find.byIcon(Icons.build), findsOneWidget);
-    },
-  );
+    expect(find.byType(ProjectIconImage), findsNothing);
+    expect(find.byIcon(Icons.build), findsOneWidget);
+  });
 
   testWidgets('Active thread is highlighted instead of project card', (
     tester,
@@ -2162,9 +2161,9 @@ void main() {
 
     expect(find.text('Pin'), findsOneWidget);
     final pinIcon = tester.widget<Icon>(find.byIcon(Icons.push_pin).first);
-    final primary = Theme.of(
-      tester.element(find.byType(Scaffold)),
-    ).colorScheme.primary;
+    final primary = Theme.of(tester.element(find.byType(Scaffold)))
+        .colorScheme
+        .primary;
     expect(pinIcon.color, primary);
 
     await tester.tap(find.text('Pin'));
@@ -2381,9 +2380,9 @@ void main() {
 
     expect(find.text('Pin'), findsOneWidget);
     final pinIcon = tester.widget<Icon>(find.byIcon(Icons.push_pin).first);
-    final primary = Theme.of(
-      tester.element(find.byType(Scaffold)),
-    ).colorScheme.primary;
+    final primary = Theme.of(tester.element(find.byType(Scaffold)))
+        .colorScheme
+        .primary;
     expect(pinIcon.color, primary);
 
     await tester.tap(find.text('Pin'));
@@ -2458,9 +2457,9 @@ void main() {
 
     expect(find.text('Pin'), findsOneWidget);
     final pinIcon = tester.widget<Icon>(find.byIcon(Icons.push_pin).first);
-    final primary = Theme.of(
-      tester.element(find.byType(Scaffold)),
-    ).colorScheme.primary;
+    final primary = Theme.of(tester.element(find.byType(Scaffold)))
+        .colorScheme
+        .primary;
     expect(pinIcon.color, primary);
 
     await tester.tap(find.text('Pin'));
@@ -3564,6 +3563,118 @@ void main() {
     await _openDrawer(tester);
 
     expect(_statusInThread('My thread', 'Working'), findsOneWidget);
+  });
+
+  testWidgets('Active thread shows awaiting input while a question is open', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+      ],
+      threads: [
+        Thread(
+          id: 'a',
+          title: 'My thread',
+          projectId: 1,
+          model: '',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ],
+      activeProjectId: 1,
+      activeThreadId: 'a',
+      activeThreadDetail: ThreadDetail(
+        thread: Thread(
+          id: 'a',
+          title: 'My thread',
+          projectId: 1,
+          model: '',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ),
+      sending: true,
+      pendingAskRequest: AskRequest(
+        requestId: 'a1',
+        message: 'Need a choice',
+        questions: [AskQuestion(id: 'q1', prompt: 'Which?', fieldType: 'text')],
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+
+    expect(_statusInThread('My thread', 'Awaiting Input'), findsOneWidget);
+    expect(_statusInThread('My thread', 'Working'), findsNothing);
+  });
+
+  testWidgets('Active thread shows awaiting input from run attention', (
+    tester,
+  ) async {
+    final state = AppState.test(
+      user: User(
+        id: 1,
+        username: 'owner',
+        role: 'user',
+        totpEnabled: false,
+        isOwner: true,
+        providerId: 'devin-cli',
+        providerCommand: 'devin',
+      ),
+      projects: [
+        Project(id: 1, name: 'p', path: '/x', createdAt: '', updatedAt: ''),
+      ],
+      threads: [
+        Thread(
+          id: 'a',
+          title: 'My thread',
+          projectId: 1,
+          model: '',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ],
+      activeProjectId: 1,
+      activeThreadId: 'a',
+      activeThreadDetail: ThreadDetail(
+        thread: Thread(
+          id: 'a',
+          title: 'My thread',
+          projectId: 1,
+          model: '',
+          permissionMode: 'normal',
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(_buildWithState(state));
+    await _openDrawer(tester);
+
+    state.handleRunEventForTest(
+      SseEvent(
+        'run_status',
+        '{"thread_id":"a","run_id":"r1","status":"running","attention":"ask","updated_at":"x"}',
+      ),
+    );
+    await tester.pump();
+
+    expect(_statusInThread('My thread', 'Awaiting Input'), findsOneWidget);
+    expect(_statusInThread('My thread', 'Working'), findsNothing);
   });
 
   testWidgets('Active thread shows done status after assistant reply', (

@@ -1826,7 +1826,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get threadStatusApproval => 'Approval';
 
   @override
-  String get threadStatusInput => 'Input';
+  String get threadStatusInput => 'Awaiting Input';
 
   @override
   String get threadSectionNeedsReview => 'Needs review';

@@ -1742,7 +1742,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get threadStatusApproval => '审批';
 
   @override
-  String get threadStatusInput => '输入';
+  String get threadStatusInput => '等待输入';
 
   @override
   String get threadSectionNeedsReview => '待审阅';

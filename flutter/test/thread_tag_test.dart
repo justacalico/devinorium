@@ -18,7 +18,7 @@ void main() {
 
   testWidgets('ThreadTag localizes the needs answer tag', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: ThreadTag('needs answer')));
-    expect(find.text('Input'), findsOneWidget);
+    expect(find.text('Awaiting Input'), findsOneWidget);
   });
 
   testWidgets('ThreadTag renders running and done', (tester) async {

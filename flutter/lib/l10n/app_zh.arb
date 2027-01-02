@@ -979,7 +979,7 @@
   "threadStatusDone": "完成",
   "threadStatusFailed": "失败",
   "threadStatusApproval": "审批",
-  "threadStatusInput": "输入",
+  "threadStatusInput": "等待输入",
   "threadSectionNeedsReview": "待审阅",
   "threadSectionRecent": "最近",
   "threadBranchUnassigned": "未分配",
