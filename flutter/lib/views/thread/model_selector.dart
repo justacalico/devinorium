@@ -65,7 +65,11 @@ class _ModelSelectorState extends State<_ModelSelector> {
 
     final state = context.read<AppState>();
     final store = context.read<ThreadStore?>();
-    final anchor = renderBox.localToGlobal(Offset.zero) & renderBox.size;
+    final overlayBox = Overlay.of(context).context.findRenderObject() as RenderBox?;
+    final anchor = overlayBox != null
+        ? renderBox.localToGlobal(Offset.zero, ancestor: overlayBox) &
+              renderBox.size
+        : renderBox.localToGlobal(Offset.zero) & renderBox.size;
     _overlayEntry = OverlayEntry(
       builder: (_) => MultiProvider(
         providers: [

@@ -1,5 +1,80 @@
 part of '../thread_page.dart';
 
+class _ModelSelectorPopoverPlacement {
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+  final bool openAbove;
+
+  const _ModelSelectorPopoverPlacement({
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+    required this.openAbove,
+  });
+}
+
+_ModelSelectorPopoverPlacement _computeModelSelectorPopoverPlacement({
+  required Rect anchorRect,
+  required Size viewportSize,
+  required double desiredHeight,
+  EdgeInsets padding = EdgeInsets.zero,
+  EdgeInsets viewInsets = EdgeInsets.zero,
+  double popupWidth = 360.0,
+  double popupMaxHeight = 346.0,
+  double screenMargin = 8.0,
+  double anchorGap = 4.0,
+}) {
+  final minLeft = math.max(padding.left, viewInsets.left) + screenMargin;
+  final maxRight =
+      viewportSize.width -
+      math.max(padding.right, viewInsets.right) -
+      screenMargin;
+  final minTop = math.max(padding.top, viewInsets.top) + screenMargin;
+  final maxBottom =
+      viewportSize.height -
+      math.max(padding.bottom, viewInsets.bottom) -
+      screenMargin;
+  final usableWidth = math.max(0.0, maxRight - minLeft);
+  final usableHeight = math.max(0.0, maxBottom - minTop);
+
+  final width = math.min(popupWidth, usableWidth);
+  final maximumHeight = math.min(popupMaxHeight, usableHeight);
+  final spaceAbove = math.max(
+    0.0,
+    math.min(anchorRect.top - anchorGap, maxBottom) - minTop,
+  );
+  final spaceBelow = math.max(
+    0.0,
+    maxBottom - math.max(anchorRect.bottom + anchorGap, minTop),
+  );
+  final openAbove =
+      spaceAbove >= math.min(maximumHeight, 240) || spaceAbove >= spaceBelow;
+  final availableHeight = openAbove ? spaceAbove : spaceBelow;
+  final height = math.min(
+    math.min(desiredHeight, maximumHeight),
+    availableHeight,
+  );
+
+  final maxLeft = math.max(minLeft, maxRight - width);
+  final left = anchorRect.left.clamp(minLeft, maxLeft).toDouble();
+  final preferredTop = openAbove
+      ? anchorRect.top - anchorGap - height
+      : anchorRect.bottom + anchorGap;
+  final maxTop = math.max(minTop, maxBottom - height);
+  final top = preferredTop.clamp(minTop, maxTop).toDouble();
+
+  return _ModelSelectorPopoverPlacement(
+    left: left,
+    top: top,
+    width: width,
+    height: height,
+    openAbove: openAbove,
+  );
+}
+
 class _ModelSelectorPopover extends StatefulWidget {
   final Rect anchorRect;
   final bool providerLocked;
@@ -357,32 +432,6 @@ class _ModelSelectorPopoverState extends State<_ModelSelectorPopover> {
     final searching = _query.trim().isNotEmpty;
     final highlight = _effectiveHighlight(items.length);
     final media = MediaQuery.of(context);
-    final screen = media.size;
-    const popupWidth = 360.0;
-    const popupMaxHeight = 346.0;
-    const screenMargin = 8.0;
-    const anchorGap = 4.0;
-    final width = math.min(popupWidth, screen.width - screenMargin * 2);
-    final maximumHeight = math.min(
-      popupMaxHeight,
-      screen.height - screenMargin * 2,
-    );
-    final spaceAbove = math.max(0.0, widget.anchorRect.top - anchorGap - 8);
-    final spaceBelow = math.max(
-      0.0,
-      screen.height - widget.anchorRect.bottom - anchorGap - 8,
-    );
-    final openAbove =
-        spaceAbove >= math.min(maximumHeight, 240) || spaceAbove >= spaceBelow;
-    final availableHeight = openAbove ? spaceAbove : spaceBelow;
-    final browseHeight = math.min(maximumHeight, _browseHeight(state, store));
-    _lastBrowseHeight = browseHeight;
-    final desiredHeight = searching
-        ? (_frozenSearchHeight ?? browseHeight)
-        : browseHeight;
-    final height = math.min(desiredHeight, availableHeight);
-    final maxLeft = math.max(screenMargin, screen.width - width - screenMargin);
-    final left = widget.anchorRect.left.clamp(screenMargin, maxLeft).toDouble();
     final emptyLabel = searching
         ? appL10n.noModelsFound
         : _browseKey == _favoritesPickerKey
@@ -532,45 +581,75 @@ class _ModelSelectorPopoverState extends State<_ModelSelectorPopover> {
       ),
     );
 
-    final positionedContent = AnimatedOpacity(
-      opacity: _visible ? 1 : 0,
-      duration: const Duration(milliseconds: 110),
-      child: AnimatedScale(
-        scale: _visible ? 1 : 0.98,
-        duration: const Duration(milliseconds: 110),
-        alignment: openAbove ? Alignment.bottomLeft : Alignment.topLeft,
-        child: SizedBox(
-          width: width,
-          height: height,
-          child: Material(
-            key: const Key('model_selector_popover'),
-            type: MaterialType.transparency,
-            child: content,
-          ),
-        ),
-      ),
-    );
-
     return Focus(
       onKeyEvent: _handleKey,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onClose,
-              child: const SizedBox.expand(),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final viewportSize =
+              constraints.hasBoundedWidth && constraints.hasBoundedHeight
+              ? constraints.biggest
+              : media.size;
+          final usableHeight = math.max(
+            0.0,
+            viewportSize.height -
+                math.max(media.padding.top, media.viewInsets.top) -
+                math.max(media.padding.bottom, media.viewInsets.bottom) -
+                16.0,
+          );
+          final maximumHeight = math.min(346.0, usableHeight);
+          final browseHeight = math.min(
+            maximumHeight,
+            _browseHeight(state, store),
+          );
+          _lastBrowseHeight = browseHeight;
+          final desiredHeight = searching
+              ? (_frozenSearchHeight ?? browseHeight)
+              : browseHeight;
+          final placement = _computeModelSelectorPopoverPlacement(
+            anchorRect: widget.anchorRect,
+            viewportSize: viewportSize,
+            desiredHeight: desiredHeight,
+            padding: media.padding,
+            viewInsets: media.viewInsets,
+          );
+          final positionedContent = AnimatedOpacity(
+            opacity: _visible ? 1 : 0,
+            duration: const Duration(milliseconds: 110),
+            child: AnimatedScale(
+              scale: _visible ? 1 : 0.98,
+              duration: const Duration(milliseconds: 110),
+              alignment: placement.openAbove
+                  ? Alignment.bottomLeft
+                  : Alignment.topLeft,
+              child: SizedBox(
+                width: placement.width,
+                height: placement.height,
+                child: Material(
+                  key: const Key('model_selector_popover'),
+                  type: MaterialType.transparency,
+                  child: content,
+                ),
+              ),
             ),
-          ),
-          Positioned(
-            left: left,
-            top: openAbove ? null : widget.anchorRect.bottom + anchorGap,
-            bottom: openAbove
-                ? screen.height - widget.anchorRect.top + anchorGap
-                : null,
-            child: positionedContent,
-          ),
-        ],
+          );
+
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onClose,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+              Positioned(
+                left: placement.left,
+                top: placement.top,
+                child: positionedContent,
+              ),
+            ],
+          );
+        },
       ),
     );
   }
