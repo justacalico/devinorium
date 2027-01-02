@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.158.1 - 2027-01-02
+#### Bug Fixes
+- 将 Antigravity 思考档位收进独立下拉 - (44a23ef) - HttpAnimations
+
+- - -
+
 ## v0.158.0 - 2027-01-02
 #### Features
 - 关于页显示应用图标并去掉检查更新 - (305a28d) - HttpAnimations
