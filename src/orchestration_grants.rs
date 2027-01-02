@@ -46,8 +46,8 @@ impl OrchestrationGrants {
         node_id: Option<String>,
     ) -> String {
         let mut bytes = [0u8; 32];
-        use rand::RngCore;
-        rand::thread_rng().fill_bytes(&mut bytes);
+        use rand::RngExt;
+        rand::rng().fill(&mut bytes);
         let token = format!("dorc_{}", hex::encode(bytes));
         let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if map.len() >= GRANT_TABLE_CAP {

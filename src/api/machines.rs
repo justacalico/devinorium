@@ -35,10 +35,10 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/machines", get(list).post(create))
         .route(
-            "/api/machines/:id",
+            "/api/machines/{id}",
             axum::routing::patch(update).delete(remove),
         )
-        .route("/api/machines/:id/test", post(test_connection))
+        .route("/api/machines/{id}/test", post(test_connection))
 }
 
 /// Machine as the API reports it — no secrets.

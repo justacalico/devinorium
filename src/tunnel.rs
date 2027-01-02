@@ -70,8 +70,12 @@ impl TunnelIo for AxumTunnelIo {
                 return Ok(None);
             };
             match message {
-                Ok(Message::Text(text)) => return Ok(Some(TunnelWireFrame::Text(text))),
-                Ok(Message::Binary(bytes)) => return Ok(Some(TunnelWireFrame::Binary(bytes))),
+                Ok(Message::Text(text)) => {
+                    return Ok(Some(TunnelWireFrame::Text(text.to_string())))
+                }
+                Ok(Message::Binary(bytes)) => {
+                    return Ok(Some(TunnelWireFrame::Binary(bytes.to_vec())))
+                }
                 Ok(Message::Close(_)) => return Ok(None),
                 Ok(Message::Ping(bytes)) => {
                     self.socket
@@ -87,8 +91,8 @@ impl TunnelIo for AxumTunnelIo {
 
     async fn send(&mut self, frame: TunnelWireFrame) -> Result<()> {
         let message = match frame {
-            TunnelWireFrame::Text(text) => axum::extract::ws::Message::Text(text),
-            TunnelWireFrame::Binary(bytes) => axum::extract::ws::Message::Binary(bytes),
+            TunnelWireFrame::Text(text) => axum::extract::ws::Message::Text(text.into()),
+            TunnelWireFrame::Binary(bytes) => axum::extract::ws::Message::Binary(bytes.into()),
             TunnelWireFrame::Close => axum::extract::ws::Message::Close(None),
         };
         self.socket
@@ -124,8 +128,12 @@ impl TunnelIo for TungsteniteTunnelIo {
                 return Ok(None);
             };
             match message {
-                Ok(Message::Text(text)) => return Ok(Some(TunnelWireFrame::Text(text))),
-                Ok(Message::Binary(bytes)) => return Ok(Some(TunnelWireFrame::Binary(bytes))),
+                Ok(Message::Text(text)) => {
+                    return Ok(Some(TunnelWireFrame::Text(text.to_string())))
+                }
+                Ok(Message::Binary(bytes)) => {
+                    return Ok(Some(TunnelWireFrame::Binary(bytes.to_vec())))
+                }
                 Ok(Message::Close(_)) => return Ok(None),
                 Ok(Message::Ping(bytes)) => {
                     use futures::SinkExt;
@@ -144,8 +152,8 @@ impl TunnelIo for TungsteniteTunnelIo {
         use futures::SinkExt;
         use tokio_tungstenite::tungstenite::Message;
         let message = match frame {
-            TunnelWireFrame::Text(text) => Message::Text(text),
-            TunnelWireFrame::Binary(bytes) => Message::Binary(bytes),
+            TunnelWireFrame::Text(text) => Message::Text(text.into()),
+            TunnelWireFrame::Binary(bytes) => Message::Binary(bytes.into()),
             TunnelWireFrame::Close => Message::Close(None),
         };
         self.socket

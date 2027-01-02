@@ -17,7 +17,7 @@ use crate::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/users", get(list).post(create))
-        .route("/api/users/:id", patch(update))
+        .route("/api/users/{id}", patch(update))
 }
 
 #[derive(Debug, Serialize)]

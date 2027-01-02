@@ -22,13 +22,13 @@ pub fn router() -> Router<AppState> {
             get(list_instances).post(create_instance),
         )
         .route(
-            "/api/provider-instances/:id",
+            "/api/provider-instances/{id}",
             get(get_instance)
                 .patch(update_instance)
                 .delete(delete_instance),
         )
-        .route("/api/provider-instances/:id/test", post(test_instance))
-        .route("/api/provider-instances/:id/probe", post(probe_instance))
+        .route("/api/provider-instances/{id}/test", post(test_instance))
+        .route("/api/provider-instances/{id}/probe", post(probe_instance))
 }
 
 #[derive(Debug, Deserialize)]

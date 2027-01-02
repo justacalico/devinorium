@@ -22,8 +22,8 @@ use crate::terminal::session::TerminalEvent;
 pub fn router() -> Router<Arc<SatelliteState>> {
     Router::new()
         .route("/api/node/terminal/sessions", post(create))
-        .route("/api/node/terminal/sessions/:id", delete(kill))
-        .route("/api/node/terminal/sessions/:id/ws", get(ws_handler))
+        .route("/api/node/terminal/sessions/{id}", delete(kill))
+        .route("/api/node/terminal/sessions/{id}/ws", get(ws_handler))
 }
 
 async fn create(
@@ -124,13 +124,19 @@ async fn handle_socket(
             event = rx.recv() => {
                 match event {
                     Ok(TerminalEvent::Output(bytes)) => {
-                        if socket.send(axum::extract::ws::Message::Binary(bytes)).await.is_err() {
+                        if socket
+                            .send(axum::extract::ws::Message::Binary(bytes.into()))
+                            .await
+                            .is_err()
+                        {
                             break;
                         }
                     }
                     Ok(TerminalEvent::Exited(code)) => {
                         let payload = serde_json::json!({"type": "exited", "code": code});
-                        let _ = socket.send(axum::extract::ws::Message::Text(payload.to_string())).await;
+                        let _ = socket
+                            .send(axum::extract::ws::Message::Text(payload.to_string().into()))
+                            .await;
                         break;
                     }
                     // A slow reader drops output but the session lives on;
@@ -140,7 +146,11 @@ async fn handle_socket(
                 }
             }
             _ = ping_interval.tick() => {
-                if socket.send(axum::extract::ws::Message::Ping(vec![])).await.is_err() {
+                if socket
+                    .send(axum::extract::ws::Message::Ping(vec![].into()))
+                    .await
+                    .is_err()
+                {
                     break;
                 }
             }

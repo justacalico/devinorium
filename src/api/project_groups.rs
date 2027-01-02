@@ -19,7 +19,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/project-groups", get(list).post(create))
         .route(
-            "/api/project-groups/:id",
+            "/api/project-groups/{id}",
             get(get_one).patch(rename).delete(delete_one),
         )
 }

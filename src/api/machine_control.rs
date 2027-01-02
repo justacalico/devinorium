@@ -28,11 +28,11 @@ use crate::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route(
-            "/api/machine-control/:machine_id/screenshot",
+            "/api/machine-control/{machine_id}/screenshot",
             get(screenshot),
         )
-        .route("/api/machine-control/:machine_id/input", post(input))
-        .route("/api/machine-control/:machine_id/exec", post(exec))
+        .route("/api/machine-control/{machine_id}/input", post(input))
+        .route("/api/machine-control/{machine_id}/exec", post(exec))
 }
 
 /// Whole-request budget for one control call: handshake plus the operation.

@@ -22,9 +22,9 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/plugins", get(list_plugins))
         .route("/api/plugins/install", post(install_plugin))
-        .route("/api/plugins/:name/enabled", put(set_plugin_enabled))
-        .route("/api/plugins/:name/update", post(update_plugin))
-        .route("/api/plugins/:name", delete(uninstall_plugin))
+        .route("/api/plugins/{name}/enabled", put(set_plugin_enabled))
+        .route("/api/plugins/{name}/update", post(update_plugin))
+        .route("/api/plugins/{name}", delete(uninstall_plugin))
 }
 
 fn owner_only(user: &crate::db::UserRow) -> Option<Response> {

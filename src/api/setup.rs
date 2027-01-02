@@ -3,7 +3,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put, Router};
 use axum::Json;
-use rand::RngCore;
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{map_err_internal, ApiError};
@@ -216,7 +216,7 @@ pub async fn sync_owner_recovery_file(
         return Ok(());
     }
     let mut bytes = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng().fill(&mut bytes);
     std::fs::write(&path, hex::encode(bytes))?;
     crate::config::private_file(&path);
     Ok(())

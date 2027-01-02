@@ -19,31 +19,31 @@ use crate::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/api/projects/:id/git", get(status))
-        .route("/api/projects/:id/git/branches", get(list_branches))
-        .route("/api/projects/:id/git/branches", post(create_branch))
-        .route("/api/projects/:id/git/checkout", post(checkout))
-        .route("/api/projects/:id/git/pull", post(pull))
-        .route("/api/projects/:id/git/branches/pull", post(pull_branch))
-        .route("/api/projects/:id/git/push", post(push))
-        .route("/api/projects/:id/git/worktrees", get(list_worktrees))
-        .route("/api/projects/:id/git/worktrees", post(create_worktree))
-        .route("/api/projects/:id/git/worktrees", delete(delete_worktree))
-        .route("/api/projects/:id/git/status", get(status_summary))
-        .route("/api/projects/:id/git/changes", get(changes))
-        .route("/api/projects/:id/git/diff", get(change_diff))
-        .route("/api/projects/:id/git/discard", post(discard))
-        .route("/api/projects/:id/git/log", get(log))
-        .route("/api/projects/:id/git/stage", post(stage))
-        .route("/api/projects/:id/git/unstage", post(unstage))
-        .route("/api/projects/:id/git/commit", post(commit))
+        .route("/api/projects/{id}/git", get(status))
+        .route("/api/projects/{id}/git/branches", get(list_branches))
+        .route("/api/projects/{id}/git/branches", post(create_branch))
+        .route("/api/projects/{id}/git/checkout", post(checkout))
+        .route("/api/projects/{id}/git/pull", post(pull))
+        .route("/api/projects/{id}/git/branches/pull", post(pull_branch))
+        .route("/api/projects/{id}/git/push", post(push))
+        .route("/api/projects/{id}/git/worktrees", get(list_worktrees))
+        .route("/api/projects/{id}/git/worktrees", post(create_worktree))
+        .route("/api/projects/{id}/git/worktrees", delete(delete_worktree))
+        .route("/api/projects/{id}/git/status", get(status_summary))
+        .route("/api/projects/{id}/git/changes", get(changes))
+        .route("/api/projects/{id}/git/diff", get(change_diff))
+        .route("/api/projects/{id}/git/discard", post(discard))
+        .route("/api/projects/{id}/git/log", get(log))
+        .route("/api/projects/{id}/git/stage", post(stage))
+        .route("/api/projects/{id}/git/unstage", post(unstage))
+        .route("/api/projects/{id}/git/commit", post(commit))
         .route(
-            "/api/projects/:id/git/merge-request",
+            "/api/projects/{id}/git/merge-request",
             get(merge_request_for_branch),
         )
-        .route("/api/projects/:id/git/remote", get(remote_info))
-        .route("/api/projects/:id/git/merge-requests", get(merge_requests))
-        .route("/api/projects/:id/git/issues", get(issues))
+        .route("/api/projects/{id}/git/remote", get(remote_info))
+        .route("/api/projects/{id}/git/merge-requests", get(merge_requests))
+        .route("/api/projects/{id}/git/issues", get(issues))
 }
 
 #[derive(Debug, Deserialize)]

@@ -218,19 +218,19 @@ async fn session_tokens_are_stored_hashed() {
 }
 
 fn totp_code(secret: &str) -> String {
-    use totp_rs::{Algorithm, Secret, TOTP};
-    TOTP::new(
-        Algorithm::SHA1,
-        6,
-        1,
-        30,
-        Secret::Encoded(secret.to_string()).to_bytes().unwrap(),
-        Some("devinorium".into()),
-        "owner".into(),
-    )
-    .unwrap()
-    .generate_current()
-    .unwrap()
+    use totp_rs::{Algorithm, Builder, Secret};
+    Builder::new()
+        .with_algorithm(Algorithm::SHA1)
+        .with_digits(6)
+        .with_skew(1)
+        .with_step_duration(30)
+        .with_secret(Secret::try_from_base32(secret).unwrap())
+        .with_issuer(Some("devinorium"))
+        .with_account_name("owner")
+        .build()
+        .unwrap()
+        .generate_current()
+        .to_string()
 }
 
 /// POST /api/auth/totp/setup with an optional JSON proof body.

@@ -848,9 +848,9 @@ pub fn default_home_dir() -> Option<PathBuf> {
 }
 
 fn rand_key(n: usize) -> Vec<u8> {
-    use rand::RngCore;
+    use rand::RngExt;
     let mut buf = vec![0u8; n];
-    rand::thread_rng().fill_bytes(&mut buf);
+    rand::rng().fill(&mut buf);
     buf
 }
 

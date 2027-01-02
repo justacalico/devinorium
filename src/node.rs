@@ -505,8 +505,8 @@ pub struct SkillListRequest {
 /// credential for people and computer-use agents; satellites cap numeric
 /// wrong attempts globally so the small code space cannot be sprayed.
 pub fn generate_numeric_pairing_code() -> String {
-    use rand::Rng;
-    format!("{:06}", rand::thread_rng().gen_range(0..1_000_000))
+    use rand::RngExt;
+    format!("{:06}", rand::rng().random_range(0..1_000_000))
 }
 
 /// Generate a persistent Ed25519 machine identity keypair. Returns the
@@ -546,14 +546,14 @@ const CODE_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 /// Generate a `XXXX-XXXX-XXXX` pairing code (~60 bits of entropy).
 pub fn generate_pairing_code() -> String {
-    use rand::Rng;
-    let mut rng = rand::thread_rng();
+    use rand::RngExt;
+    let mut rng = rand::rng();
     let mut out = String::with_capacity(14);
     for i in 0..12 {
         if i > 0 && i % 4 == 0 {
             out.push('-');
         }
-        out.push(CODE_ALPHABET[rng.gen_range(0..CODE_ALPHABET.len())] as char);
+        out.push(CODE_ALPHABET[rng.random_range(0..CODE_ALPHABET.len())] as char);
     }
     out
 }

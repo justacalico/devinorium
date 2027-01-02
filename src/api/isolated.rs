@@ -19,8 +19,8 @@ use super::{bad_request, map_err_internal, not_found, ApiError};
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/isolated-workspaces/status", get(status))
-        .route("/api/threads/:id/workspace", get(workspace))
-        .route("/api/threads/:id/workspace/display", get(display))
+        .route("/api/threads/{id}/workspace", get(workspace))
+        .route("/api/threads/{id}/workspace/display", get(display))
 }
 
 #[derive(Serialize)]

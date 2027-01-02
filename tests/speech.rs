@@ -333,7 +333,8 @@ async fn start_voice(
                 "audioEncoding": "pcm16",
                 "partialText": true,
             })
-            .to_string(),
+            .to_string()
+            .into(),
         ))
         .await
         .unwrap();
@@ -508,7 +509,7 @@ async fn voice_websocket_streams_updates_and_finishes_cleaned_text() {
     start_voice(&mut socket).await;
 
     socket
-        .send(Message::Binary(vec![0u8, 0, 255, 127]))
+        .send(Message::Binary(vec![0u8, 0, 255, 127].into()))
         .await
         .unwrap();
     let update = next_json(&mut socket).await;
@@ -518,7 +519,7 @@ async fn voice_websocket_streams_updates_and_finishes_cleaned_text() {
     assert_eq!(update["text"]["tentative"], " there");
 
     socket
-        .send(Message::Text(r#"{"type":"finish"}"#.to_string()))
+        .send(Message::Text(r#"{"type":"finish"}"#.into()))
         .await
         .unwrap();
     let finished = next_json(&mut socket).await;
@@ -561,14 +562,15 @@ async fn voice_websocket_postprocesses_with_finish_draft_context() {
                     "selection": {"start": 0, "end": 0},
                 },
             })
-            .to_string(),
+            .to_string()
+            .into(),
         ))
         .await
         .unwrap();
     assert_eq!(next_json(&mut socket).await["type"], "ready");
 
     socket
-        .send(Message::Binary(vec![0u8, 0, 255, 127]))
+        .send(Message::Binary(vec![0u8, 0, 255, 127].into()))
         .await
         .unwrap();
     assert_eq!(next_json(&mut socket).await["type"], "update");
@@ -581,7 +583,8 @@ async fn voice_websocket_postprocesses_with_finish_draft_context() {
                     "selection": {"start": 13, "end": 13},
                 },
             })
-            .to_string(),
+            .to_string()
+            .into(),
         ))
         .await
         .unwrap();
@@ -616,7 +619,10 @@ async fn voice_websocket_rejects_audio_before_start_and_bad_alignment() {
     let cookie = login(&base).await;
 
     let mut early = connect_voice(port, &cookie).await;
-    early.send(Message::Binary(vec![0u8, 0])).await.unwrap();
+    early
+        .send(Message::Binary(vec![0u8, 0].into()))
+        .await
+        .unwrap();
     let error = next_json(&mut early).await;
     assert_eq!(error["type"], "error");
     assert!(error["message"]
@@ -626,7 +632,10 @@ async fn voice_websocket_rejects_audio_before_start_and_bad_alignment() {
 
     let mut socket = connect_voice(port, &cookie).await;
     start_voice(&mut socket).await;
-    socket.send(Message::Binary(vec![1u8])).await.unwrap();
+    socket
+        .send(Message::Binary(vec![1u8].into()))
+        .await
+        .unwrap();
     let error = next_json(&mut socket).await;
     assert_eq!(error["type"], "error");
     assert!(error["message"]
@@ -654,7 +663,8 @@ async fn voice_websocket_serializes_transcription_sessions() {
                 "options": {},
                 "audioEncoding": "pcm16",
             })
-            .to_string(),
+            .to_string()
+            .into(),
         ))
         .await
         .unwrap();

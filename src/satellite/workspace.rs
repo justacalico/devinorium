@@ -21,8 +21,8 @@ pub fn router() -> Router<Arc<SatelliteState>> {
         .route("/api/node/workspace/stop", post(stop))
         .route("/api/node/workspace/limits", post(limits))
         .route("/api/node/workspace/prepare", post(prepare_incus))
-        .route("/api/node/workspace/:id/activity", get(activity))
-        .route("/api/node/workspace/:id/display", get(display))
+        .route("/api/node/workspace/{id}/activity", get(activity))
+        .route("/api/node/workspace/{id}/display", get(display))
 }
 
 fn fail(status: StatusCode, message: impl Into<String>) -> Response {

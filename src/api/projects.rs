@@ -20,11 +20,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/projects", get(list).post(create))
         .route("/api/projects/new", post(create_new))
         .route("/api/projects/reorder", patch(reorder))
-        .route("/api/projects/:id", delete(delete_one).patch(rename))
-        .route("/api/projects/:id/pin", post(pin))
-        .route("/api/projects/:id/group", patch(set_group))
-        .route("/api/projects/:id/threads", get(list_threads))
-        .route("/api/projects/:id/icon", get(icon))
+        .route("/api/projects/{id}", delete(delete_one).patch(rename))
+        .route("/api/projects/{id}/pin", post(pin))
+        .route("/api/projects/{id}/group", patch(set_group))
+        .route("/api/projects/{id}/threads", get(list_threads))
+        .route("/api/projects/{id}/icon", get(icon))
 }
 
 #[derive(Debug, Serialize)]

@@ -240,9 +240,7 @@ pub(super) async fn events(
     }
 }
 
-pub(crate) async fn events_stream(
-    run: Arc<RunState>,
-) -> Sse<BoxStream<'static, Result<Event, std::convert::Infallible>>> {
+pub(crate) async fn events_stream(run: Arc<RunState>) -> impl IntoResponse {
     // Subscribe first so events emitted while the snapshot is being built are
     // captured in the live stream and not lost.
     let live: BoxStream<'static, Result<Event, std::convert::Infallible>> = match run.subscribe() {

@@ -23,7 +23,6 @@ impl CurrentUser {
     }
 }
 
-#[axum::async_trait]
 impl<S> FromRequestParts<S> for CurrentUser
 where
     S: Send + Sync,

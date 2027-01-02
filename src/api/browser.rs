@@ -14,7 +14,7 @@ use crate::AppState;
 use super::{map_err_internal, ApiError};
 
 pub fn ws_router() -> Router<AppState> {
-    Router::new().route("/api/threads/:id/browser/ws", get(ws_handler))
+    Router::new().route("/api/threads/{id}/browser/ws", get(ws_handler))
 }
 
 const PING_INTERVAL: Duration = Duration::from_secs(30);
@@ -92,7 +92,11 @@ async fn serve(
                 }
             }
             _ = ping.tick() => {
-                if socket.send(axum::extract::ws::Message::Ping(vec![])).await.is_err() {
+                if socket
+                    .send(axum::extract::ws::Message::Ping(vec![].into()))
+                    .await
+                    .is_err()
+                {
                     return;
                 }
             }
@@ -138,5 +142,5 @@ async fn send_text(
     text: String,
 ) -> Result<(), axum::Error> {
     use axum::extract::ws::Message;
-    socket.send(Message::Text(text)).await
+    socket.send(Message::Text(text.into())).await
 }

@@ -43,12 +43,12 @@ pub fn router() -> Router<AppState> {
         .route("/api/federation/ssh/probe", post(probe_ssh_machine))
         .route("/api/federation/nodes/pair-ssh", post(pair_ssh_machine))
         .route(
-            "/api/federation/nodes/:id",
+            "/api/federation/nodes/{id}",
             delete(remove_node).patch(rename_node),
         )
-        .route("/api/federation/nodes/:id/log", get(node_tunnel_log))
-        .route("/api/federation/nodes/:id/repair", post(repair_node))
-        .route("/api/federation/nodes/:id/update", post(update_node))
+        .route("/api/federation/nodes/{id}/log", get(node_tunnel_log))
+        .route("/api/federation/nodes/{id}/repair", post(repair_node))
+        .route("/api/federation/nodes/{id}/update", post(update_node))
 }
 
 pub fn tunnel_router() -> Router<AppState> {

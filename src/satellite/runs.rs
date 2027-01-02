@@ -34,7 +34,7 @@ pub fn router() -> Router<Arc<SatelliteState>> {
     Router::new()
         .route("/api/node/run", post(run))
         .route("/api/node/callback", post(callback))
-        .route("/api/node/runs/:id/cancel", post(cancel_run))
+        .route("/api/node/runs/{id}/cancel", post(cancel_run))
         .route("/api/node/provider/models", post(models))
         .route("/api/node/provider/health", post(health))
         .route("/api/node/provider/probe", post(probe))

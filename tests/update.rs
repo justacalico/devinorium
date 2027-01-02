@@ -520,9 +520,9 @@ async fn mock_update_binary(binary: Vec<u8>) -> (String, tempfile::TempDir) {
     let bin_url = format!("{base}/bin");
     let sums_url = format!("{base}/sums");
     let sums = format!(
-        "{:x}  {asset}
+        "{}  {asset}
 ",
-        sha2::Sha256::digest(&binary)
+        hex::encode(sha2::Sha256::digest(&binary))
     );
     let releases = serde_json::json!([
         {

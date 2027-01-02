@@ -14844,7 +14844,8 @@ async fn browser_ws_syncs_tab_state_and_commands() {
                 "can_go_back": true,
                 "loading": false
             })
-            .to_string(),
+            .to_string()
+            .into(),
         ))
         .await
         .unwrap();
@@ -14855,7 +14856,9 @@ async fn browser_ws_syncs_tab_state_and_commands() {
 
     viewer
         .send(Message::Text(
-            serde_json::json!({"action":"close_tab","tab_id":tab_id}).to_string(),
+            serde_json::json!({"action":"close_tab","tab_id":tab_id})
+                .to_string()
+                .into(),
         ))
         .await
         .unwrap();
@@ -14970,7 +14973,7 @@ async fn terminal_create_kill_and_ws_round_trip() {
     // Send a resize, then some input that the shell echoes back.
     let _ = ws
         .send(Message::Text(
-            r#"{"type":"resize","cols":120,"rows":30}"#.to_string(),
+            r#"{"type":"resize","cols":120,"rows":30}"#.into(),
         ))
         .await;
     // Shells that negotiate terminal features at startup can eat input
@@ -14982,9 +14985,7 @@ async fn terminal_create_kill_and_ws_round_trip() {
     while tokio::time::Instant::now() < deadline && !saw_ping {
         if tokio::time::Instant::now() >= resend_at {
             let _ = ws
-                .send(Message::Text(
-                    r#"{"type":"input","data":"ping"}"#.to_string(),
-                ))
+                .send(Message::Text(r#"{"type":"input","data":"ping"}"#.into()))
                 .await;
             resend_at = tokio::time::Instant::now() + tokio::time::Duration::from_millis(500);
         }
@@ -15171,9 +15172,7 @@ async fn terminal_pwd_shows(port: u16, origin: &str, cookie: &str, tid: &str, wa
     while tokio::time::Instant::now() < deadline && !out.contains(want) {
         if tokio::time::Instant::now() >= resend_at {
             let _ = ws
-                .send(Message::Text(
-                    r#"{"type":"input","data":"pwd\n"}"#.to_string(),
-                ))
+                .send(Message::Text(r#"{"type":"input","data":"pwd\n"}"#.into()))
                 .await;
             resend_at = tokio::time::Instant::now() + tokio::time::Duration::from_millis(500);
         }

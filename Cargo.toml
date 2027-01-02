@@ -27,9 +27,9 @@ vulkan = ["transcribe-cpp/vulkan"]
 
 [dependencies]
 # Web framework
-axum = { version = "0.7", features = ["macros", "multipart", "ws"] }
+axum = { version = "0.8", features = ["macros", "multipart", "ws"] }
 tower = "0.5"
-tower-http = { version = "0.6", features = ["trace", "compression-gzip", "compression-br", "fs", "cors", "limit", "set-header"] }
+tower-http = { version = "0.7", features = ["trace", "compression-gzip", "compression-br", "fs", "cors", "limit", "set-header"] }
 hyper = { version = "1", features = ["full"] }
 
 # Async runtime
@@ -43,22 +43,22 @@ sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "macros", "chro
 # Serialization
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-toml = "0.8"
+toml = "1"
 
 # Auth & crypto
-argon2 = "0.5"
-rand = "0.8"
-totp-rs = { version = "5", features = ["qr", "gen_secret"] }
-base64 = "0.22"
+argon2 = "0.6"
+rand = "0.10"
+totp-rs = { version = "6", features = ["qr", "gen_secret"] }
+base64 = "0.23"
 subtle = "2"
-constant_time_eq = "0.3"
+constant_time_eq = "0.6"
 
 # Sessions / tokens
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 
 # Error handling
-thiserror = "1"
+thiserror = "2"
 anyhow = "1"
 
 # Logging
@@ -71,28 +71,28 @@ mime_guess = "2"
 percent-encoding = "2"
 async-trait = "0.1"
 regex = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 hex = "0.4"
 include_dir = "0.7"
-which = "7"
+which = "8"
 tempfile = "3"
-agent-client-protocol = { version = "2", features = ["unstable_elicitation", "unstable_end_turn_token_usage"] }
+agent-client-protocol = { version = "2.2", features = ["unstable_end_turn_token_usage"] }
 mini-moka = "0.10.3"
 portable-pty = "0.9"
 bytes = "1"
-reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "stream", "rustls-tls"] }
-tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "stream", "rustls"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 png = "0.18"
-des = "0.8"
-cipher = "0.4"
+des = "0.9"
+cipher = "0.5"
 ring = "0.17"
 russh = "=0.63.1"
-zip = { version = "8", default-features = false, features = ["deflate"] }
-pulldown-cmark = "0.13.0"
+zip = { version = ">=9.7.3, <9.8", default-features = false, features = ["deflate"] }
+pulldown-cmark = "0.13"
 transcribe-cpp = "0.6.0"
 dotenvy = "0.15.7"
 enigo = { version = "0.6.1", features = ["wayland"] }
-xcap = "0.8.3"
+xcap = "=0.9.8"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 
 [target.'cfg(unix)'.dependencies]
@@ -100,7 +100,7 @@ libc = "0.2"
 rustix = { version = "1.1", features = ["fs", "process"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.52", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
     "Win32_System_Environment",

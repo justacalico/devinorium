@@ -57,18 +57,18 @@ fn vnc_des_key(password: &str) -> [u8; 8] {
 }
 
 fn vnc_auth_response(password: &str, challenge: &[u8; 16]) -> anyhow::Result<[u8; 16]> {
-    use cipher::{BlockEncrypt, KeyInit};
+    use cipher::{BlockCipherEncrypt, KeyInit};
     let cipher = des::Des::new_from_slice(&vnc_des_key(password))
         .map_err(|_| anyhow::anyhow!("invalid vnc key"))?;
+    let mut left = cipher::Block::<des::Des>::try_from(&challenge[..8])
+        .map_err(|_| anyhow::anyhow!("invalid vnc challenge"))?;
+    let mut right = cipher::Block::<des::Des>::try_from(&challenge[8..])
+        .map_err(|_| anyhow::anyhow!("invalid vnc challenge"))?;
+    cipher.encrypt_block(&mut left);
+    cipher.encrypt_block(&mut right);
     let mut out = [0u8; 16];
-    cipher.encrypt_block_b2b(
-        cipher::generic_array::GenericArray::from_slice(&challenge[..8]),
-        cipher::generic_array::GenericArray::from_mut_slice(&mut out[..8]),
-    );
-    cipher.encrypt_block_b2b(
-        cipher::generic_array::GenericArray::from_slice(&challenge[8..]),
-        cipher::generic_array::GenericArray::from_mut_slice(&mut out[8..]),
-    );
+    out[..8].copy_from_slice(&left);
+    out[8..].copy_from_slice(&right);
     Ok(out)
 }
 

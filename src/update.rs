@@ -1050,7 +1050,7 @@ mod tests {
             return;
         };
         let binary = b"new-binary".to_vec();
-        let sha = format!("{:x}", Sha256::digest(&binary));
+        let sha = hex::encode(Sha256::digest(&binary));
         let asset = asset_name("v9999.0.0", suffix);
         let (base, dir) = staged_mock_server(binary.clone(), format!("{sha}  {asset}\n")).await;
         let exe = dir.path().join("devinorium");
@@ -1208,7 +1208,7 @@ mod tests {
             return;
         };
         let binary = b"new-binary".to_vec();
-        let sha = format!("{:x}", Sha256::digest(&binary));
+        let sha = hex::encode(Sha256::digest(&binary));
         let asset = asset_name("v9999.0.0", suffix);
         let (base, dir) = staged_mock_server(binary, format!("{sha}  {asset}\n")).await;
         let exe = dir.path().join("devinorium");

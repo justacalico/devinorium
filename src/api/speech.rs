@@ -23,13 +23,13 @@ const SOCKET_IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/speech/models", get(models))
-        .route("/api/speech/models/:id/download", post(download))
+        .route("/api/speech/models/{id}/download", post(download))
         .route(
-            "/api/speech/models/:id/download/cancel",
+            "/api/speech/models/{id}/download/cancel",
             post(cancel_download),
         )
-        .route("/api/speech/models/:id/select", post(select))
-        .route("/api/speech/models/:id", delete(delete_model))
+        .route("/api/speech/models/{id}/select", post(select))
+        .route("/api/speech/models/{id}", delete(delete_model))
         .route("/api/speech/status", get(status))
         .route("/api/speech/settings", get(get_settings).put(save_settings))
         .route("/ws/voice", get(voice_ws))
@@ -186,7 +186,7 @@ async fn voice_ws(
 
 async fn send_event(socket: &mut axum::extract::ws::WebSocket, value: serde_json::Value) -> bool {
     socket
-        .send(axum::extract::ws::Message::Text(value.to_string()))
+        .send(axum::extract::ws::Message::Text(value.to_string().into()))
         .await
         .is_ok()
 }

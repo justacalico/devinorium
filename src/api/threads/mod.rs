@@ -37,57 +37,57 @@ pub fn router() -> Router<AppState> {
         .route("/api/threads/runs", get(runs::list_runs))
         .route("/api/threads/runs/events", get(runs::runs_events))
         .route(
-            "/api/threads/:id",
+            "/api/threads/{id}",
             get(routes::get_one)
                 .patch(routes::rename)
                 .delete(routes::delete),
         )
-        .route("/api/threads/:id/pin", post(routes::pin))
+        .route("/api/threads/{id}/pin", post(routes::pin))
         .route(
-            "/api/threads/:id/worktree",
+            "/api/threads/{id}/worktree",
             axum::routing::delete(routes::delete_worktree),
         )
         .route(
-            "/api/threads/:id/share",
+            "/api/threads/{id}/share",
             post(share::share).delete(share::unshare),
         )
-        .route("/api/threads/:id/viewed", post(routes::mark_viewed))
-        .route("/api/threads/:id/context", get(context::get_context))
+        .route("/api/threads/{id}/viewed", post(routes::mark_viewed))
+        .route("/api/threads/{id}/context", get(context::get_context))
         .route(
-            "/api/threads/:id/context/reset",
+            "/api/threads/{id}/context/reset",
             post(context::reset_context),
         )
-        .route("/api/threads/:id/messages", get(routes::list_messages))
+        .route("/api/threads/{id}/messages", get(routes::list_messages))
         .route(
-            "/api/threads/:id/messages/stream",
+            "/api/threads/{id}/messages/stream",
             get(stream::message_stream),
         )
         .route(
-            "/api/threads/:id/messages/:message_id",
+            "/api/threads/{id}/messages/{message_id}",
             get(routes::get_message),
         )
         .route(
-            "/api/threads/:id/messages/:message_id/full",
+            "/api/threads/{id}/messages/{message_id}/full",
             get(routes::get_message_full),
         )
         .route(
-            "/api/threads/:id/messages/:message_id/attachments/:idx",
+            "/api/threads/{id}/messages/{message_id}/attachments/{idx}",
             get(routes::get_message_attachment),
         )
-        .route("/api/threads/:id/run", get(runs::get_run))
-        .route("/api/threads/:id/stop", post(runs::stop))
-        .route("/api/threads/:id/events", get(runs::events))
+        .route("/api/threads/{id}/run", get(runs::get_run))
+        .route("/api/threads/{id}/stop", post(runs::stop))
+        .route("/api/threads/{id}/events", get(runs::events))
         .route(
-            "/api/threads/:id/permission/:request_id",
+            "/api/threads/{id}/permission/{request_id}",
             post(permissions::respond_permission),
         )
         .route(
-            "/api/threads/:id/ask/:request_id",
+            "/api/threads/{id}/ask/{request_id}",
             post(permissions::respond_ask),
         )
-        .route("/api/threads/:id/project", get(plan::get_project_path))
-        .route("/api/threads/:id/plan", get(plan::get_plan))
-        .route("/api/threads/:id/skills", get(skills::list_skills))
+        .route("/api/threads/{id}/project", get(plan::get_project_path))
+        .route("/api/threads/{id}/plan", get(plan::get_plan))
+        .route("/api/threads/{id}/skills", get(skills::list_skills))
 }
 
 /// Send and resend routes, kept apart from [`router`] so the app can exempt
@@ -96,10 +96,10 @@ pub fn router() -> Router<AppState> {
 pub fn send_router() -> Router<AppState> {
     Router::new()
         .route(
-            "/api/threads/:id/messages/:message_id/resend",
+            "/api/threads/{id}/messages/{message_id}/resend",
             post(resend::resend),
         )
-        .route("/api/threads/:id/send/stream", post(send::send_stream))
+        .route("/api/threads/{id}/send/stream", post(send::send_stream))
 }
 
 #[derive(Debug, Clone, Serialize)]

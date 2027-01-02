@@ -19,7 +19,7 @@ use crate::node::NodeError;
 use crate::satellite::{bad_request, SatelliteState};
 
 pub fn router() -> Router<Arc<SatelliteState>> {
-    Router::new().route("/api/node/git/:method", post(call))
+    Router::new().route("/api/node/git/{method}", post(call))
 }
 
 fn git_error(e: GitError) -> Response {

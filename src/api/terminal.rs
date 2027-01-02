@@ -34,8 +34,8 @@ pub struct TerminalCreated {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/terminal/sessions", post(create))
-        .route("/api/terminal/sessions/:id", delete(kill))
-        .route("/api/terminal/sessions/:id/ws", get(ws_handler))
+        .route("/api/terminal/sessions/{id}", delete(kill))
+        .route("/api/terminal/sessions/{id}/ws", get(ws_handler))
 }
 
 fn forbidden() -> Response {
@@ -398,13 +398,19 @@ async fn handle_socket(
             event = rx.recv() => {
                 match event {
                     Ok(TerminalEvent::Output(bytes)) => {
-                        if socket.send(axum::extract::ws::Message::Binary(bytes)).await.is_err() {
+                        if socket
+                            .send(axum::extract::ws::Message::Binary(bytes.into()))
+                            .await
+                            .is_err()
+                        {
                             break;
                         }
                     }
                     Ok(TerminalEvent::Exited(code)) => {
                         let payload = serde_json::json!({"type": "exited", "code": code});
-                        let _ = socket.send(axum::extract::ws::Message::Text(payload.to_string())).await;
+                        let _ = socket
+                            .send(axum::extract::ws::Message::Text(payload.to_string().into()))
+                            .await;
                         break;
                     }
                     // A slow reader drops output but the session lives on;
@@ -414,7 +420,11 @@ async fn handle_socket(
                 }
             }
             _ = ping_interval.tick() => {
-                if socket.send(axum::extract::ws::Message::Ping(vec![])).await.is_err() {
+                if socket
+                    .send(axum::extract::ws::Message::Ping(vec![].into()))
+                    .await
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -499,7 +509,9 @@ async fn tunnel_remote(
             tracing::warn!(error = %e, "node terminal ws dial failed");
             let _ = socket
                 .send(axum::extract::ws::Message::Text(
-                    serde_json::json!({"type": "exited", "code": 1}).to_string(),
+                    serde_json::json!({"type": "exited", "code": 1})
+                        .to_string()
+                        .into(),
                 ))
                 .await;
             return;
@@ -514,7 +526,7 @@ async fn tunnel_remote(
                 let Ok(msg) = msg else { break };
                 let out = match msg {
                     axum::extract::ws::Message::Text(t) => {
-                        tokio_tungstenite::tungstenite::Message::Text(t)
+                        tokio_tungstenite::tungstenite::Message::Text(t.as_str().into())
                     }
                     axum::extract::ws::Message::Binary(b) => {
                         tokio_tungstenite::tungstenite::Message::Binary(b)
@@ -541,7 +553,7 @@ async fn tunnel_remote(
                 let Ok(msg) = msg else { break };
                 let out = match msg {
                     tokio_tungstenite::tungstenite::Message::Text(t) => {
-                        axum::extract::ws::Message::Text(t)
+                        axum::extract::ws::Message::Text(t.as_str().into())
                     }
                     tokio_tungstenite::tungstenite::Message::Binary(b) => {
                         axum::extract::ws::Message::Binary(b)

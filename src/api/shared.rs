@@ -17,7 +17,7 @@ use crate::AppState;
 
 /// Public routes that need no session.
 pub fn router() -> Router<AppState> {
-    Router::new().route("/shared/:id", get(share_page))
+    Router::new().route("/shared/{id}", get(share_page))
 }
 
 async fn share_page(State(state): State<AppState>, Path(id): Path<String>) -> Response {
