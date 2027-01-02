@@ -13,6 +13,11 @@ class LinkMetadataCache extends ChangeNotifier {
 
   final _values = <String, LinkMetadata>{};
   final _pending = <String>{};
+  String? _lastUpdatedUrl;
+
+  /// URL written by the most recent notification, allowing listeners to ignore
+  /// updates for links they do not contain.
+  String? get lastUpdatedUrl => _lastUpdatedUrl;
 
   LinkMetadata? peek(String url) => _values[url];
 
@@ -41,6 +46,7 @@ class LinkMetadataCache extends ChangeNotifier {
       _values.remove(_values.keys.first);
     }
     _values[url] = metadata;
+    _lastUpdatedUrl = url;
     notifyListeners();
   }
 
@@ -48,5 +54,6 @@ class LinkMetadataCache extends ChangeNotifier {
   void clear() {
     _values.clear();
     _pending.clear();
+    _lastUpdatedUrl = null;
   }
 }

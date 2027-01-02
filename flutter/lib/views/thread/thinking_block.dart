@@ -12,12 +12,14 @@ class _ThinkingBlock extends StatefulWidget {
 class _ThinkingBlockState extends State<_ThinkingBlock> {
   final _stripper = PlanMarkupStreamStripper();
   late String _text;
+  String? _heading;
   bool _expanded = false;
 
   @override
   void initState() {
     super.initState();
     _text = _stripper.update(widget.text);
+    _heading = reasoningHeading(_text);
   }
 
   @override
@@ -25,6 +27,9 @@ class _ThinkingBlockState extends State<_ThinkingBlock> {
     super.didUpdateWidget(oldWidget);
     if (widget.text != oldWidget.text) {
       _text = _stripper.update(widget.text);
+      if (!_expanded) {
+        _heading = reasoningHeading(_text);
+      }
     }
   }
 
@@ -33,7 +38,7 @@ class _ThinkingBlockState extends State<_ThinkingBlock> {
     final theme = Theme.of(context);
     final l = l10n(context);
     final text = _text;
-    final heading = reasoningHeading(text);
+    final heading = _heading;
     final hasDetails = text.trim().isNotEmpty;
     final word = widget.working ? l.thinking : l.thought;
     final wordStyle = theme.textTheme.bodyMedium?.copyWith(
@@ -50,7 +55,10 @@ class _ThinkingBlockState extends State<_ThinkingBlock> {
       children: [
         InkWell(
           onTap: hasDetails
-              ? () => setState(() => _expanded = !_expanded)
+              ? () => setState(() {
+                  _expanded = !_expanded;
+                  if (!_expanded) _heading = reasoningHeading(_text);
+                })
               : null,
           borderRadius: BorderRadius.circular(6),
           child: Padding(
@@ -72,10 +80,7 @@ class _ThinkingBlockState extends State<_ThinkingBlock> {
                       layoutBuilder: (current, previous) {
                         return Stack(
                           alignment: Alignment.centerLeft,
-                          children: [
-                            ...previous,
-                            ?current,
-                          ],
+                          children: [...previous, ?current],
                         );
                       },
                       transitionBuilder: (child, animation) {
@@ -104,9 +109,7 @@ class _ThinkingBlockState extends State<_ThinkingBlock> {
                   const Spacer(),
                 if (hasDetails)
                   Icon(
-                    _expanded
-                        ? Icons.expand_less
-                        : Icons.expand_more,
+                    _expanded ? Icons.expand_less : Icons.expand_more,
                     size: 16,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

@@ -27,15 +27,18 @@ String? reasoningHeading(String src) {
     }
   }
 
-  final lines = src.split('\n');
   var offset = 0;
   String? prev;
   var prevStart = 0;
-  for (var i = 0; i < lines.length; i++) {
-    var line = lines[i];
-    if (line.endsWith('\r')) {
-      line = line.substring(0, line.length - 1);
-    }
+  final length = src.length;
+  while (offset <= length) {
+    final newline = src.indexOf('\n', offset);
+    final lineEnd = newline < 0 ? length : newline;
+    final trimmedEnd = (lineEnd > offset && src.codeUnitAt(lineEnd - 1) == 0x0D)
+        ? lineEnd - 1
+        : lineEnd;
+    final line = src.substring(offset, trimmedEnd);
+
     final atx = _parseAtxHeading(line);
     if (atx != null) consider(offset, _cleanHeading(atx));
     final strong = _parseStrongHeading(line);
@@ -46,54 +49,60 @@ String? reasoningHeading(String src) {
     }
     prev = line;
     prevStart = offset;
-    offset += lines[i].length + 1;
+    if (newline < 0) break;
+    offset = newline + 1;
   }
   if (best != null) return best;
   if (setext != null && prevStart >= 0) return setext;
   return null;
 }
 
+bool _isSpaceOrTab(int unit) => unit == 0x20 || unit == 0x09;
+
 String? _parseAtxHeading(String line) {
-  var indent = 0;
+  final len = line.length;
   var offset = 0;
-  for (final ch in line.split('')) {
-    if (indent < 3 && (ch == ' ' || ch == '\t')) {
-      indent++;
-      offset += ch.length;
-    } else {
-      break;
-    }
+  while (offset < len && offset < 3 && _isSpaceOrTab(line.codeUnitAt(offset))) {
+    offset++;
   }
-  final rest = line.substring(offset);
   var hashes = 0;
-  while (hashes < rest.length && rest.codeUnitAt(hashes) == 0x23) {
+  while (offset + hashes < len && line.codeUnitAt(offset + hashes) == 0x23) {
     hashes++;
   }
   if (hashes < 1 || hashes > 6) return null;
-  if (hashes >= rest.length) return null;
-  final first = rest.codeUnitAt(hashes);
-  if (first != 0x20 && first != 0x09) return null;
-  final content = rest.substring(hashes).replaceFirst(RegExp(r'^[ \t]+'), '');
-  final trimmed = content.replaceFirst(RegExp(r'[ \t]+$'), '');
-  if (trimmed.isEmpty) return null;
-  final withoutHashes = trimmed.replaceFirst(RegExp(r'#+ $'), '');
-  final result = withoutHashes != trimmed && withoutHashes.endsWith(' ')
-      ? withoutHashes.replaceFirst(RegExp(r'[ \t]+$'), '')
-      : trimmed.replaceFirst(RegExp(r'[ \t]+$'), '');
-  return result.isEmpty ? null : result;
+  var start = offset + hashes;
+  if (start >= len || !_isSpaceOrTab(line.codeUnitAt(start))) return null;
+  while (start < len && _isSpaceOrTab(line.codeUnitAt(start))) {
+    start++;
+  }
+  var end = len;
+  while (end > start && _isSpaceOrTab(line.codeUnitAt(end - 1))) {
+    end--;
+  }
+  if (end <= start) return null;
+
+  // Strip optional closing sequence of `#` preceded by a space/tab.
+  var close = end;
+  while (close > start && line.codeUnitAt(close - 1) == 0x23) {
+    close--;
+  }
+  if (close < end && close > start && line.codeUnitAt(close - 1) == 0x20) {
+    end = close - 1;
+    while (end > start && _isSpaceOrTab(line.codeUnitAt(end - 1))) {
+      end--;
+    }
+  }
+  return end <= start ? null : line.substring(start, end);
 }
 
 String? _parseStrongHeading(String line) {
   final trimmed = line.trim();
-  if (trimmed.startsWith('**') &&
-      trimmed.endsWith('**') &&
-      trimmed.length > 4) {
+  if (trimmed.length <= 4) return null;
+  if (trimmed.startsWith('**') && trimmed.endsWith('**')) {
     final inner = trimmed.substring(2, trimmed.length - 2);
     if (inner.isNotEmpty && !inner.contains('**')) return inner;
   }
-  if (trimmed.startsWith('__') &&
-      trimmed.endsWith('__') &&
-      trimmed.length > 4) {
+  if (trimmed.startsWith('__') && trimmed.endsWith('__')) {
     final inner = trimmed.substring(2, trimmed.length - 2);
     if (inner.isNotEmpty && !inner.contains('__')) return inner;
   }
@@ -101,28 +110,44 @@ String? _parseStrongHeading(String line) {
 }
 
 bool _isSetextUnderline(String line) {
-  final trimmed = line.replaceFirst(RegExp(r'[ \t]+$'), '');
-  if (trimmed.isEmpty) return false;
-  return trimmed.split('').every((c) => c == '=') ||
-      trimmed.split('').every((c) => c == '-');
+  var end = line.length;
+  while (end > 0 && _isSpaceOrTab(line.codeUnitAt(end - 1))) {
+    end--;
+  }
+  if (end == 0) return false;
+  final first = line.codeUnitAt(0);
+  if (first != 0x3D && first != 0x2D) return false; // '=' or '-'
+  for (var i = 1; i < end; i++) {
+    if (line.codeUnitAt(i) != first) return false;
+  }
+  return true;
 }
 
+bool _isWhitespaceUnit(int unit) =>
+    unit == 0x20 ||
+    unit == 0x09 ||
+    unit == 0x0A ||
+    unit == 0x0D ||
+    unit == 0x0B ||
+    unit == 0x0C;
+
 String _cleanHeading(String raw) {
-  final noCode = _stripInlineCode(raw);
-  final noLinks = _stripMarkdownLinks(noCode);
+  final noCode = raw.contains('`') ? _stripInlineCode(raw) : raw;
+  final noLinks = noCode.contains('[') ? _stripMarkdownLinks(noCode) : noCode;
   final buf = StringBuffer();
   var space = false;
-  for (final ch in noLinks.split('')) {
-    if (ch == '*' || ch == '_' || ch == '~') continue;
-    if (ch.trim().isEmpty) {
+  for (var i = 0; i < noLinks.length; i++) {
+    final unit = noLinks.codeUnitAt(i);
+    if (unit == 0x2A || unit == 0x5F || unit == 0x7E) continue; // * _ ~
+    if (_isWhitespaceUnit(unit)) {
       if (buf.isNotEmpty) space = true;
       continue;
     }
     if (space) {
-      buf.write(' ');
+      buf.writeCharCode(0x20);
       space = false;
     }
-    buf.write(ch);
+    buf.writeCharCode(unit);
   }
   return buf.toString();
 }

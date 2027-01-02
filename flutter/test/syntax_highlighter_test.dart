@@ -69,8 +69,10 @@ void main() {
     });
 
     test('highlight returns TextSpan for java', () {
-      final span =
-          highlighter.highlight('public static void main() {}', 'java');
+      final span = highlighter.highlight(
+        'public static void main() {}',
+        'java',
+      );
       expect(span, isA<TextSpan>());
       expect(span.children, isNotNull);
     });
@@ -147,8 +149,10 @@ void main() {
     });
 
     test('java highlighter colorizes keywords', () {
-      final span =
-          highlighter.highlight('public class App extends Object {}', 'java');
+      final span = highlighter.highlight(
+        'public class App extends Object {}',
+        'java',
+      );
       expect(span.children, isNotNull);
       final hasKeywordColor = span.children!.any((child) {
         if (child is TextSpan) {
@@ -223,6 +227,7 @@ void main() {
           if (c is TextSpan) collect(c);
         }
       }
+
       collect(span);
       final stringColor = SemanticColors.fallback(Brightness.light).success;
       final hasKeyword = flat.any(
@@ -236,8 +241,9 @@ void main() {
     });
 
     test('c highlighter keeps digit separators inside numbers', () {
-      final span = SyntaxHighlighter(ThemeData.dark())
-          .highlight("auto x = 1'000;", 'cpp');
+      final span = SyntaxHighlighter(
+        ThemeData.dark(),
+      ).highlight("auto x = 1'000;", 'cpp');
       final numberColor = SemanticColors.fallback(Brightness.dark).warning;
       final flat = <TextSpan>[];
       void collect(TextSpan s) {
@@ -246,6 +252,7 @@ void main() {
           if (c is TextSpan) collect(c);
         }
       }
+
       collect(span);
       expect(
         flat.any((s) => s.text == "1'000" && s.style?.color == numberColor),
@@ -254,8 +261,9 @@ void main() {
     });
 
     test('c highlighter keeps // inside string literals', () {
-      final span = SyntaxHighlighter(ThemeData.dark())
-          .highlight('const char* url = "http://x";', 'cpp');
+      final span = SyntaxHighlighter(
+        ThemeData.dark(),
+      ).highlight('const char* url = "http://x";', 'cpp');
       final flat = <TextSpan>[];
       void collect(TextSpan s) {
         flat.add(s);
@@ -263,6 +271,7 @@ void main() {
           if (c is TextSpan) collect(c);
         }
       }
+
       collect(span);
       final stringColor = SemanticColors.fallback(Brightness.dark).success;
       expect(
@@ -274,8 +283,9 @@ void main() {
     });
 
     test('c highlighter colorizes #if directive', () {
-      final span =
-          SyntaxHighlighter(ThemeData.dark()).highlight('#if DEBUG', 'c');
+      final span = SyntaxHighlighter(
+        ThemeData.dark(),
+      ).highlight('#if DEBUG', 'c');
       final flat = <TextSpan>[];
       void collect(TextSpan s) {
         flat.add(s);
@@ -283,6 +293,7 @@ void main() {
           if (c is TextSpan) collect(c);
         }
       }
+
       collect(span);
       expect(
         flat.any(
@@ -293,7 +304,8 @@ void main() {
     });
 
     test('c highlighter reconstructs the input text exactly', () {
-      const code = '#include <vector>\n'
+      const code =
+          '#include <vector>\n'
           '#define MAX 1\'000 // cap\n'
           'int main() { auto s = "http://x"; /* done */ return 0x1F; }';
       final span = highlighter.highlight(code, 'cpp');
@@ -304,6 +316,7 @@ void main() {
           if (c is TextSpan) collect(c);
         }
       }
+
       collect(span);
       expect(buf.toString(), code);
     });
@@ -325,6 +338,16 @@ void main() {
       final span2 = highlighter.highlight('void main() {}', 'dart');
       expect(span1, isA<TextSpan>());
       expect(span2, isA<TextSpan>());
+    });
+
+    test('reuses identical TextStyle instances across repeated tokens', () {
+      final span = highlighter.highlight('const a = 1; const b = 2;', 'dart');
+      final keywordSpans = span.children!
+          .whereType<TextSpan>()
+          .where((s) => s.text == 'const')
+          .toList();
+      expect(keywordSpans.length, 2);
+      expect(identical(keywordSpans[0].style, keywordSpans[1].style), isTrue);
     });
   });
 }

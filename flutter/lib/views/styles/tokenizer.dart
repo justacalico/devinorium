@@ -2,18 +2,26 @@ import 'package:flutter/material.dart';
 
 import 'palette.dart';
 
-/// Creates a [TextSpan] with monospace font and the given color.
-TextSpan span(String text, Color color,
-    {FontStyle? style, FontWeight? weight}) {
-  return TextSpan(
-    text: text,
-    style: TextStyle(
-      color: color,
-      fontFamily: 'monospace',
-      fontStyle: style,
-      fontWeight: weight,
-    ),
+final _styleCache = Expando<Map<Object, TextStyle>>('highlight_style_cache');
+
+/// Creates a [TextSpan] with monospace font and the given color, reusing
+/// cached [TextStyle] instances per [Color] to avoid allocating thousands of
+/// identical styles per code block.
+TextSpan span(
+  String text,
+  Color color, {
+  FontStyle? style,
+  FontWeight? weight,
+}) {
+  final key = style == null && weight == null ? color : (color, style, weight);
+  final map = _styleCache[color] ??= <Object, TextStyle>{};
+  final textStyle = map[key] ??= TextStyle(
+    color: color,
+    fontFamily: 'monospace',
+    fontStyle: style,
+    fontWeight: weight,
   );
+  return TextSpan(text: text, style: textStyle);
 }
 
 /// Splits [code] by [regex] matches, calling [onMatch] for each match and

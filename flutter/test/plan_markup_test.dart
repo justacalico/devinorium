@@ -57,5 +57,10 @@ After
       const text = r'<update_plan foo="x"><step>A</step></update_plan> b';
       expect(stripPlanMarkup(text), ' b');
     });
+
+    test('fast-paths text without plan tags returning the exact instance', () {
+      const text = 'Plain assistant response with no markup at all.';
+      expect(identical(stripPlanMarkup(text), text), isTrue);
+    });
   });
 }

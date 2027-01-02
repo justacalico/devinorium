@@ -6,11 +6,13 @@ import '../../utils/link_metadata_cache.dart';
 
 class LinkMetadataRefresh extends StatefulWidget {
   final LinkMetadataCache cache;
+  final String? sourceText;
   final Widget Function(Key key) builder;
 
   const LinkMetadataRefresh({
     super.key,
     required this.cache,
+    this.sourceText,
     required this.builder,
   });
 
@@ -35,6 +37,11 @@ class _LinkMetadataRefreshState extends State<LinkMetadataRefresh> {
   }
 
   void _refresh() {
+    final updatedUrl = widget.cache.lastUpdatedUrl;
+    final source = widget.sourceText;
+    if (updatedUrl != null && source != null && !source.contains(updatedUrl)) {
+      return;
+    }
     if (_scheduled) return;
     _scheduled = true;
     scheduleMicrotask(() {
