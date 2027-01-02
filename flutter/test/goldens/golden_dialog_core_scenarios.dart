@@ -142,7 +142,7 @@ List<GoldenScenario> buildGoldenDialogCoreScenarios() {
         api,
         locale,
         detail: goldenThreadDetail(),
-        settingsTopicIndex: goldenTopicIndex(SettingsTopic.manage),
+        settingsTopicIndex: goldenTopicIndex(SettingsTopic.workspace),
       ),
       arrange: (state, tester) async {
         await openGoldenSettings(state, tester);
@@ -155,7 +155,7 @@ List<GoldenScenario> buildGoldenDialogCoreScenarios() {
         api,
         locale,
         detail: goldenThreadDetail(),
-        settingsTopicIndex: goldenTopicIndex(SettingsTopic.manage),
+        settingsTopicIndex: goldenTopicIndex(SettingsTopic.workspace),
       ),
       arrange: (state, tester) async {
         await openGoldenSettings(state, tester);
@@ -263,7 +263,7 @@ List<GoldenScenario> buildGoldenDialogCoreScenarios() {
         api,
         locale,
         detail: goldenThreadDetail(),
-        settingsTopicIndex: goldenTopicIndex(SettingsTopic.mcp),
+        settingsTopicIndex: goldenTopicIndex(SettingsTopic.extensions),
       ),
       arrange: (state, tester) async {
         await openGoldenSettings(state, tester);
@@ -276,7 +276,7 @@ List<GoldenScenario> buildGoldenDialogCoreScenarios() {
         api,
         locale,
         detail: goldenThreadDetail(),
-        settingsTopicIndex: goldenTopicIndex(SettingsTopic.mcp),
+        settingsTopicIndex: goldenTopicIndex(SettingsTopic.extensions),
       ),
       arrange: (state, tester) async {
         await openGoldenSettings(state, tester);
@@ -289,7 +289,7 @@ List<GoldenScenario> buildGoldenDialogCoreScenarios() {
         api,
         locale,
         detail: goldenThreadDetail(),
-        settingsTopicIndex: goldenTopicIndex(SettingsTopic.mcp),
+        settingsTopicIndex: goldenTopicIndex(SettingsTopic.extensions),
       ),
       arrange: (state, tester) async {
         await openGoldenSettings(state, tester);
@@ -444,7 +444,7 @@ List<GoldenScenario> buildGoldenDialogCoreScenarios() {
         api,
         locale,
         detail: goldenThreadDetail(),
-        settingsTopicIndex: goldenTopicIndex(SettingsTopic.plugins),
+        settingsTopicIndex: goldenTopicIndex(SettingsTopic.extensions),
       ),
       arrange: (state, tester) async {
         await openGoldenSettings(state, tester);
@@ -458,7 +458,7 @@ List<GoldenScenario> buildGoldenDialogCoreScenarios() {
         api,
         locale,
         detail: goldenThreadDetail(),
-        settingsTopicIndex: goldenTopicIndex(SettingsTopic.directories),
+        settingsTopicIndex: goldenTopicIndex(SettingsTopic.workspace),
       ),
       arrange: (state, tester) async {
         await openGoldenSettings(state, tester);

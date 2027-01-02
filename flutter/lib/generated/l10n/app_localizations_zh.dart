@@ -1712,6 +1712,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get directories => '目录';
 
   @override
+  String get workspace => '工作区';
+
+  @override
+  String get workspaceDescription => '此服务器的目录、Git 连接和用户。';
+
+  @override
+  String get extensions => '扩展';
+
+  @override
+  String get extensionsDescription => 'MCP 服务器、插件和语音输入。';
+
+  @override
+  String get appearance => '外观';
+
+  @override
+  String get settingsDefaults => '默认';
+
+  @override
+  String get settingsYou => '个人';
+
+  @override
+  String get settingsWork => '工作';
+
+  @override
+  String get settingsSystem => '系统';
+
+  @override
   String get search => '搜索';
 
   @override

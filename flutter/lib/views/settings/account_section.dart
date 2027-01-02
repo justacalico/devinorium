@@ -37,15 +37,46 @@ class _AccountSection extends StatelessWidget {
     final isLocal = state.multiServerState.activeProfile?.isLocal ?? false;
 
     final l = l10n(context);
+    final theme = Theme.of(context);
+    final initial = username.isEmpty
+        ? '?'
+        : username.substring(0, 1).toUpperCase();
     return _SectionCard(
       title: l.account,
       children: [
-        _SettingsRow(
-          label: l.username,
-          value: username.isEmpty ? '—' : username,
+        Row(
+          children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: theme.colorScheme.primaryContainer,
+              foregroundColor: theme.colorScheme.onPrimaryContainer,
+              child: Text(initial),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l.username,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    username,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
         if (!isLocal) ...[
-          const Divider(),
+          const Divider(height: 28),
           _SettingsRow(
             label: l.password,
             value: '••••••••',
@@ -57,7 +88,7 @@ class _AccountSection extends StatelessWidget {
               child: Text(l.changePassword),
             ),
           ),
-          const Divider(),
+          const Divider(height: 28),
           _SettingsRow(
             label: l.twoFactorAuthentication,
             value: totpEnabled ? l.enabled : l.disabled,

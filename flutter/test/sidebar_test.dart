@@ -379,9 +379,14 @@ void main() {
     expect(find.text('Account'), findsOneWidget);
     expect(find.text('Providers'), findsOneWidget);
     expect(find.text('Personalization'), findsOneWidget);
-    expect(find.text('Git'), findsOneWidget);
-    expect(find.text('Directories'), findsOneWidget);
-    expect(find.text('Manage'), findsOneWidget);
+    expect(find.text('Workspace'), findsOneWidget);
+    expect(find.text('Extensions'), findsOneWidget);
+    expect(find.text('Git'), findsNothing);
+    expect(find.text('Directories'), findsNothing);
+    expect(find.text('Manage'), findsNothing);
+    expect(find.text('MCP servers'), findsNothing);
+    expect(find.text('Plugins'), findsNothing);
+    expect(find.text('Voice input'), findsNothing);
     expect(find.text('Audit log'), findsOneWidget);
     expect(find.text('About'), findsOneWidget);
     expect(find.text('Servers'), findsOneWidget);
@@ -409,7 +414,9 @@ void main() {
     expect(find.text('Account'), findsOneWidget);
     expect(find.text('Providers'), findsOneWidget);
     expect(find.text('Personalization'), findsOneWidget);
-    expect(find.text('Directories'), findsOneWidget);
+    expect(find.text('Workspace'), findsOneWidget);
+    expect(find.text('Extensions'), findsNothing);
+    expect(find.text('Directories'), findsNothing);
     expect(find.text('Manage'), findsNothing);
     expect(find.text('Audit log'), findsNothing);
   });
@@ -437,7 +444,7 @@ void main() {
     expect(state.settingsTopicIndex, 2);
   });
 
-  testWidgets('Tapping Manage nav topic selects the accounts section', (
+  testWidgets('Tapping Workspace nav topic selects the workspace section', (
     tester,
   ) async {
     final state = AppState.test(
@@ -457,38 +464,13 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await _openDrawer(tester);
 
-    await tester.tap(find.text('Manage'));
+    await tester.tap(find.text('Workspace'));
     await tester.pumpAndSettle();
 
-    // Manage is the last owner topic; its index must map to the accounts
-    // section, not the directories section that precedes it.
-    expect(state.settingsTopicIndex, 5);
-  });
-
-  testWidgets('Tapping Directories nav topic selects the directories section', (
-    tester,
-  ) async {
-    final state = AppState.test(
-      api: _FakeApiService(),
-      user: User(
-        id: 1,
-        username: 'owner',
-        role: 'user',
-        totpEnabled: false,
-        isOwner: true,
-        providerId: 'devin-cli',
-        providerCommand: 'devin',
-      ),
+    expect(
+      state.settingsTopicIndex,
+      settingsTopicOrder(true).indexOf(SettingsTopic.workspace),
     );
-    state.setPage(MainPage.settings);
-
-    await tester.pumpWidget(_buildWithState(state));
-    await _openDrawer(tester);
-
-    await tester.tap(find.text('Directories'));
-    await tester.pumpAndSettle();
-
-    expect(state.settingsTopicIndex, 4);
   });
 
   testWidgets('About nav topic is shown for owners and non-owners', (
@@ -549,34 +531,16 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await _openDrawer(tester);
 
-    await tester.tap(find.text('About'));
+    final about = find.text('About');
+    await tester.ensureVisible(about);
+    await tester.pumpAndSettle();
+    await tester.tap(about);
     await tester.pumpAndSettle();
 
-    expect(state.settingsTopicIndex, 6);
-  });
-
-  testWidgets('Tapping Git nav topic selects the git section', (tester) async {
-    final state = AppState.test(
-      api: _FakeApiService(),
-      user: User(
-        id: 1,
-        username: 'owner',
-        role: 'user',
-        totpEnabled: false,
-        isOwner: true,
-        providerId: 'devin-cli',
-        providerCommand: 'devin',
-      ),
+    expect(
+      state.settingsTopicIndex,
+      settingsTopicOrder(true).indexOf(SettingsTopic.about),
     );
-    state.setPage(MainPage.settings);
-
-    await tester.pumpWidget(_buildWithState(state));
-    await _openDrawer(tester);
-
-    await tester.tap(find.text('Git'));
-    await tester.pumpAndSettle();
-
-    expect(state.settingsTopicIndex, 3);
   });
 
   testWidgets('Tapping Servers nav topic selects the servers section', (
@@ -1051,39 +1015,40 @@ void main() {
     expect(find.byIcon(Icons.build), findsNothing);
   });
 
-  testWidgets('Project without an app icon keeps the type icon', (
-    tester,
-  ) async {
-    final state = AppState.test(
-      api: _FakeApiService(),
-      user: User(
-        id: 1,
-        username: 'owner',
-        role: 'user',
-        totpEnabled: false,
-        isOwner: true,
-        providerId: 'devin-cli',
-        providerCommand: 'devin',
-      ),
-      projects: [
-        Project(
+  testWidgets(
+    'Project without an app icon keeps the type icon',
+    (tester) async {
+      final state = AppState.test(
+        api: _FakeApiService(),
+        user: User(
           id: 1,
-          name: 'p',
-          path: '/x',
-          projectType: 'rust',
-          createdAt: '',
-          updatedAt: '',
+          username: 'owner',
+          role: 'user',
+          totpEnabled: false,
+          isOwner: true,
+          providerId: 'devin-cli',
+          providerCommand: 'devin',
         ),
-      ],
-    );
+        projects: [
+          Project(
+            id: 1,
+            name: 'p',
+            path: '/x',
+            projectType: 'rust',
+            createdAt: '',
+            updatedAt: '',
+          ),
+        ],
+      );
 
-    await tester.pumpWidget(_buildWithState(state));
-    await _openDrawer(tester);
-    await tester.pump();
+      await tester.pumpWidget(_buildWithState(state));
+      await _openDrawer(tester);
+      await tester.pump();
 
-    expect(find.byType(ProjectIconImage), findsNothing);
-    expect(find.byIcon(Icons.build), findsOneWidget);
-  });
+      expect(find.byType(ProjectIconImage), findsNothing);
+      expect(find.byIcon(Icons.build), findsOneWidget);
+    },
+  );
 
   testWidgets('Active thread is highlighted instead of project card', (
     tester,
@@ -2161,9 +2126,9 @@ void main() {
 
     expect(find.text('Pin'), findsOneWidget);
     final pinIcon = tester.widget<Icon>(find.byIcon(Icons.push_pin).first);
-    final primary = Theme.of(tester.element(find.byType(Scaffold)))
-        .colorScheme
-        .primary;
+    final primary = Theme.of(
+      tester.element(find.byType(Scaffold)),
+    ).colorScheme.primary;
     expect(pinIcon.color, primary);
 
     await tester.tap(find.text('Pin'));
@@ -2380,9 +2345,9 @@ void main() {
 
     expect(find.text('Pin'), findsOneWidget);
     final pinIcon = tester.widget<Icon>(find.byIcon(Icons.push_pin).first);
-    final primary = Theme.of(tester.element(find.byType(Scaffold)))
-        .colorScheme
-        .primary;
+    final primary = Theme.of(
+      tester.element(find.byType(Scaffold)),
+    ).colorScheme.primary;
     expect(pinIcon.color, primary);
 
     await tester.tap(find.text('Pin'));
@@ -2457,9 +2422,9 @@ void main() {
 
     expect(find.text('Pin'), findsOneWidget);
     final pinIcon = tester.widget<Icon>(find.byIcon(Icons.push_pin).first);
-    final primary = Theme.of(tester.element(find.byType(Scaffold)))
-        .colorScheme
-        .primary;
+    final primary = Theme.of(
+      tester.element(find.byType(Scaffold)),
+    ).colorScheme.primary;
     expect(pinIcon.color, primary);
 
     await tester.tap(find.text('Pin'));
@@ -3148,9 +3113,8 @@ void main() {
 
     expect(tile('Account').enabled, isFalse);
     expect(tile('Providers').enabled, isFalse);
-    // Git is owner-only and absent without a signed-in owner.
     expect(find.text('Git'), findsNothing);
-    expect(tile('Directories').enabled, isFalse);
+    expect(tile('Workspace').enabled, isFalse);
     expect(tile('About').enabled, isTrue);
     expect(tile('Personalization').enabled, isTrue);
     expect(tile('Servers').enabled, isTrue);

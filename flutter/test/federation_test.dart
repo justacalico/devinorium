@@ -9,6 +9,7 @@ import 'package:devinorium_frontend/servers/multi_server_state.dart';
 import 'package:devinorium_frontend/servers/server_profile.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/theme/theme.dart';
+import 'package:devinorium_frontend/views/settings/topics.dart';
 import 'package:devinorium_frontend/views/settings_page.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -438,7 +439,9 @@ void main() {
       bool owner = true,
     }) async {
       final state = _state(mock, owner: owner);
-      state.setSettingsTopicIndex(7); // Servers
+      state.setSettingsTopicIndex(
+        settingsTopicOrder(owner).indexOf(SettingsTopic.servers),
+      );
       addTearDown(state.dispose);
       await state.refreshFederationNodes();
 

@@ -12,167 +12,189 @@ class _PersonalizationSection extends StatelessWidget {
     final themeProvider = context.watch<ThemeProvider>();
     final choice = themeProvider.choice;
 
-    return _SectionCard(
-      title: l.personalization,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        _SectionCard(
+          title: l.appearance,
           children: [
-            Text(
-              l.theme,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: _ThemeSelector(
-                choice: choice,
-                onSelected: (value) =>
-                    _onThemeSelected(context, value, themeProvider),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            Text(
-              l.language,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: DropdownButton<String>(
-                key: const Key('settings_language_dropdown'),
-                value: state.language,
-                isExpanded: true,
-                underline: const SizedBox.shrink(),
-                items: [
-                  DropdownMenuItem(value: 'system', child: Text(l.system)),
-                  DropdownMenuItem(value: 'en', child: Text(l.languageEnglish)),
-                  DropdownMenuItem(
-                    value: 'zh',
-                    child: Text(l.languageSimplifiedChinese),
-                  ),
-                ],
-                onChanged: (value) {
-                  if (value != null) state.setLanguage(value);
-                },
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l.defaultPermissionLevel,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    l.defaultPermissionLevelHint,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 16),
-            Selector<AppState, String>(
-              selector: (_, s) => s.defaultPermission,
-              builder: (context, permission, _) =>
-                  _DefaultPermissionDropdown(value: permission, state: state),
-            ),
-          ],
-        ),
-        if (state.user?.supportsIsolatedWorkspaces == true) ...[
-          SwitchListTile(
-            key: const Key('isolated_workspaces_enabled'),
-            title: Text(l.isolatedWorkspaces),
-            subtitle: Text(l.isolatedWorkspacesDescription),
-            value: state.isolatedWorkspacesEnabled,
-            onChanged: (v) => state.setIsolatedWorkspacesEnabled(v),
-          ),
-          if (state.isolatedWorkspacesEnabled)
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    l.isolationPinnedMachine,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                Text(
+                  l.theme,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(width: 16),
-                DropdownButton<String>(
-                  key: const Key('default_thread_isolation'),
-                  value: state.defaultThreadIsolation == 'host'
-                      ? 'host'
-                      : 'isolated',
-                  underline: const SizedBox.shrink(),
-                  items: [
-                    for (final (id, label) in isolationModeLabels(l))
-                      DropdownMenuItem(value: id, child: Text(label)),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) state.setDefaultThreadIsolation(value);
-                  },
+                Expanded(
+                  child: _ThemeSelector(
+                    choice: choice,
+                    onSelected: (value) =>
+                        _onThemeSelected(context, value, themeProvider),
+                  ),
                 ),
               ],
             ),
-          if (isolationFailureText(l, state.globalError) case final failure?)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, left: 16, right: 16),
-              child: Text(
-                failure,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Text(
+                  l.language,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: DropdownButton<String>(
+                    key: const Key('settings_language_dropdown'),
+                    value: state.language,
+                    isExpanded: true,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      DropdownMenuItem(value: 'system', child: Text(l.system)),
+                      DropdownMenuItem(
+                        value: 'en',
+                        child: Text(l.languageEnglish),
+                      ),
+                      DropdownMenuItem(
+                        value: 'zh',
+                        child: Text(l.languageSimplifiedChinese),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) state.setLanguage(value);
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        _SectionCard(
+          title: l.settingsDefaults,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l.defaultPermissionLevel,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        l.defaultPermissionLevelHint,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Selector<AppState, String>(
+                  selector: (_, s) => s.defaultPermission,
+                  builder: (context, permission, _) =>
+                      _DefaultPermissionDropdown(
+                        value: permission,
+                        state: state,
+                      ),
+                ),
+              ],
+            ),
+            if (state.user?.supportsIsolatedWorkspaces == true) ...[
+              SwitchListTile(
+                key: const Key('isolated_workspaces_enabled'),
+                title: Text(l.isolatedWorkspaces),
+                subtitle: Text(l.isolatedWorkspacesDescription),
+                value: state.isolatedWorkspacesEnabled,
+                onChanged: (v) => state.setIsolatedWorkspacesEnabled(v),
+              ),
+              if (state.isolatedWorkspacesEnabled)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l.isolationPinnedMachine,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    DropdownButton<String>(
+                      key: const Key('default_thread_isolation'),
+                      value: state.defaultThreadIsolation == 'host'
+                          ? 'host'
+                          : 'isolated',
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        for (final (id, label) in isolationModeLabels(l))
+                          DropdownMenuItem(value: id, child: Text(label)),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) {
+                          state.setDefaultThreadIsolation(value);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              if (isolationFailureText(l, state.globalError)
+                  case final failure?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    failure,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+        _SectionCard(
+          title: l.notifications,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l.completionNotifications),
+              subtitle: Text(l.completionNotificationsDescription),
+              value: state.notificationsEnabled,
+              onChanged: (v) => state.setNotificationsEnabled(v),
+            ),
+            _NotificationPermissionHint(state: state),
+            if (state.multiWindowSupported)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l.multipleWindows),
+                subtitle: Text(l.multipleWindowsDescription),
+                value: state.multiWindowEnabled,
+                onChanged: (v) => state.setMultiWindowEnabled(v),
+              ),
+            if (state.pushSupported)
+              _PushTile(state: state)
+            else if (!kIsWeb)
+              const SizedBox.shrink()
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  l.pushNotificationsUnsupported,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
-        ],
-        const SizedBox(height: 24),
-        Text(l.notifications, style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        SwitchListTile(
-          title: Text(l.completionNotifications),
-          subtitle: Text(l.completionNotificationsDescription),
-          value: state.notificationsEnabled,
-          onChanged: (v) => state.setNotificationsEnabled(v),
+          ],
         ),
-        _NotificationPermissionHint(state: state),
-        if (state.multiWindowSupported)
-          SwitchListTile(
-            title: Text(l.multipleWindows),
-            subtitle: Text(l.multipleWindowsDescription),
-            value: state.multiWindowEnabled,
-            onChanged: (v) => state.setMultiWindowEnabled(v),
-          ),
-        if (state.pushSupported)
-          _PushTile(state: state)
-        else if (!kIsWeb)
-          const SizedBox.shrink()
-        else
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
-              l.pushNotificationsUnsupported,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
         const _PanelLayoutBlock(),
       ],
     );
@@ -207,48 +229,43 @@ class _PanelLayoutBlock extends StatelessWidget {
     final l = l10n(context);
     final state = context.read<AppState>();
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l.panelLayout, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          Text(
-            l.panelLayoutHint,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+    return _SectionCard(
+      title: l.panelLayout,
+      children: [
+        Text(
+          l.panelLayoutHint,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            key: const Key('panel_layout_open'),
-            onPressed: () {
-              final workspace = state.appMode == AppMode.editor
-                  ? DockWorkspace.editor
-                  : DockWorkspace.agents;
-              showPanelLayoutDialog(
-                context: context,
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          key: const Key('panel_layout_open'),
+          onPressed: () {
+            final workspace = state.appMode == AppMode.editor
+                ? DockWorkspace.editor
+                : DockWorkspace.agents;
+            showPanelLayoutDialog(
+              context: context,
+              store: store,
+              workspace: workspace,
+              onReset: () => resetWorkspace(
+                state: state,
                 store: store,
                 workspace: workspace,
-                onReset: () => resetWorkspace(
-                  state: state,
-                  store: store,
-                  workspace: workspace,
-                ),
-                setOpen: (panel, open) => applyPanelOpen(
-                  state: state,
-                  store: store,
-                  workspace: workspace,
-                  panel: panel,
-                  open: open,
-                ),
-              );
-            },
-            child: Text(l.panelLayout),
-          ),
-        ],
-      ),
+              ),
+              setOpen: (panel, open) => applyPanelOpen(
+                state: state,
+                store: store,
+                workspace: workspace,
+                panel: panel,
+                open: open,
+              ),
+            );
+          },
+          child: Text(l.panelLayout),
+        ),
+      ],
     );
   }
 }
@@ -332,11 +349,7 @@ class _NotificationPermissionHintState
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Row(
             children: [
-              Icon(
-                Icons.notifications_off_outlined,
-                size: 16,
-                color: color,
-              ),
+              Icon(Icons.notifications_off_outlined, size: 16, color: color),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

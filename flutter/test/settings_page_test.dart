@@ -11,6 +11,8 @@ import 'package:devinorium_frontend/services/version_checker.dart';
 import 'package:devinorium_frontend/utils/link_opener_io.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/theme/theme.dart';
+import 'package:devinorium_frontend/views/create_user_dialog.dart';
+import 'package:devinorium_frontend/views/password_dialogs.dart';
 import 'package:devinorium_frontend/views/settings_page.dart';
 import 'package:devinorium_frontend/widgets/git_provider_icons.dart';
 import 'package:devinorium_frontend/widgets/git_provider_tile.dart';
@@ -1566,10 +1568,12 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(5);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     expect(find.text('Manage'), findsOneWidget);
+    expect(find.text('Clone root'), findsOneWidget);
+    expect(find.text('Git'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Create user'), findsOneWidget);
     expect(find.text('owner'), findsWidgets);
   });
@@ -1614,10 +1618,12 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(5);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     final openButton = find.widgetWithText(FilledButton, 'Create user');
+    await tester.ensureVisible(openButton);
+    await tester.pumpAndSettle();
     await tester.tap(openButton);
     await tester.pumpAndSettle();
 
@@ -1658,10 +1664,13 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(5);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Create user'));
+    final openButton = find.widgetWithText(FilledButton, 'Create user');
+    await tester.ensureVisible(openButton);
+    await tester.pumpAndSettle();
+    await tester.tap(openButton);
     await tester.pumpAndSettle();
 
     await tester.enterText(find.widgetWithText(TextField, 'Username'), 'alice');
@@ -1675,7 +1684,13 @@ void main() {
     // The dialog must stay open so the user can retry; the error renders
     // inline instead of only flashing by in globalError.
     expect(find.widgetWithText(TextField, 'Username'), findsOneWidget);
-    expect(find.textContaining('username already exists'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(CreateUserDialog),
+        matching: find.textContaining('username already exists'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Owner resets a user password from the accounts list', (
@@ -1707,20 +1722,27 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(5);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     // Owner rows offer no reset button.
     final resetButtons = find.byIcon(Icons.password_outlined);
     expect(resetButtons, findsOneWidget);
 
+    await tester.ensureVisible(resetButtons);
+    await tester.pumpAndSettle();
     await tester.tap(resetButtons);
     await tester.pumpAndSettle();
 
     expect(find.text('Reset password'), findsOneWidget);
     final passwordField = find.widgetWithText(TextField, 'New password');
     await tester.enterText(passwordField, 'fresh-password-1');
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ResetPasswordDialog),
+        matching: find.widgetWithText(FilledButton, 'Save'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(fake.resetPasswordCalls, 1);
@@ -1830,8 +1852,8 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    // Without a server the page falls back to the Servers section.
-    expect(find.text('Servers'), findsOneWidget);
+    // Out of range clamps to About, which stays available without a server.
+    expect(find.text('About'), findsOneWidget);
   });
 
   testWidgets('Settings redirects to Servers when no server is configured', (
@@ -1851,7 +1873,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Theme'), findsOneWidget);
 
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(6);
     await tester.pumpAndSettle();
     expect(find.text('About'), findsWidgets);
   });
@@ -1860,7 +1882,7 @@ void main() {
     final api = _FakeApiService();
     final state = AppState.test(
       api: api,
-      settingsTopicIndex: 7,
+      settingsTopicIndex: 4,
       user: User(
         id: 1,
         username: 'owner',
@@ -2470,7 +2492,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     expect(find.text('Clone root'), findsOneWidget);
@@ -2505,7 +2527,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     expect(find.text('Worktree cleanup'), findsOneWidget);
@@ -2552,6 +2574,8 @@ void main() {
 
     expect(find.text('Clone root'), findsOneWidget);
     expect(find.text('Worktree cleanup'), findsNothing);
+    expect(find.text('Manage'), findsNothing);
+    expect(find.text('Git'), findsNothing);
     expect(fake.getWorktreeCleanupSettingsCalls, 0);
   });
 
@@ -2609,7 +2633,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     final field = find.byType(TextField).first;
@@ -2643,7 +2667,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     final field = find.byType(TextField).first;
@@ -2676,7 +2700,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     final field = find.byType(TextField).first;
@@ -2722,7 +2746,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, 'relative');
@@ -2754,7 +2778,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     final browse = find.byTooltip('Browse...').first;
@@ -2788,7 +2812,7 @@ void main() {
 
     // Owner topic list: account, providers, personalization, git,
     // directories, manage, about, servers, usage, audit.
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     expect(find.text('Worktree root'), findsOneWidget);
@@ -2862,7 +2886,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).at(1), '/srv/new-worktrees');
@@ -2895,7 +2919,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     final browse = find.byTooltip('Browse...').at(1);
@@ -2935,7 +2959,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     expect(find.text('Project root'), findsOneWidget);
@@ -2980,7 +3004,7 @@ void main() {
     await tester.pumpWidget(_buildWithState(state));
     await tester.pumpAndSettle();
 
-    state.setSettingsTopicIndex(4);
+    state.setSettingsTopicIndex(3);
     await tester.pumpAndSettle();
 
     final browse = find.byTooltip('Browse...').at(2);
@@ -3065,7 +3089,7 @@ void main() {
   ) async {
     final state = AppState.test(
       api: _FakeApiService(),
-      settingsTopicIndex: 6,
+      settingsTopicIndex: 8,
       user: User(
         id: 1,
         username: 'owner',
@@ -3120,7 +3144,7 @@ void main() {
   testWidgets('About section is available for non-owners', (tester) async {
     final state = AppState.test(
       api: _FakeApiService(),
-      settingsTopicIndex: 4,
+      settingsTopicIndex: 6,
       user: User(
         id: 2,
         username: 'alice',
@@ -3143,7 +3167,7 @@ void main() {
     tester,
   ) async {
     final state = _FakeAppState.test(
-      settingsTopicIndex: 6,
+      settingsTopicIndex: 8,
       user: User(
         id: 1,
         username: 'owner',
@@ -3177,7 +3201,7 @@ void main() {
 
   testWidgets('About section falls back when version is empty', (tester) async {
     final state = _FakeAppState.test(
-      settingsTopicIndex: 6,
+      settingsTopicIndex: 8,
       user: User(
         id: 1,
         username: 'owner',
@@ -3208,7 +3232,7 @@ void main() {
     tester,
   ) async {
     final state = _FakeAppState.test(
-      settingsTopicIndex: 6,
+      settingsTopicIndex: 8,
       user: User(
         id: 1,
         username: 'owner',
@@ -3258,7 +3282,7 @@ void main() {
     });
 
     final state = _FakeAppState.test(
-      settingsTopicIndex: 6,
+      settingsTopicIndex: 8,
       user: User(
         id: 1,
         username: 'owner',
@@ -3309,7 +3333,7 @@ void main() {
     });
 
     final state = _FakeAppState.test(
-      settingsTopicIndex: 6,
+      settingsTopicIndex: 8,
       user: User(
         id: 1,
         username: 'owner',
@@ -3339,7 +3363,7 @@ void main() {
 
   testWidgets('About section shows the current version', (tester) async {
     final state = _FakeAppState.test(
-      settingsTopicIndex: 6,
+      settingsTopicIndex: 8,
       user: User(
         id: 1,
         username: 'owner',
@@ -3377,7 +3401,7 @@ void main() {
         ),
       );
       final state = _FakeAppState.test(
-        settingsTopicIndex: 6,
+        settingsTopicIndex: 8,
         user: User(
           id: 1,
           username: 'owner',
@@ -3415,7 +3439,7 @@ void main() {
       AppUpdate(releaseUrl: VersionChecker.releasesUrl),
     );
     final state = _FakeAppState.test(
-      settingsTopicIndex: 6,
+      settingsTopicIndex: 8,
       user: User(
         id: 1,
         username: 'owner',
@@ -3443,7 +3467,7 @@ void main() {
       AppUpdate(releaseUrl: VersionChecker.releasesUrl),
     )..error = Exception('offline');
     final state = _FakeAppState.test(
-      settingsTopicIndex: 6,
+      settingsTopicIndex: 8,
       user: User(
         id: 1,
         username: 'owner',
@@ -3488,7 +3512,7 @@ void main() {
       });
 
       final state = _FakeAppState.test(
-        settingsTopicIndex: 6,
+        settingsTopicIndex: 8,
         user: User(
           id: 1,
           username: 'owner',
@@ -3548,7 +3572,7 @@ void main() {
     });
 
     final state = _FakeAppState.test(
-      settingsTopicIndex: 6,
+      settingsTopicIndex: 8,
       user: User(
         id: 1,
         username: 'owner',
@@ -3593,7 +3617,7 @@ void main() {
     });
 
     final state = _FakeAppState.test(
-      settingsTopicIndex: 6,
+      settingsTopicIndex: 8,
       user: User(
         id: 1,
         username: 'owner',

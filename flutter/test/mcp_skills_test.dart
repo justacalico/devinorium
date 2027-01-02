@@ -6,6 +6,7 @@ import 'package:devinorium_frontend/api/api_service.dart';
 import 'package:devinorium_frontend/generated/l10n/app_localizations.dart';
 import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
+import 'package:devinorium_frontend/views/settings/topics.dart';
 import 'package:devinorium_frontend/views/settings_page.dart';
 import 'package:devinorium_frontend/views/thread_page.dart';
 import 'package:flutter/material.dart';
@@ -444,7 +445,9 @@ void main() {
 
     // Owner order: account, providers, personalization, git, directories,
     // manage, about, servers, usage, audit, mcp.
-    const mcpTopicIndex = 10;
+    final mcpTopicIndex = settingsTopicOrder(
+      true,
+    ).indexOf(SettingsTopic.extensions);
 
     testWidgets('lists servers with endpoints and an enable switch', (
       tester,
@@ -949,7 +952,9 @@ void main() {
         ),
       );
 
-      const mcpTopicIndex = 10;
+      final mcpTopicIndex = settingsTopicOrder(
+        true,
+      ).indexOf(SettingsTopic.extensions);
 
       testWidgets('install flow inspects then installs the bundle', (
         tester,

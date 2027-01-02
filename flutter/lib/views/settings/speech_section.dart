@@ -147,14 +147,7 @@ class _SpeechSectionState extends State<_SpeechSection> {
           ErrorPrompt(message: _error!),
         ],
         const SizedBox(height: 20),
-        if (models == null || settings == null)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: CircularProgressIndicator(),
-            ),
-          )
-        else ...[
+        if (models != null && settings != null) ...[
           Text(l.speechModel, style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
           for (final model in models.models) ...[
@@ -276,7 +269,13 @@ class _SpeechSectionState extends State<_SpeechSection> {
               child: Text(l.save),
             ),
           ),
-        ],
+        ] else if (_error == null)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: CircularProgressIndicator(),
+            ),
+          ),
       ],
     );
   }

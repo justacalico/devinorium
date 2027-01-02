@@ -8,6 +8,7 @@ import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
 import 'package:devinorium_frontend/state/async_value.dart';
 import 'package:devinorium_frontend/state/thread_store.dart';
+import 'package:devinorium_frontend/views/settings/topics.dart';
 import 'package:devinorium_frontend/views/settings_page.dart';
 import 'package:devinorium_frontend/views/thread_page.dart';
 import 'package:flutter/material.dart';
@@ -758,11 +759,12 @@ void main() {
           _machine(1, 'gaming pc'),
           Machine(id: 2, name: 'open box', host: '10.0.0.2', port: 5901),
         ];
-      // Owners get an extra manage topic; servers is index 7.
       final state = AppState.test(
         api: api,
         user: _owner(),
-        settingsTopicIndex: 7,
+        settingsTopicIndex: settingsTopicOrder(
+          true,
+        ).indexOf(SettingsTopic.servers),
       );
       addTearDown(state.dispose);
 
@@ -792,7 +794,9 @@ void main() {
           providerId: 'devin-cli',
           providerCommand: 'devin',
         ),
-        settingsTopicIndex: 5,
+        settingsTopicIndex: settingsTopicOrder(
+          false,
+        ).indexOf(SettingsTopic.servers),
       );
       addTearDown(state.dispose);
 
@@ -812,7 +816,9 @@ void main() {
       final state = AppState.test(
         api: api,
         user: _owner(),
-        settingsTopicIndex: 7,
+        settingsTopicIndex: settingsTopicOrder(
+          true,
+        ).indexOf(SettingsTopic.servers),
       );
       addTearDown(state.dispose);
 
@@ -861,7 +867,9 @@ void main() {
       final state = AppState.test(
         api: api,
         user: _owner(),
-        settingsTopicIndex: 7,
+        settingsTopicIndex: settingsTopicOrder(
+          true,
+        ).indexOf(SettingsTopic.servers),
       );
       addTearDown(state.dispose);
 
@@ -936,7 +944,9 @@ void main() {
       final state = AppState.test(
         api: api,
         user: _owner(),
-        settingsTopicIndex: 7,
+        settingsTopicIndex: settingsTopicOrder(
+          true,
+        ).indexOf(SettingsTopic.servers),
       );
       addTearDown(state.dispose);
 

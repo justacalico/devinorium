@@ -64,6 +64,8 @@ part 'settings/speech_section.dart';
 part 'settings/nodes_section.dart';
 part 'settings/section_card.dart';
 part 'settings/settings_row.dart';
+part 'settings/workspace_section.dart';
+part 'settings/extensions_section.dart';
 
 /// Map a settings topic to its section widget. Kept in sync with
 /// [settingsTopics] so the sidebar list and this page always agree.
@@ -71,16 +73,12 @@ Widget _sectionFor(SettingsTopic topic, AppState state) => switch (topic) {
   SettingsTopic.account => _AccountSection(state: state),
   SettingsTopic.providers => _ProvidersSection(state: state),
   SettingsTopic.personalization => _PersonalizationSection(state: state),
-  SettingsTopic.git => _GitSection(state: state),
-  SettingsTopic.directories => _DirectoriesSection(state: state),
+  SettingsTopic.workspace => _WorkspaceSection(state: state),
   SettingsTopic.usage => _UsageSection(state: state),
-  SettingsTopic.manage => _AccountsSection(state: state),
   SettingsTopic.audit => _AuditSection(state: state),
   SettingsTopic.about => _AboutSection(state: state),
   SettingsTopic.servers => const _ServersSection(),
-  SettingsTopic.mcp => const _McpSection(),
-  SettingsTopic.plugins => const _PluginsSection(),
-  SettingsTopic.speech => _SpeechSection(state: state),
+  SettingsTopic.extensions => _ExtensionsSection(state: state),
 };
 
 Future<void> showProviderInstanceDialog(
@@ -143,8 +141,7 @@ class _SettingsPageState extends State<SettingsPage> {
         language: s.language,
         notificationsEnabled: s.notificationsEnabled,
         multiWindowEnabled: s.multiWindowEnabled,
-        supportsIsolatedWorkspaces:
-            s.user?.supportsIsolatedWorkspaces ?? false,
+        supportsIsolatedWorkspaces: s.user?.supportsIsolatedWorkspaces ?? false,
         isolatedWorkspacesEnabled: s.isolatedWorkspacesEnabled,
         defaultThreadIsolation: s.defaultThreadIsolation,
         globalError: s.globalError,
@@ -183,8 +180,14 @@ class _SettingsPageState extends State<SettingsPage> {
             scrolledUnderElevation: 0,
           ),
           body: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: sections[index],
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 840),
+                child: sections[index],
+              ),
+            ),
           ),
         );
       },

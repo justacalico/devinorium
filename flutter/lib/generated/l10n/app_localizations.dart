@@ -3158,6 +3158,60 @@ abstract class AppLocalizations {
   /// **'Directories'**
   String get directories;
 
+  /// No description provided for @workspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace'**
+  String get workspace;
+
+  /// No description provided for @workspaceDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Directories, Git connections, and people for this server.'**
+  String get workspaceDescription;
+
+  /// No description provided for @extensions.
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get extensions;
+
+  /// No description provided for @extensionsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP servers, plugins, and voice input.'**
+  String get extensionsDescription;
+
+  /// No description provided for @appearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get appearance;
+
+  /// No description provided for @settingsDefaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Defaults'**
+  String get settingsDefaults;
+
+  /// No description provided for @settingsYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get settingsYou;
+
+  /// No description provided for @settingsWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Work'**
+  String get settingsWork;
+
+  /// No description provided for @settingsSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get settingsSystem;
+
   /// No description provided for @search.
   ///
   /// In en, this message translates to:

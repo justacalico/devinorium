@@ -66,23 +66,15 @@ class _GitSectionState extends State<_GitSection> {
 
     return Selector<
       AppState,
-      ({List<GitConnection> connections, bool loading, String globalError})
+      ({List<GitConnection> connections, bool loading})
     >(
-      selector: (_, s) => (
-        connections: s.gitConnections,
-        loading: s.loadingGitConnections,
-        globalError: s.globalError,
-      ),
+      selector: (_, s) =>
+          (connections: s.gitConnections, loading: s.loadingGitConnections),
       builder: (context, model, _) {
         final connections = model.connections;
         final isLoading = model.loading;
 
         List<Widget> children = [];
-
-        if (model.globalError.isNotEmpty && !model.loading) {
-          children.add(ErrorPrompt(message: model.globalError));
-          children.add(const SizedBox(height: 16));
-        }
 
         if (isLoading && connections.isEmpty) {
           children.add(Text(l.loading));

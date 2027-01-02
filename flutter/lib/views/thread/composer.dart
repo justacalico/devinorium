@@ -1246,7 +1246,7 @@ class _ComposerState extends State<_Composer> {
                               if (action == 'settings') {
                                 final speechIndex = settingsTopicOrder(
                                   state.isOwner,
-                                ).indexOf(SettingsTopic.speech);
+                                ).indexOf(SettingsTopic.extensions);
                                 if (speechIndex >= 0) {
                                   state.setSettingsTopicIndex(speechIndex);
                                 }
@@ -1537,8 +1537,9 @@ class _ComposerState extends State<_Composer> {
                                                 threadStore: _threadStore,
                                               );
                                             } else if (!voiceBusy &&
-                                                (_effectivePrompt(state)
-                                                        .isNotEmpty ||
+                                                (_effectivePrompt(
+                                                      state,
+                                                    ).isNotEmpty ||
                                                     model
                                                         .attachments
                                                         .isNotEmpty ||

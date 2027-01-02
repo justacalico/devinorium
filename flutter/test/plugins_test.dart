@@ -5,6 +5,7 @@ import 'package:devinorium_frontend/api/api_service.dart';
 import 'package:devinorium_frontend/generated/l10n/app_localizations.dart';
 import 'package:devinorium_frontend/models/models.dart';
 import 'package:devinorium_frontend/state/app_state.dart';
+import 'package:devinorium_frontend/views/settings/topics.dart';
 import 'package:devinorium_frontend/views/settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -207,13 +208,12 @@ void main() {
         expect(req.method, 'POST');
         expect(req.url.path, '/api/plugins/install');
         expect(jsonDecode(req.body)['source'], 'https://git/x');
-        return _json(200, {'installed': ['one', 'two']});
+        return _json(200, {
+          'installed': ['one', 'two'],
+        });
       });
       final service = ApiService(client: ApiClient.withClient(mock));
-      expect(
-        await service.installPlugin('https://git/x'),
-        ['one', 'two'],
-      );
+      expect(await service.installPlugin('https://git/x'), ['one', 'two']);
     });
 
     test('setPluginEnabled puts the flag', () async {
@@ -311,9 +311,9 @@ void main() {
       ),
     );
 
-    // Owner order: account, providers, personalization, git, directories,
-    // manage, about, servers, usage, audit, mcp, plugins.
-    const pluginsTopicIndex = 11;
+    final pluginsTopicIndex = settingsTopicOrder(
+      true,
+    ).indexOf(SettingsTopic.extensions);
 
     testWidgets('lists plugins with contents summary', (tester) async {
       bigSurface(tester);
@@ -405,8 +405,7 @@ void main() {
 
     testWidgets('update hits the git plugin route', (tester) async {
       bigSurface(tester);
-      final api = _PluginsApi()
-        ..pluginList = [_plugin('demo', install: 'git')];
+      final api = _PluginsApi()..pluginList = [_plugin('demo', install: 'git')];
       final state = AppState.test(
         api: api,
         user: _owner(),

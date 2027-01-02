@@ -1796,6 +1796,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get directories => 'Directories';
 
   @override
+  String get workspace => 'Workspace';
+
+  @override
+  String get workspaceDescription =>
+      'Directories, Git connections, and people for this server.';
+
+  @override
+  String get extensions => 'Extensions';
+
+  @override
+  String get extensionsDescription => 'MCP servers, plugins, and voice input.';
+
+  @override
+  String get appearance => 'Appearance';
+
+  @override
+  String get settingsDefaults => 'Defaults';
+
+  @override
+  String get settingsYou => 'You';
+
+  @override
+  String get settingsWork => 'Work';
+
+  @override
+  String get settingsSystem => 'System';
+
+  @override
   String get search => 'Search';
 
   @override

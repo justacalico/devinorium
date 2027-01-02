@@ -8,114 +8,103 @@ enum SettingsTopic {
   account,
   providers,
   personalization,
-  git,
-  directories,
+  workspace,
+  servers,
   usage,
-  manage,
+  extensions,
   audit,
   about,
-  servers,
-  mcp,
-  plugins,
-  speech,
 }
 
-/// Sidebar topic order; `git`, `manage` and `audit` are owner-only.
-/// Kept separate from `settingsTopics` so callers and tests can resolve a
-/// topic to its index without localizing labels.
+enum SettingsNavGroup { you, work, system }
+
+/// Sidebar topic order. [SettingsTopic.extensions] and [SettingsTopic.audit]
+/// are owner-only. Workspace stays visible to everyone because directory
+/// paths are, and owner-only blocks are hidden inside that page.
 List<SettingsTopic> settingsTopicOrder(bool isOwner) {
   return [
     SettingsTopic.account,
     SettingsTopic.providers,
     SettingsTopic.personalization,
-    if (isOwner) SettingsTopic.git,
-    SettingsTopic.directories,
-    if (isOwner) SettingsTopic.manage,
-    SettingsTopic.about,
+    SettingsTopic.workspace,
     SettingsTopic.servers,
     SettingsTopic.usage,
-    // New topics go last so existing topic positions do not shift.
+    if (isOwner) SettingsTopic.extensions,
     if (isOwner) SettingsTopic.audit,
-    if (isOwner) SettingsTopic.mcp,
-    if (isOwner) SettingsTopic.plugins,
-    if (isOwner) SettingsTopic.speech,
+    SettingsTopic.about,
   ];
 }
 
-/// The sidebar topic list, in display order. `git`, `manage` and `audit`
-/// are owner-only.
-List<({SettingsTopic topic, IconData icon, String label})> settingsTopics(
-  bool isOwner,
-  AppLocalizations l,
-) {
+String settingsGroupLabel(SettingsNavGroup group, AppLocalizations l) {
+  return switch (group) {
+    SettingsNavGroup.you => l.settingsYou,
+    SettingsNavGroup.work => l.settingsWork,
+    SettingsNavGroup.system => l.settingsSystem,
+  };
+}
+
+/// The sidebar topic list, in display order.
+List<
+  ({SettingsTopic topic, SettingsNavGroup group, IconData icon, String label})
+>
+settingsTopics(bool isOwner, AppLocalizations l) {
   return [
     for (final topic in settingsTopicOrder(isOwner))
       switch (topic) {
         SettingsTopic.account => (
-            topic: topic,
-            icon: Icons.person_outline,
-            label: l.account,
-          ),
+          topic: topic,
+          group: SettingsNavGroup.you,
+          icon: Icons.person_outline,
+          label: l.account,
+        ),
         SettingsTopic.providers => (
-            topic: topic,
-            icon: Icons.cloud_outlined,
-            label: l.providers,
-          ),
+          topic: topic,
+          group: SettingsNavGroup.work,
+          icon: Icons.cloud_outlined,
+          label: l.providers,
+        ),
         SettingsTopic.personalization => (
-            topic: topic,
-            icon: Icons.palette_outlined,
-            label: l.personalization,
-          ),
-        SettingsTopic.git => (
-            topic: topic,
-            icon: Icons.code_outlined,
-            label: l.git,
-          ),
-        SettingsTopic.directories => (
-            topic: topic,
-            icon: Icons.folder_outlined,
-            label: l.directories,
-          ),
-        SettingsTopic.manage => (
-            topic: topic,
-            icon: Icons.manage_accounts_outlined,
-            label: l.manage,
-          ),
-        SettingsTopic.about => (
-            topic: topic,
-            icon: Icons.info_outlined,
-            label: l.about,
-          ),
+          topic: topic,
+          group: SettingsNavGroup.you,
+          icon: Icons.palette_outlined,
+          label: l.personalization,
+        ),
+        SettingsTopic.workspace => (
+          topic: topic,
+          group: SettingsNavGroup.work,
+          icon: Icons.folder_outlined,
+          label: l.workspace,
+        ),
         SettingsTopic.servers => (
-            topic: topic,
-            icon: Icons.dns_outlined,
-            label: l.servers,
-          ),
+          topic: topic,
+          group: SettingsNavGroup.system,
+          icon: Icons.dns_outlined,
+          label: l.servers,
+        ),
         SettingsTopic.usage => (
-            topic: topic,
-            icon: Icons.bar_chart_outlined,
-            label: l.usage,
-          ),
+          topic: topic,
+          group: SettingsNavGroup.system,
+          icon: Icons.bar_chart_outlined,
+          label: l.usage,
+        ),
+        SettingsTopic.extensions => (
+          topic: topic,
+          group: SettingsNavGroup.system,
+          icon: Icons.extension_outlined,
+          label: l.extensions,
+        ),
         SettingsTopic.audit => (
-            topic: topic,
-            icon: Icons.receipt_long_outlined,
-            label: l.auditLog,
-          ),
-        SettingsTopic.mcp => (
-            topic: topic,
-            icon: Icons.hub_outlined,
-            label: l.mcpServers,
-          ),
-        SettingsTopic.plugins => (
-            topic: topic,
-            icon: Icons.extension_outlined,
-            label: l.plugins,
-          ),
-        SettingsTopic.speech => (
-            topic: topic,
-            icon: Icons.mic_none_outlined,
-            label: l.speechDictation,
-          ),
+          topic: topic,
+          group: SettingsNavGroup.system,
+          icon: Icons.receipt_long_outlined,
+          label: l.auditLog,
+        ),
+        SettingsTopic.about => (
+          topic: topic,
+          group: SettingsNavGroup.system,
+          icon: Icons.info_outlined,
+          label: l.about,
+        ),
       },
   ];
 }
