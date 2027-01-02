@@ -994,16 +994,16 @@ async fn update_apply(State(state): State<Arc<SatelliteState>>) -> Response {
 
 /// Answer active LAN discovery probes. Responses carry a signature over the
 /// probe nonce so hubs can safely readdress known machines after DHCP moves.
-fn spawn_discovery_responder(state: Arc<SatelliteState>) {
+pub async fn start_discovery(state: Arc<SatelliteState>) {
+    let bind = format!("0.0.0.0:{DISCOVERY_PORT}");
+    let socket = match tokio::net::UdpSocket::bind(&bind).await {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::warn!(error = %e, "satellite LAN discovery unavailable");
+            return;
+        }
+    };
     tokio::spawn(async move {
-        let bind = format!("0.0.0.0:{DISCOVERY_PORT}");
-        let socket = match tokio::net::UdpSocket::bind(&bind).await {
-            Ok(s) => s,
-            Err(e) => {
-                tracing::warn!(error = %e, "satellite LAN discovery unavailable");
-                return;
-            }
-        };
         let mut buf = vec![0u8; 2048];
         loop {
             let Ok((len, peer)) = socket.recv_from(&mut buf).await else {
@@ -1075,7 +1075,7 @@ pub async fn run(cfg: crate::config::Config) -> anyhow::Result<()> {
     let addr = listener.local_addr()?;
     state.set_bound_addr(addr);
     state.persist().await;
-    spawn_discovery_responder(state.clone());
+    start_discovery(state.clone()).await;
     spawn_pairing_rotation(state.clone());
     outbound::spawn_outbound_tunnels(state.clone()).await;
 

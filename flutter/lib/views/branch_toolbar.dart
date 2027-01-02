@@ -253,50 +253,104 @@ class _BranchToolbarState extends State<BranchToolbar> {
 
     return Tooltip(
       message: started ? l.threadMachineLocked : l.threadMachine,
-      child: PopupMenuButton<String>(
-        key: const Key('thread_machine_menu'),
-        enabled: enabled,
-        tooltip: '',
-        offset: const Offset(0, -4),
-        onSelected: (value) {
-          final activeStore = store;
-          if (activeStore == null) return;
-          final nodeId = value == projectMachine ? null : value;
-          unawaited(_selectMachine(activeStore, nodeId));
+      child: Builder(
+        builder: (anchor) {
+          return InkWell(
+            key: const Key('thread_machine_menu'),
+            onTap: enabled
+                ? () => unawaited(
+                    _openMachineMenu(
+                      anchor: anchor,
+                      thread: thread,
+                      project: project,
+                      selfMachineName: selfMachineName,
+                      theme: theme,
+                      l: l,
+                    ),
+                  )
+                : null,
+            child: _ToolbarButton(
+              icon: Icons.computer_outlined,
+              label: machineName(selected),
+              compact: compact,
+              foreground: theme.colorScheme.onSurfaceVariant,
+              theme: theme,
+              busy: busy,
+            ),
+          );
         },
-        itemBuilder: (context) => [
+      ),
+    );
+  }
+
+  Future<void> _openMachineMenu({
+    required BuildContext anchor,
+    required Thread thread,
+    required Project? project,
+    required String selfMachineName,
+    required ThemeData theme,
+    required AppLocalizations l,
+  }) async {
+    if (_machineBusy) return;
+    final store = context.read<ThreadStore?>();
+    final state = context.read<AppState>();
+    setState(() => _machineBusy = true);
+    try {
+      await state.refreshFederationNodes();
+    } finally {
+      if (mounted) setState(() => _machineBusy = false);
+    }
+    if (!mounted || !anchor.mounted) return;
+    final box = anchor.findRenderObject();
+    final overlay = Overlay.maybeOf(anchor)?.context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || overlay is! RenderBox) return;
+    final projectMachine = project?.nodeId ?? 'local';
+    final selected = thread.nodeId ?? projectMachine;
+    final machines = state.federationNodes;
+    final selfName = state.federationSelfName.isEmpty
+        ? selfMachineName
+        : state.federationSelfName;
+    const offset = Offset(0, -4);
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(
+        box.localToGlobal(offset, ancestor: overlay),
+        box.localToGlobal(
+          box.size.bottomRight(Offset.zero) + offset,
+          ancestor: overlay,
+        ),
+      ),
+      Offset.zero & overlay.size,
+    );
+    final value = await showMenu<String>(
+      context: anchor,
+      position: position,
+      items: [
+        CheckedPopupMenuItem(
+          value: 'local',
+          checked: selected == 'local',
+          child: _MachineMenuLabel(
+            name: selfName.isEmpty ? l.thisComputer : selfName,
+            online: true,
+            theme: theme,
+          ),
+        ),
+        for (final machine in machines)
           CheckedPopupMenuItem(
-            value: 'local',
-            checked: selected == 'local',
+            key: Key('thread_machine_${machine.id}'),
+            value: machine.id,
+            checked: selected == machine.id,
+            enabled: machine.online,
             child: _MachineMenuLabel(
-              name: selfMachineName.isEmpty ? l.thisComputer : selfMachineName,
-              online: true,
+              name: machine.name,
+              online: machine.online,
               theme: theme,
             ),
           ),
-          for (final machine in machines)
-            CheckedPopupMenuItem(
-              key: Key('thread_machine_${machine.id}'),
-              value: machine.id,
-              checked: selected == machine.id,
-              enabled: machine.online,
-              child: _MachineMenuLabel(
-                name: machine.name,
-                online: machine.online,
-                theme: theme,
-              ),
-            ),
-        ],
-        child: _ToolbarButton(
-          icon: Icons.computer_outlined,
-          label: machineName(selected),
-          compact: compact,
-          foreground: theme.colorScheme.onSurfaceVariant,
-          theme: theme,
-          busy: busy,
-        ),
-      ),
+      ],
     );
+    if (!mounted || value == null || store == null) return;
+    final nodeId = value == projectMachine ? null : value;
+    await _selectMachine(store, nodeId);
   }
 
   Widget _buildBranchButton({

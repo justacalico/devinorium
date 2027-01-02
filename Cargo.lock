@@ -1296,6 +1296,7 @@ dependencies = [
  "hyper",
  "image",
  "include_dir",
+ "libc",
  "mime_guess",
  "mini-moka",
  "once_cell",
